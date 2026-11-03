@@ -130,6 +130,7 @@ Collate:
     'cell_segmentation.R'
     'package_imports.R'
     'normalize.R'
+    'nucleus-deconv.R'
     'clustering.R'
     'convenience_atera.R'
     'convenience_cosmx.R'
