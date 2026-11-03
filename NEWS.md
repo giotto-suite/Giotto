@@ -91,6 +91,20 @@ Requires GiottoClass 0.8.0.
   takes it through a new `param` argument, which replaces the detection
   thresholds. Use it on continuous features such as image embeddings before
   `runPCA()`.
+- `calculateImageFeatures()` computes features of every polygon of a
+  spatial unit (cells, nuclei, `tessellate()` tiles) from a
+  `giottoLargeImage` or `giottoAffineImage` and stores them as the
+  expression of that unit (`feat_type = "image_<method>"`), ready for
+  `runPCA()`, clustering, `runWNN()` or `runNucleusDeconv()`. Methods:
+  `"intensity"` (coverage-weighted mean per channel through
+  `calculateOverlap()`, any number of channels), `"morphology"` (area,
+  perimeter, circularity, elongation in microns), `"uni2"` (the UNI2-h
+  pathology model through Python, on a tile centred on each polygon) or any
+  function of such tiles and masks. Affine images are read through their
+  transform without resampling, the resolution comes from the image, and
+  the recipe (method, image, channels, microns per pixel, tile size) is
+  kept with the features. Adds the polygons' centroids as spatial locations
+  when the unit has none.
 - `runHMRF()` and `runNeighborhoodPCA()` declare their papers
   (`methodCitation()`; Zhu et al. 2018 and BANKSY, Singhal et al. 2024): the
   citation is shown once per session and `objCitations()` lists it.
