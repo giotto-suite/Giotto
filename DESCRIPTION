@@ -121,6 +121,7 @@ Remotes:
     drieslab/lrmap
 Collate:
     'auxiliary_giotto.R'
+    'bag-model.R'
     'block_pca.R'
     'ccc-param.R'
     'ccc-visuals.R'
