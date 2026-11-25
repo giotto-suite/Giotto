@@ -445,6 +445,7 @@ setMethod("initialize", signature("StereoSeqReader"), function(.Object,
                     type       = type,
                     negative_y = negative_y,
                     spat_unit  = spat_unit,
+                    bin_size   = bin_size,
                     verbose    = verbose
                 )
             }
@@ -511,6 +512,11 @@ setMethod("initialize", signature("StereoSeqReader"), function(.Object,
         }
         if (!is.null(sl)) {
             g <- setGiotto(g, sl, verbose = verbose)
+        }
+        if (type == "bin" && !is.null(expr_obj) && !is.null(gef_data$bins)) {
+            g <- addCellMetadata(g, spat_unit = spat_unit, feat_type = "rna",
+                new_metadata = .stereoseq_bin_grid(gef_data$bins, bin_size),
+                by_column = TRUE, column_cell_ID = "cell_ID")
         }
         if (!is.null(gbp)) {
             g <- setGiotto(g, gbp, verbose = verbose)
@@ -886,8 +892,13 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
     gbp
 }
 
-# Build a spatLocsObj from already-read gef data.
-.stereoseq_build_spatlocs <- function(gef_data, type, negative_y, spat_unit, verbose = NULL) {
+# The bin size of "bin<N>" as a number
+.stereoseq_bin_n <- function(bin_size) as.numeric(sub("^bin", "", bin_size))
+
+# Build a spatLocsObj from already-read gef data. A bin is placed at its
+# centre: its gef coordinates, the bin's lowest x and y, plus half the bin size.
+.stereoseq_build_spatlocs <- function(gef_data, type, negative_y, spat_unit,
+                                      bin_size = spat_unit, verbose = NULL) {
     x <- y <- bin_ID <- cell_ID <- NULL  # data.table vars
 
     vmsg(.v = verbose, "Building spatial locations...")
@@ -905,19 +916,21 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
         }
         spat_locs[, cell_ID := paste0("bin_", bin_ID)]
         spat_locs <- spat_locs[, .(cell_ID, x, y)]
+        half <- .stereoseq_bin_n(bin_size) / 2
+        spat_locs[, x := as.numeric(x) + half]
+        spat_locs[, y := as.numeric(y) + half]
         vmsg(.v = verbose, nrow(spat_locs), " bins in total")
     } else {
         cellDT <- gef_data$cellDT
         cellDT[, cell_ID := paste0("cell_", id)]
         spat_locs <- cellDT[, .(cell_ID, x, y)]
+        spat_locs[, x := as.integer(x)]
+        spat_locs[, y := as.integer(y)]
         vmsg(.v = verbose, nrow(spat_locs), " cells in total")
     }
 
-    spat_locs[, x := as.integer(x)]
-    spat_locs[, y := as.integer(y)]
-
     if (isTRUE(negative_y)) {
-        spat_locs[, y := 0L - y]
+        spat_locs[, y := 0 - y]
     }
 
     sl <- createSpatLocsObj(
@@ -929,6 +942,17 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
     )
     vmsg(.v = verbose, "Finished spatial locations")
     sl
+}
+
+# The bins' grid position as cell metadata: array_row and array_col, the
+# bin's lowest y and x over the bin size. `bins`: x, y and bin_ID per bin.
+.stereoseq_bin_grid <- function(bins, bin_size) {
+    n <- .stereoseq_bin_n(bin_size)
+    data.table::data.table(
+        cell_ID   = paste0("bin_", bins$bin_ID),
+        array_row = as.integer(bins$y %/% n),
+        array_col = as.integer(bins$x %/% n)
+    )
 }
 
 # Public-facing expression loader: reads gef and returns list of giottoExprObj.
@@ -965,6 +989,7 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
         type       = type,
         negative_y = negative_y,
         spat_unit  = spat_unit,
+        bin_size   = bin_size,
         verbose    = verbose
     )
 }
