@@ -241,6 +241,9 @@ Requires GiottoClass 0.8.0.
   objective. `doLeidenCluster(return_gobject = FALSE)` returns the clusters as
   a table. `python_path` is deprecated in `clusterCells()`,
   `subClusterCells()`, `doLeidenSubCluster()` and `doLouvainSubCluster()`.
+- Stereo-seq tissue mask polygons (`load_mask = TRUE`, the default for
+  `type = "bin"`) were upside down relative to the image and the spatial
+  locations. They now follow the image's rows, negated with `negative_y = TRUE`.
 - Clustering runs on a `giottoMulti`: `doLeidenCluster()` and
   `clusterData()` write clusters to the multi's joint cell metadata.
 - `addStatistics()` on a `giottoMulti` computes polygon area per sample.

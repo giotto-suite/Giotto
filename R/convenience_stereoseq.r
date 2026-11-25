@@ -1015,8 +1015,8 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
 # Load the mask image and create cell polygons.
 # `path` must be the full filepath to a *_HE_mask.tif file.
 # Returns a giottoPolygon or NULL if path is NULL / file not found.
-# When negative_y = TRUE the polygon y-coordinates are flipped (terra::flip)
-# to match the negated-y convention used for spatial locations from the gef file.
+# Polygon y is the mask's row, counted from its first row; with
+# negative_y = TRUE it is negated, as the spatial locations from the gef file.
 .stereoseq_mask <- function(path, negative_y = TRUE, verbose = NULL) {
     if (is.null(path) || !file.exists(path)) {
         warning("[StereoSeq] No *_HE_mask.tif file found. Skipping mask polygons.",
@@ -1024,27 +1024,13 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
         return(NULL)
     }
     vmsg(.v = verbose, "Creating polygons from mask...")
+    mask <- terra::rast(path)
+    terra::ext(mask) <- terra::ext(0, terra::ncol(mask), -terra::nrow(mask), 0)
     poly <- createGiottoPolygonsFromMask(
-        maskfile        = path,
+        maskfile        = mask,
+        flip_vertical   = !isTRUE(negative_y),
         calc_centroids  = TRUE
     )
-    if (isTRUE(negative_y)) {
-        # The mask polygon comes out of terra::as.polygons in raster convention:
-        # y = 0 at the BOTTOM of the image, y = nrows at the TOP.
-        # The gef spatial locations use image convention (y = 0 at top) and
-        # are negated (0 - y), placing them at y ∈ [-nrows, 0] with 0 at top.
-        # Shifting the polygon down by nrows converts it to the same convention
-        # without flipping orientation.
-        # Concretely: a polygon vertex at terra-y T corresponds to image-row
-        # (nrows - T), whose negated gef value is -(nrows - T) = T - nrows.
-        #
-        # IMPORTANT: must use the full image height (nrows of the source raster),
-        # NOT the polygon bbox ymax. The tissue typically covers only a sub-region
-        # of the full slide image, so the polygon ymax < nrows. Using the polygon
-        # ymax would apply the wrong shift and misalign polygons with spatlocs.
-        nrows <- nrow(terra::rast(path, noflip = TRUE))
-        poly  <- spatShift(poly, dy = -nrows)
-    }
     vmsg(.v = verbose, "Finished creating polygons from mask")
     poly
 }
