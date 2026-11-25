@@ -1,4 +1,4 @@
-# runMisty() ####
+# runMultiviewModel() ####
 
 options(giotto.use_conda = FALSE, giotto.no_python_warn = TRUE)
 
@@ -52,6 +52,20 @@ withr::defer(for (p in rev(setdiff(search(), .misty_search))) {
     s$mean[s$target == tg & s$measure == ms]
 }
 
+# the views runMultiviewModel() builds, from the internals
+.misty_test_views <- function(g, X, composition = NULL) {
+    sl <- getSpatialLocations(g, output = "data.table")
+    locs <- as.matrix(sl[, c("sdimx", "sdimy")])
+    rownames(locs) <- sl$cell_ID
+    pos <- .misty_positions(locs, rownames(X), 1, "")
+    W <- .misty_weights(pos, multiviewModelParam(), NULL, NULL, FALSE, "")
+    lab <- if (!is.null(composition)) {
+        cm <- pDataDT(g, feat_type = "prot")
+        cm[[composition]][match(rownames(X), cm$cell_ID)]
+    }
+    .misty_build_views(X, W, lab, NULL, "")
+}
+
 .misty_contrib <- function(res, tg) {
     s <- res$contributions.stats[res$contributions.stats$target == tg, ]
     stats::setNames(s$mean, s$view)
@@ -59,7 +73,7 @@ withr::defer(for (p in rev(setdiff(search(), .misty_search))) {
 
 test_that("planted juxta, para and intra dependences go to their views", {
     g <- .misty_sim()
-    res <- runMisty(g, feat_type = "prot", model = "linear",
+    res <- runMultiviewModel(g, feat_type = "prot", model = "linear",
         return_gobject = FALSE, verbose = FALSE)
     expect_gt(.misty_stat(res, "jx", "gain.R2"), 30)
     expect_gt(.misty_stat(res, "px", "gain.R2"), 30)
@@ -79,7 +93,7 @@ test_that("planted juxta, para and intra dependences go to their views", {
     expect_identical(top("para.20", "px"), "b")
     expect_identical(top("intra", "inn"), "cc")
 
-    rf <- runMisty(g, feat_type = "prot", targets = c("jx", "px"),
+    rf <- runMultiviewModel(g, feat_type = "prot", targets = c("jx", "px"),
         feats_to_use = c("a", "b", "cc", "dd", "jx", "px"),
         return_gobject = FALSE, verbose = FALSE)
     expect_gt(.misty_stat(rf, "jx", "gain.R2"), 20)
@@ -90,14 +104,10 @@ test_that("results equal mistyR's on the same views", {
     skip_if_not_installed("mistyR")
     skip_if_not_installed("ranger")
     g <- .misty_sim(n = 250L)
-    X <- .misty_read_expr(getExpression(g, values = "normalized",
-        feat_type = "prot", output = "exprObj")[],
-        c("a", "b", "cc", "dd", "jx", "px", "inn"))
-    pos <- .misty_positions(g, "cell", NULL, rownames(X), 1, "")
-    W <- .misty_weights(g, "cell", pos, 15, NULL, 20, "gaussian", NULL, 0,
-        NULL, NULL, 1, FALSE, "")
-    views <- .misty_build_views(g, "cell", "prot", X, W, "label", NULL,
-        rownames(X), "", FALSE)
+    X <- t(as.matrix(getExpression(g, values = "normalized",
+        feat_type = "prot", output = "matrix")[
+        c("a", "b", "cc", "dd", "jx", "px", "inn"), ]))
+    views <- .misty_test_views(g, X, "label")
     mv <- mistyR::create_initial_view(as.data.frame(views[[1]]$data))
     for (v in views[-1]) {
         mv <- mistyR::add_views(mv, mistyR::create_view(v$name,
@@ -126,7 +136,7 @@ test_that("results equal mistyR's on the same views", {
                 bypass.intra = cfg[[2]])
         }))
         rm <- suppressMessages(mistyR::collect_results(dir_m))
-        rg <- runMisty(g, feat_type = "prot", composition = "label",
+        rg <- runMultiviewModel(g, feat_type = "prot", composition = "label",
             model = cfg[[1]], bypass_intra = cfg[[2]],
             results_folder = dir_g, return_gobject = FALSE, verbose = FALSE)
         expect_equal(key(rg), key(rm), tolerance = 1e-6)
@@ -178,7 +188,7 @@ test_that("stores R2 in the feature metadata, keeps the caller's RNG", {
     g <- .misty_sim(n = 200L)
     set.seed(99)
     before <- get(".Random.seed", envir = globalenv())
-    g2 <- runMisty(g, feat_type = "prot", targets = c("jx", "px"),
+    g2 <- runMultiviewModel(g, feat_type = "prot", targets = c("jx", "px"),
         feats_to_use = c("a", "b", "jx", "px"), model = "linear",
         name = "m1", verbose = FALSE)
     expect_identical(get(".Random.seed", envir = globalenv()), before)
@@ -189,12 +199,12 @@ test_that("stores R2 in the feature metadata, keeps the caller's RNG", {
     expect_equal(fm[match(c("jx", "px"), feat_ID), m1_multi_R2] -
         fm[match(c("jx", "px"), feat_ID), m1_intra_R2],
         fm[match(c("jx", "px"), feat_ID), m1_gain_R2])
-    g3 <- runMisty(g2, feat_type = "prot", targets = c("jx", "px"),
+    g3 <- runMultiviewModel(g2, feat_type = "prot", targets = c("jx", "px"),
         feats_to_use = c("a", "b", "jx", "px"), model = "linear",
         name = "m1", verbose = FALSE)
     fm3 <- fDataDT(g3, feat_type = "prot")
     expect_identical(sum(grepl("^m1_", colnames(fm3))), 3L)
-    expect_true(any(grepl("_misty", names(g3@parameters))))
+    expect_true(any(grepl("_multiview", names(g3@parameters))))
 })
 
 test_that("cells are matched to positions by ID and views are honoured", {
@@ -202,11 +212,11 @@ test_that("cells are matched to positions by ID and views are honoured", {
     args <- list(feat_type = "prot", targets = c("jx", "px"),
         feats_to_use = c("a", "b", "jx", "px"), model = "linear",
         composition = "label", return_gobject = FALSE, verbose = FALSE)
-    ref <- do.call(runMisty, c(list(g), args))
+    ref <- do.call(runMultiviewModel, c(list(g), args))
     sl <- getSpatialLocations(g, output = "spatLocsObj")
     sl[] <- sl[][rev(seq_len(nrow(sl[])))]
     gs <- setSpatialLocations(g, sl, verbose = FALSE)
-    expect_equal(do.call(runMisty, c(list(gs), args)), ref)
+    expect_equal(do.call(runMultiviewModel, c(list(gs), args)), ref)
 
     sl_dt <- getSpatialLocations(g, output = "data.table")
     g <- addCellMetadata(g, feat_type = "prot", new_metadata = data.table::data.table(
@@ -215,8 +225,8 @@ test_that("cells are matched to positions by ID and views are honoured", {
     keep <- sl_dt$cell_ID[sl_dt$sdimx < 150]
     gv <- subset(g, left, view = "left")
     sub <- subsetGiotto(g, cell_ids = keep, verbose = FALSE)
-    expect_equal(do.call(runMisty, c(list(gv, view = "left"), args)),
-        do.call(runMisty, c(list(sub), args)))
+    expect_equal(do.call(runMultiviewModel, c(list(gv, view = "left"), args)),
+        do.call(runMultiviewModel, c(list(sub), args)))
 })
 
 test_that("bypass_intra, extra views, nn paraviews and stored networks", {
@@ -224,13 +234,13 @@ test_that("bypass_intra, extra views, nn paraviews and stored networks", {
     base <- list(feat_type = "prot", targets = c("jx", "px"),
         feats_to_use = c("a", "b", "jx", "px"), model = "linear",
         return_gobject = FALSE, verbose = FALSE)
-    by <- do.call(runMisty, c(list(g, bypass_intra = TRUE), base))
+    by <- do.call(runMultiviewModel, c(list(g, bypass_intra = TRUE), base))
     ct <- by$contributions[by$contributions$view %in% c("intra", "p.intra"), ]
     expect_identical(ct$value, rep(c(0, 1), 2))
     expect_true(all(by$improvements$value[
         by$improvements$measure == "intra.R2"] == 0))
 
-    ex <- do.call(runMisty, c(list(g, composition = "label",
+    ex <- do.call(runMultiviewModel, c(list(g, composition = "label",
         extra_views = list(rna = list(feat_type = "rna",
             feats = c("g1", "g2"), views = c("intra", "juxta")))), base))
     expect_setequal(unique(ex$contributions.stats$view),
@@ -240,20 +250,20 @@ test_that("bypass_intra, extra views, nn paraviews and stored networks", {
         ex$importances.aggregated$view == "juxta.composition.15"],
         c("t1", "t2", "t3"))
 
-    nn <- do.call(runMisty, c(list(g, juxta_radius = NULL, para_nn = 10L),
-        base))
+    nn <- do.call(runMultiviewModel, c(list(g, juxta_radius = NULL,
+        para_nn = 10L), base))
     expect_setequal(unique(nn$contributions.stats$view),
         c("intra", "para.20"))
 
     gn <- createSpatialNetwork(g, method = "Delaunay",
         delaunay_method = "deldir", maximum_distance_delaunay = "auto",
         name = "del", verbose = FALSE)
-    ref <- do.call(runMisty, c(list(gn, para_l = NULL), base))
-    st <- do.call(runMisty, c(list(gn, para_l = NULL, juxta_network = "del"),
-        base))
+    ref <- do.call(runMultiviewModel, c(list(gn, para_l = NULL), base))
+    st <- do.call(runMultiviewModel, c(list(gn, para_l = NULL,
+        juxta_network = "del"), base))
     expect_equal(st$improvements.stats, ref$improvements.stats)
 
-    two <- do.call(runMisty, c(list(g, para_l = c(10, 30),
+    two <- do.call(runMultiviewModel, c(list(g, para_l = c(10, 30),
         para_family = "exponential"), base))
     expect_setequal(unique(two$contributions.stats$view),
         c("intra", "juxta.15", "para.10", "para.30"))
@@ -267,26 +277,26 @@ test_that("targets run in parallel on a future plan with the same results", {
     args <- list(feat_type = "prot", targets = c("jx", "px", "inn"),
         model = "random_forest", num_trees = 20L, return_gobject = FALSE,
         verbose = FALSE)
-    ref <- do.call(runMisty, c(list(g), args))
+    ref <- do.call(runMultiviewModel, c(list(g), args))
     old <- future::plan(future::multisession, workers = 2L)
     on.exit(future::plan(old), add = TRUE)
-    par <- do.call(runMisty, c(list(g), args))
+    par <- do.call(runMultiviewModel, c(list(g), args))
     expect_equal(par, ref)
 })
 
 test_that("input checks", {
     g <- .misty_sim(n = 100L)
-    expect_error(runMisty(g, feat_type = "prot", targets = "nope",
+    expect_error(runMultiviewModel(g, feat_type = "prot", targets = "nope",
         verbose = FALSE), "not features")
-    expect_error(runMisty(g, feat_type = "prot", targets = "jx",
+    expect_error(runMultiviewModel(g, feat_type = "prot", targets = "jx",
         feats_to_use = c("a", "b"), verbose = FALSE), "among")
-    expect_error(runMisty(g, feat_type = "prot", composition = "nope",
+    expect_error(runMultiviewModel(g, feat_type = "prot", composition = "nope",
         model = "linear", verbose = FALSE), "not a cell metadata column")
-    expect_error(runMisty(g, feat_type = "prot", coord_scale = 0,
+    expect_error(runMultiviewModel(g, feat_type = "prot", coord_scale = 0,
         verbose = FALSE), "> 0")
-    expect_error(runMisty(g, feat_type = "prot", para_nn = 5L,
+    expect_error(runMultiviewModel(g, feat_type = "prot", para_nn = 5L,
         para_network = "x", verbose = FALSE))
-    expect_error(runMisty(g, feat_type = "prot", model = "linear",
+    expect_error(runMultiviewModel(g, feat_type = "prot", model = "linear",
         extra_views = list(r = list(feat_type = "rna", feats = "zz")),
         verbose = FALSE), "not features")
 })
@@ -297,12 +307,14 @@ test_that("sample_fraction keeps the default forest and accepts a smaller share"
     args <- list(feat_type = "prot", targets = c("jx", "px"),
         feats_to_use = c("a", "b", "jx", "px"), num_trees = 20L, cores = 1L,
         return_gobject = FALSE, verbose = FALSE)
-    a <- do.call(runMisty, c(list(g), args))
-    expect_identical(do.call(runMisty, c(list(g, sample_fraction = 1), args)), a)
-    s <- do.call(runMisty, c(list(g, sample_fraction = 0.3), args))
+    a <- do.call(runMultiviewModel, c(list(g), args))
+    expect_identical(do.call(runMultiviewModel,
+        c(list(g, sample_fraction = 1), args)), a, ignore_attr = "param")
+    s <- do.call(runMultiviewModel, c(list(g, sample_fraction = 0.3), args))
     expect_false(identical(s$improvements, a$improvements))
     expect_true(all(is.finite(s$improvements$value)))
-    expect_error(do.call(runMisty, c(list(g, sample_fraction = 2), args)))
+    expect_error(do.call(runMultiviewModel,
+        c(list(g, sample_fraction = 2), args)))
 })
 
 .misty_add_fov <- function(g, side = 220) {
@@ -316,14 +328,10 @@ test_that("sample_fraction keeps the default forest and accepts a smaller share"
 test_that("sample_by equals mistyR run per sample on whole-slide views", {
     skip_if_not_installed("mistyR")
     g <- .misty_add_fov(.misty_sim(n = 400L))
-    X <- .misty_read_expr(getExpression(g, values = "normalized",
-        feat_type = "prot", output = "exprObj")[],
-        c("a", "b", "cc", "dd", "jx", "px", "inn"))
-    pos <- .misty_positions(g, "cell", NULL, rownames(X), 1, "")
-    W <- .misty_weights(g, "cell", pos, 15, NULL, 20, "gaussian", NULL, 0,
-        NULL, NULL, 1, FALSE, "")
-    views <- .misty_build_views(g, "cell", "prot", X, W, NULL, NULL,
-        rownames(X), "", FALSE)
+    X <- t(as.matrix(getExpression(g, values = "normalized",
+        feat_type = "prot", output = "matrix")[
+        c("a", "b", "cc", "dd", "jx", "px", "inn"), ]))
+    views <- .misty_test_views(g, X)
     fov <- pDataDT(g, feat_type = "prot")[match(rownames(X), cell_ID), fov]
     dirs <- file.path(withr::local_tempdir(), paste0("fov", 1:4))
     for (s in 1:4) {
@@ -338,8 +346,9 @@ test_that("sample_by equals mistyR run per sample on whole-slide views", {
             results.folder = dirs[s], model.function = linear_model)))
     }
     rm <- suppressMessages(mistyR::collect_results(dirs))
-    rg <- runMisty(g, feat_type = "prot", sample_by = "fov", min_cells = 50L,
-        model = "linear", return_gobject = FALSE, verbose = FALSE)
+    rg <- runMultiviewModel(g, feat_type = "prot", sample_by = "fov",
+        min_cells = 50L, model = "linear", return_gobject = FALSE,
+        verbose = FALSE)
     key <- function(r) {
         s <- r$improvements.stats
         s <- s[order(s$target, s$measure), ]
@@ -370,7 +379,7 @@ test_that("sample_by leaves out small samples and constant targets", {
     args <- list(feat_type = "prot", targets = c("jx", "dd"),
         feats_to_use = c("a", "b", "jx", "dd"), model = "linear",
         sample_by = "smp", min_cells = 20L, return_gobject = FALSE)
-    expect_message(res <- do.call(runMisty, c(list(g), args)),
+    expect_message(res <- do.call(runMultiviewModel, c(list(g), args)),
         "1 with fewer than 20 cells")
     expect_setequal(unique(res$improvements$sample), c("1", "2", "3"))
     fitted <- unique(res$improvements[, c("sample", "target")])
@@ -378,8 +387,8 @@ test_that("sample_by leaves out small samples and constant targets", {
     expect_identical(nrow(fitted), 5L)
     expect_identical(res$importances.aggregated$nsamples[
         res$importances.aggregated$Target == "dd"][1L], 2L)
-    expect_error(do.call(runMisty, c(list(g), utils::modifyList(args,
-        list(min_cells = 1000L, verbose = FALSE)))), "no .smp. group")
+    expect_error(do.call(runMultiviewModel, c(list(g), utils::modifyList(args,
+        list(min_cells = 1000L, verbose = FALSE)))), "no sample has")
 })
 
 test_that("sample_by runs samples in parallel and writes one folder each", {
@@ -393,15 +402,79 @@ test_that("sample_by runs samples in parallel and writes one folder each", {
         sample_by = "fov", min_cells = 30L, return_gobject = FALSE,
         verbose = FALSE)
     out <- withr::local_tempdir()
-    ref <- do.call(runMisty, c(list(g, results_folder = out), args))
+    ref <- do.call(runMultiviewModel, c(list(g, results_folder = out), args))
     expect_setequal(list.files(out), as.character(1:4))
     files <- suppressMessages(mistyR::collect_results(file.path(out, 1:4)))
     expect_equal(files$improvements.stats$mean[order(
         files$improvements.stats$target, files$improvements.stats$measure)],
         ref$improvements.stats$mean[order(ref$improvements.stats$target,
             ref$improvements.stats$measure)], tolerance = 1e-10)
-    seq <- do.call(runMisty, c(list(g), args))
+    seq <- do.call(runMultiviewModel, c(list(g), args))
     old <- future::plan(future::multisession, workers = 2L)
     on.exit(future::plan(old), add = TRUE)
-    expect_equal(do.call(runMisty, c(list(g), args)), seq)
+    expect_equal(do.call(runMultiviewModel, c(list(g), args)), seq)
+})
+
+test_that("analyzeData(<matrix>, multiviewModelParam()) is the result", {
+    g <- .misty_sim(n = 200L)
+    feats <- c("a", "b", "jx", "px")
+    res <- runMultiviewModel(g, feat_type = "prot", targets = c("jx", "px"),
+        feats_to_use = feats, model = "linear", composition = "label",
+        return_gobject = FALSE, verbose = FALSE)
+    x <- getExpression(g, values = "normalized", feat_type = "prot",
+        output = "matrix")[feats, ]
+    sl <- getSpatialLocations(g, output = "data.table")
+    locs <- as.matrix(sl[rev(seq_len(nrow(sl))), c("sdimx", "sdimy")])
+    rownames(locs) <- rev(sl$cell_ID)
+    lab <- pDataDT(g, feat_type = "prot")[match(colnames(x), cell_ID), label]
+    direct <- analyzeData(x, multiviewModelParam(model = "linear"),
+        spatial_locs = locs, targets = c("jx", "px"), composition = lab,
+        verbose = FALSE)
+    expect_equal(direct, res, ignore_attr = "param")
+    expect_error(analyzeData(x, multiviewModelParam(), spatial_locs = locs,
+        targets = "nope"), "not among the rows")
+})
+
+test_that("the settings and the paper are kept in the object history", {
+    op <- options(giotto.cite = FALSE)
+    on.exit(options(op))
+    g <- .misty_sim(n = 150L)
+    g2 <- runMultiviewModel(g, feat_type = "prot", targets = "jx",
+        feats_to_use = c("a", "jx"), para_l = NULL, model = "linear",
+        verbose = FALSE)
+    h <- g2@parameters
+    p <- attr(h[[length(h)]], "attachments")$param
+    expect_s4_class(p, "multiviewModelParam")
+    expect_identical(p$model, "linear")
+    expect_identical(p$juxta_radius, 15)
+    expect_null(p$para_l)
+    expect_true(any(grepl("Tanevski", objCitations(g2))))
+    res <- runMultiviewModel(g, feat_type = "prot", targets = "jx",
+        feats_to_use = c("a", "jx"), para_l = NULL, model = "linear",
+        return_gobject = FALSE, verbose = FALSE)
+    expect_s4_class(attr(res, "param"), "multiviewModelParam")
+
+    if (requireNamespace("GiottoConnect", quietly = TRUE)) {
+        chk <- GiottoConnect::checkGiottoMethod(g, g2,
+            slots = "feat_metadata", param_class = "multiviewModelParam",
+            fn = "runMultiviewModel", package = "Giotto")
+        expect_true(all(chk$pass), info = paste(chk$message, collapse = "; "))
+        chk <- GiottoConnect::checkGiottoMethod(g, g, slots = "none",
+            result = res, param_class = "multiviewModelParam",
+            fn = "runMultiviewModel", package = "Giotto")
+        expect_true(all(chk$pass), info = paste(chk$message, collapse = "; "))
+    }
+})
+
+test_that("multiviewModelParam() checks its settings", {
+    p <- multiviewModelParam(juxta_radius = NULL, para_l = c(10, 30),
+        para_family = "exponential", para_nn = 8)
+    expect_null(p$juxta_radius)
+    expect_identical(p$para_l, c(10, 30))
+    expect_identical(p$para_family, "exponential")
+    expect_identical(p$para_nn, 8L)
+    expect_error(multiviewModelParam(coord_scale = 0), "> 0")
+    expect_error(multiviewModelParam(para_l = c(10, 0)), "> 0")
+    expect_error(multiviewModelParam(model = "svm"))
+    expect_error(multiviewModelParam(cv_folds = 1L))
 })
