@@ -79,6 +79,7 @@ Suggests:
     kableExtra,
     knitr,
     limma,
+    lrmap,
     miniUI,
     mistyR,
     multinet (>= 3.0.2),
@@ -123,10 +124,13 @@ Remotes:
     drieslab/spatialHMRF,
     drieslab/edgeicg,
     drieslab/smotif,
-    drieslab/smotifrs
+    drieslab/smotifrs,
+    drieslab/lrmap
 Collate:
     'auxiliary_giotto.R'
     'block_pca.R'
+    'ccc-param.R'
+    'ccc-visuals.R'
     'cell_segmentation.R'
     'package_imports.R'
     'normalize.R'
@@ -185,3 +189,4 @@ biocViews: Software, Technology, Spatial, SingleCell, Transcriptomics
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.0.0
+RoxygenNote: 7.3.3
