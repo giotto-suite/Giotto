@@ -123,7 +123,9 @@ same as the ordering of the columns and rows of the weight matrix.
 
 \strong{Local Methods:}
 \itemize{
-  \item{\emph{Local Moran's I} 'moran'}
+  \item{\emph{Local Moran's I} 'moran': computed by
+  \code{\link{localAutoCorParam}} on the gobject's expression and spatial
+  network, see \code{\link{runLocalMoran}}}
   \item{\emph{Getis-Ord Gi} 'Gi'}
   \item{\emph{Getis-Ord Gi*} 'Gi*'}
   \item{\emph{Local mean} 'mean'}

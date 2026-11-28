@@ -1142,7 +1142,9 @@ spatialAutoCorGlobal <- function(
 #' @details
 #' \strong{Local Methods:}
 #' \itemize{
-#'   \item{\emph{Local Moran's I} 'moran'}
+#'   \item{\emph{Local Moran's I} 'moran': computed by
+#'   \code{\link{localAutoCorParam}} on the gobject's expression and spatial
+#'   network, see \code{\link{runLocalMoran}}}
 #'   \item{\emph{Getis-Ord Gi} 'Gi'}
 #'   \item{\emph{Getis-Ord Gi*} 'Gi*'}
 #'   \item{\emph{Local mean} 'mean'}
@@ -1245,49 +1247,65 @@ spatialAutoCorLocal <- function(
     }
 
 
-    # select and format input
-    data_list <- .evaluate_autocor_input(
-        gobject = gobject,
-        use_ext_vals = use_ext_vals,
-        use_sn = use_sn,
-        use_expr = use_expr,
-        use_meta = use_meta,
-        spat_unit = spat_unit,
-        feat_type = feat_type,
-        feats = feats,
-        data_to_use = data_to_use,
-        expression_values = expression_values,
-        meta_cols = meta_cols,
-        spatial_network_to_use = spatial_network_to_use,
-        wm_method = wm_method,
-        wm_name = wm_name,
-        node_values = node_values,
-        weight_matrix = weight_matrix,
-        verbose = verbose
-    )
-    # unpack formatted input
-    use_values <- data_list$use_values
-    feats <- data_list$feats
-    weight_matrix <- data_list$weight_matrix
-    provenance <- data_list$provenance
-    values <- data_list$expr_values
-    IDs <- data_list$IDs
+    if (method_select == "moran" && isTRUE(use_expr) && isTRUE(use_sn)) {
+        # local Moran's I through localMoranParam: neighbours' weights
+        # normalized per cell (spdep's definition); wm_method = "distance"
+        # weights them by the network's inverse distance
+        wm_method <- match.arg(wm_method, c("distance", "adjacency"))
+        values <- match.arg(expression_values,
+            c("normalized", "scaled", "custom"))
+        res <- .local_autocor_run(gobject,
+            localAutoCorParam("moran", weighted = wm_method == "distance"),
+            spat_unit, feat_type, feats, values, spatial_network_to_use,
+            verbose)
+        res_dt <- data.table::as.data.table(t(as.matrix(res$statistic)))
+        res_dt[, "cell_ID" := colnames(res$statistic)]
+        provenance <- attr(res, "provenance")
+    } else {
+        # select and format input
+        data_list <- .evaluate_autocor_input(
+            gobject = gobject,
+            use_ext_vals = use_ext_vals,
+            use_sn = use_sn,
+            use_expr = use_expr,
+            use_meta = use_meta,
+            spat_unit = spat_unit,
+            feat_type = feat_type,
+            feats = feats,
+            data_to_use = data_to_use,
+            expression_values = expression_values,
+            meta_cols = meta_cols,
+            spatial_network_to_use = spatial_network_to_use,
+            wm_method = wm_method,
+            wm_name = wm_name,
+            node_values = node_values,
+            weight_matrix = weight_matrix,
+            verbose = verbose
+        )
+        # unpack formatted input
+        use_values <- data_list$use_values
+        feats <- data_list$feats
+        weight_matrix <- data_list$weight_matrix
+        provenance <- data_list$provenance
+        values <- data_list$expr_values
+        IDs <- data_list$IDs
 
-    # spatIDs to use when returning autocor results
-    # Provide default spatIDs if missing
-    if (is.null(IDs)) {
-        IDs <- seq(nrow(use_values))
+        # spatIDs to use when returning autocor results
+        # Provide default spatIDs if missing
+        if (is.null(IDs)) {
+            IDs <- seq(nrow(use_values))
+        }
+
+        # 2. perform autocor
+        res_dt <- .run_spat_autocor_local(
+            use_values = use_values,
+            feats = feats,
+            weight_matrix = weight_matrix,
+            method = method,
+            test_method = test_method,
+            IDs = IDs
+        )
     }
-
-    # 2. perform autocor
-    res_dt <- .run_spat_autocor_local(
-        use_values = use_values,
-        feats = feats,
-        weight_matrix = weight_matrix,
-        method = method,
-        test_method = test_method,
-        IDs = IDs
-    )
 
     # create spatial enrichment object
     enr <- createSpatEnrObj(

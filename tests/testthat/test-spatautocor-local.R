@@ -1,0 +1,113 @@
+# local Moran's I: localAutoCorParam, analyzeData(matrix), runLocalMoran(),
+# and spatialAutoCorLocal(method = "moran") routed through them
+
+.lm_grid <- function() {
+    # 6 x 6 grid with a high corner, rook neighbours
+    xy <- expand.grid(i = 1:6, j = 1:6)
+    cells <- paste0("c", seq_len(nrow(xy)))
+    nb <- which(as.matrix(stats::dist(xy)) == 1, arr.ind = TRUE)
+    nb <- nb[nb[, 1] < nb[, 2], ]
+    net <- data.frame(from = cells[nb[, 1]], to = cells[nb[, 2]],
+        weight = runif(nrow(nb), 0.5, 2))
+    set.seed(5)
+    x <- rbind(
+        corner = ifelse(xy$i <= 3 & xy$j <= 3, 5, 0) + rnorm(36, sd = 0.3),
+        noise = rnorm(36))
+    colnames(x) <- cells
+    list(x = x, net = net)
+}
+
+.lm_spdep <- function(x, net, weighted, conditional) {
+    cells <- colnames(x)
+    W <- Matrix::sparseMatrix(i = match(c(net$from, net$to), cells),
+        j = match(c(net$to, net$from), cells),
+        x = rep(if (weighted) net$weight else 1, 2),
+        dims = rep(length(cells), 2))
+    lw <- suppressWarnings(spdep::mat2listw(as(W, "CsparseMatrix"),
+        style = "W", zero.policy = TRUE))
+    lapply(rownames(x), function(f) {
+        spdep::localmoran(x[f, ], lw, zero.policy = TRUE,
+            conditional = conditional)
+    })
+}
+
+test_that("local Moran's I and its z-score match spdep::localmoran()", {
+    skip_if_not_installed("spdep")
+    d <- .lm_grid()
+    for (weighted in c(FALSE, TRUE)) for (variance in c("conditional", "total")) {
+        res <- analyzeData(d$x, localAutoCorParam("moran", weighted = weighted,
+            variance = variance), network = d$net)
+        ref <- .lm_spdep(d$x, d$net, weighted, variance == "conditional")
+        for (k in seq_len(nrow(d$x))) {
+            expect_equal(unname(res$statistic[k, ]), unname(ref[[k]][, "Ii"]),
+                tolerance = 1e-10)
+            expect_equal(unname(res$z[k, ]), unname(ref[[k]][, "Z.Ii"]),
+                tolerance = 1e-10)
+        }
+        expect_identical(dimnames(res$statistic), dimnames(d$x))
+    }
+})
+
+test_that("a clustered feature is positive in its cluster; sparse input works", {
+    d <- .lm_grid()
+    res <- analyzeData(Matrix::Matrix(d$x, sparse = TRUE),
+        localAutoCorParam("moran"), network = d$net)
+    corner <- d$x["corner", ] > 2.5
+    expect_gt(min(res$statistic["corner", corner]), 0)
+    expect_gt(stats::median(res$z["corner", corner]), 1.96)
+})
+
+test_that("isolated cells and constant features get NA", {
+    d <- .lm_grid()
+    x <- cbind(d$x, lonely = c(1, 1))
+    x <- rbind(x, flat = 2)
+    res <- analyzeData(x, localAutoCorParam("moran"), network = d$net)
+    expect_true(all(is.na(res$statistic[, "lonely"])))
+    expect_true(all(is.na(res$z[, "lonely"])))
+    expect_true(all(is.na(res$statistic["flat", ])))
+    expect_false(anyNA(res$statistic["corner", colnames(d$x)]))
+})
+
+test_that("the param records its papers", {
+    expect_length(methodCitation(localAutoCorParam("moran")), 2L)
+    expect_length(methodCitation(localAutoCorParam("moran",
+        variance = "total")), 1L)
+    expect_error(localAutoCorParam("geary"))
+})
+
+test_that("runLocalMoran() stores both values and spatialAutoCorLocal() routes to it", {
+    skip_if_not_installed("GiottoData")
+    g <- suppressWarnings(GiottoData::loadGiottoMini("visium", verbose = FALSE))
+    feats <- utils::head(fDataDT(g)$feat_ID, 3)
+    g2 <- runLocalMoran(g, feats = feats,
+        spatial_network_name = "Delaunay_network", verbose = FALSE)
+    lm <- getExpression(g2, values = "local_moran", output = "matrix")
+    expect_identical(rownames(lm), feats)
+    expect_identical(colnames(lm), spatIDs(g))
+    expect_true("local_moran_z" %in% list_expression(g2)$name)
+
+    if (requireNamespace("GiottoConnect", quietly = TRUE)) {
+        chk <- GiottoConnect::checkGiottoMethod(g, g2, slots = "expression",
+            param_class = "localMoranParam")
+        expect_true(all(chk$pass), info = paste(chk$message, collapse = "; "))
+    }
+
+    leg <- spatialAutoCorLocal(g, feats = feats, method = "moran",
+        spatial_network_to_use = "Delaunay_network", wm_method = "adjacency",
+        return_gobject = FALSE, output = "data.table", verbose = FALSE)
+    expect_equal(unname(as.matrix(leg[, feats, with = FALSE])),
+        unname(t(as.matrix(lm))))
+})
+
+test_that("features default to those flagged by a stored global Moran's I", {
+    skip_if_not_installed("GiottoData")
+    g <- suppressWarnings(GiottoData::loadGiottoMini("visium", verbose = FALSE))
+    fm <- fDataDT(g)
+    flag <- data.table::data.table(feat_ID = fm$feat_ID,
+        moran.padj = ifelse(seq_len(nrow(fm)) <= 4, 0.01, 0.5))
+    g <- addFeatMetadata(g, new_metadata = flag, by_column = TRUE,
+        column_feat_ID = "feat_ID")
+    res <- runLocalMoran(g, spatial_network_name = "Delaunay_network",
+        return_gobject = FALSE, verbose = FALSE)
+    expect_identical(rownames(res$statistic), fm$feat_ID[1:4])
+})

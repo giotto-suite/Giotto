@@ -56,6 +56,14 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- `runLocalMoran()` and `localAutoCorParam()`: local Moran's I (Anselin 1995)
+  per cell and feature over a spatial network, with its z-score under the
+  randomisation null (`variance = "conditional"` as spdep's default, or
+  `"total"`), stored as the expression values `local_moran` and
+  `local_moran_z`. Matches `spdep::localmoran()` with `style = "W"`. Built
+  from the spatial smoothing operator and `featStatsParam` power sums (needs
+  the GiottoClass `gsource` with `featStatsParam` `sum3` / `sum4`); a disk
+  backend adds its own method for its store.
 - Library normalization accepts `scalefactor = "median"` (in `normParam("library")`,
   `normParam("default")` and `normalizeGiotto()`): values are scaled to the
   median library size of the cells, so they stay on the scale of the counts.
@@ -128,6 +136,11 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `spatialAutoCorLocal(method = "moran")` failed on every network and
+  weighting ("long vectors not supported" or an S4 coercion error). It now
+  computes local Moran's I through `localAutoCorParam()`, with neighbour
+  weights normalized per cell; `wm_method = "distance"` weights neighbours by
+  the network's inverse distance. `"gi"`, `"gi*"` and `"mean"` are unchanged.
 - The VisiumHD reader loads data without tissue images (e.g. cropped exports)
   with its default `load_image = TRUE`: it warns and continues without an
   image instead of stopping.
