@@ -84,7 +84,7 @@ NULL
         cores = NA) {
     # set number of cores automatically, but with limit of 10
     cores <- determine_cores(cores)
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
     # data.table variables
     from_value <- to_value <- feat_ID <- N <- to <- from <- cell_ID <-
@@ -258,7 +258,7 @@ NULL
         cores = NA) {
     # set number of cores automatically, but with limit of 10
     cores <- determine_cores(cores)
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
     # data.table variables
     from_value <- to_value <- feat_ID <- N <- to <- from <- cell_ID <-
@@ -560,7 +560,7 @@ NULL
     cores = NA) {
     # set number of cores automatically, but with limit of 10
     cores <- determine_cores(cores)
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
     # data.table variables
     from <- to <- feat_ID <- p.value <- adj.p.value <- score <-
@@ -962,7 +962,7 @@ binSpectSingleMatrix <- function(
 
     # set number of cores automatically, but with limit of 10
     cores <- determine_cores(cores)
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
     # data.table: set global variable
     feats <- p.value <- estimate <- score <- NULL
@@ -1307,7 +1307,7 @@ binSpectMulti <- function(
 
     # set number of cores automatically, but with limit of 10
     cores <- determine_cores(cores)
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
     # check bin_method
     bin_method <- match.arg(bin_method, choices = c("kmeans", "rank"))
@@ -1551,7 +1551,7 @@ binSpectMultiMatrix <- function(
 
     # set number of cores automatically, but with limit of 10
     cores <- determine_cores(cores)
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
     # check bin_method
     bin_method <- match.arg(bin_method, choices = c("kmeans", "rank"))
