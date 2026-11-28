@@ -577,7 +577,7 @@ createGiottoVisiumObject <- function(visium_dir = NULL,
 
     # set number of cores automatically, but with limit of 10
     cores <- determine_cores(cores)
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
     a <- list()
     if (!is.null(h5_visium_path)) {
