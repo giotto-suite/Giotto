@@ -125,6 +125,9 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- The VisiumHD reader loads data without tissue images (e.g. cropped exports)
+  with its default `load_image = TRUE`: it warns and continues without an
+  image instead of stopping.
 - `plotICFExposure()` works with one feature on an in-memory object; the
   subset dropped to a vector and was sent to `GiottoDisk::storeRead()`.
 - `findInteractionChangedFeats()` (edgeicg) returns an empty `ICFscores` table when nothing passes, instead of failing with "non-numeric argument to mathematical function".
