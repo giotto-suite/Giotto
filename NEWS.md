@@ -1,4 +1,4 @@
-# Giotto 4.3.7 (in development)
+# Giotto 4.3.8 (in development)
 
 Requires GiottoClass 0.8.0.
 
@@ -64,6 +64,9 @@ Requires GiottoClass 0.8.0.
   from the spatial smoothing operator and `featStatsParam` power sums (needs
   the GiottoClass `gsource` with `featStatsParam` `sum3` / `sum4`); a disk
   backend adds its own method for its store.
+- `local_moran_values()`: the statistic and z-score of local Moran's I from
+  values, their spatial lag and per-feature power sums, exported so backends
+  that work in windows of cells (GiottoDisk) use the same formulas.
 - Library normalization accepts `scalefactor = "median"` (in `normParam("library")`,
   `normParam("default")` and `normalizeGiotto()`): values are scaled to the
   median library size of the cells, so they stay on the scale of the counts.
