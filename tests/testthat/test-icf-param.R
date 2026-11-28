@@ -200,6 +200,10 @@ test_that("the edgeicg plots draw from an icfObject", {
             sender = "t2", feats = head(tr$gene, 2), scale = "contact"), out))
     )
     for (p in plots) expect_s3_class(p, "ggplot")
+    # one feature: the in-memory subset must stay a matrix
+    one <- do.call(plotICFExposure, c(list(s$g, res, receiver = "t1",
+        sender = "t2", feats = tr$gene[1], scale = "contact"), out))
+    expect_s3_class(one, "ggplot")
     at <- data.table::as.data.table(res$edgeicg$attribution)
     if (nrow(at)) {
         r1 <- res$edgeicg$types[at$receiver[1]]
