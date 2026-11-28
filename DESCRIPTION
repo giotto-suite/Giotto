@@ -166,6 +166,7 @@ Collate:
     'poly_influence.R'
     'spatautocor-stats.R'
     'spatautocor-param.R'
+    'spatautocor-local.R'
     'spatautocor-methods.R'
     'spatial_clusters.R'
     'spatial_coexpression.R'
