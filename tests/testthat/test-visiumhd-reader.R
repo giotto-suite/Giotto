@@ -99,3 +99,17 @@ test_that("cell polygons load from a geojson path and in microns", {
         micron = TRUE, verbose = FALSE))
     expect_equal(xy(um), xy(px) * mpp)
 })
+
+test_that("a bin directory without tissue images loads without an image", {
+    bo <- withr::local_tempdir()
+    file.copy(file.path(.bo, "square_008um"), bo, recursive = TRUE)
+    unlink(list.files(file.path(bo, "square_008um", "spatial"),
+        pattern = "^tissue_.*image\\.png$", full.names = TRUE))
+    rd <- .q(importVisiumHD(bo, bin = 8))
+    expect_warning(
+        g <- suppressMessages(rd$create_gobject(verbose = FALSE)),
+        "no tissue_hires_image.png found"
+    )
+    expect_length(list_images_names(g, img_type = "largeImage"), 0L)
+    expect_setequal(spatIDs(g), .fx$grid[, unique(bc8)])
+})

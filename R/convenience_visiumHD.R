@@ -1588,7 +1588,15 @@ setMethod("$<-", signature("VisiumHDReader"), function(x, name, value) {
         img_params$force <- force_untar
         img_params$verbose = verbose
         img_params$spatial_only <- TRUE
-        path <- do.call(.visiumhd_untar_if_not, img_params)
+        path <- tryCatch(do.call(.visiumhd_untar_if_not, img_params),
+            visiumhd_missing_file = function(e) NULL
+        )
+        if (is.null(path)) {
+            warning("[VisiumHD] no ", img_path, " found; ",
+                "continuing without an image (set load_image = FALSE to ",
+                "skip this check)", call. = FALSE)
+            return(NULL)
+        }
     } else {
         # otherwise should be filepath -> pattern match from basename
         image_type <- .tenx_image_type(path)
@@ -1963,8 +1971,10 @@ setMethod("$<-", signature("VisiumHDReader"), function(x, name, value) {
     .complete_path <- function(dir) { # for tar and dir cases
         fullpath <- file.path(dir, outdir_subpath)
         if (!file.exists(fullpath)) {
-            stop("[VisiumHD] <untar_if_not> filepath does not exist\n",
-                 call. = FALSE)
+            stop(errorCondition(
+                "[VisiumHD] <untar_if_not> filepath does not exist\n",
+                class = "visiumhd_missing_file"
+            ))
         }
         fullpath
     }
