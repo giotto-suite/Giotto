@@ -9,7 +9,7 @@ NULL
 #            the operator of spatialSmoothParam, each cell's neighbour mean)
 #   moments  analyzeData(x, featStatsParam, groups = <one group>,
 #            stats = sum, sumsq, sum3, sum4)                        (GiottoClass)
-#   test     .local_moran_test(): the statistic and its randomisation null
+#   test     local_moran_values(): the statistic and its randomisation null
 #
 # The in-memory method is on a matrix. The combining step needs a cell's
 # values and its lag together, so a disk backend adds its own method for its
@@ -142,28 +142,59 @@ setMethod("analyzeData",
         # so its diagonal entry is 1; everyone else's is 0
         isolated <- Matrix::diag(M) == 1
         w2 <- Matrix::colSums(M * M)
-        res <- .local_moran_test(as.matrix(x), lag, st, w2, isolated,
-            param$variance %null% "conditional")
+        res <- local_moran_values(x, lag, st, n = length(cells), w2 = w2,
+            isolated = isolated, variance = param$variance %null% "conditional")
         dimnames(res$statistic) <- dimnames(res$z) <- dimnames(x)
         res
     }
 )
 
-# Local Moran's I and its randomisation z-score from a feature x cell matrix,
-# its lag (each cell's neighbour mean), per-feature power sums, and per cell
-# the sum of squared normalized weights `w2` (row-standardized: sum w = 1).
-# Formulas as spdep::localmoran(mlvar = TRUE).
-.local_moran_test <- function(x, lag, st, w2, isolated, variance) {
-    n <- ncol(x)
-    s1 <- st$total_expr
-    mu <- s1 / n
-    m2 <- st$sumsq / n - mu * mu
+#' @title Local Moran's I from its building blocks
+#' @name local_moran_values
+#' @description
+#' The statistic and z-score of [localAutoCorParam()] for a block of cells,
+#' from the cells' values, their spatial lag (each cell's neighbour mean, the
+#' operator of `GiottoClass::spatialSmoothParam(smoothing = 1)`) and
+#' per-feature power sums over all cells. Exported for backends that compute
+#' local Moran's I in windows of cells (GiottoDisk), so every backend uses
+#' the same formulas: those of `spdep::localmoran(mlvar = TRUE)`.
+#' @param x feature x cell matrix of values (a block of cells is fine)
+#' @param lag matrix of the same shape: each cell's neighbour mean, with the
+#'   neighbours' weights normalized to sum to 1 per cell
+#' @param sums per-feature power sums over all `n` cells, one row per row of
+#'   `x` in the same order: a data.frame with `total_expr`, `sumsq`, `sum3`,
+#'   `sum4`, as `analyzeData(x, featStatsParam, groups =, stats =)` returns
+#'   them for a single group
+#' @param n number of cells the sums are taken over
+#' @param w2 per column of `x`, the sum of the cell's squared normalized
+#'   neighbour weights
+#' @param isolated logical per column of `x`: cells without neighbours, which
+#'   get `NA`
+#' @param variance `"conditional"` or `"total"` (see [localAutoCorParam()])
+#' @returns a list of two matrices shaped like `x`: `statistic` and `z`
+#' @examples
+#' x <- matrix(c(1, 2, 3, 4, 5, 6), nrow = 1)
+#' lag <- matrix(c(2, 2, 3, 4, 5, 5), nrow = 1)
+#' sums <- data.frame(total_expr = sum(x), sumsq = sum(x^2), sum3 = sum(x^3),
+#'     sum4 = sum(x^4))
+#' local_moran_values(x, lag, sums, n = 6, w2 = rep(0.5, 6),
+#'     isolated = rep(FALSE, 6))
+#' @export
+local_moran_values <- function(x, lag, sums, n, w2, isolated = NULL,
+    variance = c("conditional", "total")) {
+    variance <- match.arg(variance)
+    x <- as.matrix(x)
+    lag <- as.matrix(lag)
+    stopifnot(identical(dim(x), dim(lag)), nrow(sums) == nrow(x),
+        length(w2) == ncol(x))
+    mu <- sums$total_expr / n
+    m2 <- sums$sumsq / n - mu * mu
     m2[m2 <= 0] <- NA_real_ # a constant feature has no null
     z <- x - mu
     I <- z * (lag - mu) / m2
     cw2 <- rep(w2, each = nrow(x)) # per cell, matrix layout
     if (identical(variance, "total")) {
-        m4 <- (st$sum4 - 4 * mu * st$sum3 + 6 * mu^2 * st$sumsq -
+        m4 <- (sums$sum4 - 4 * mu * sums$sum3 + 6 * mu^2 * sums$sumsq -
             3 * n * mu^4) / n
         b2 <- m4 / (m2 * m2)
         E <- -1 / (n - 1)
@@ -176,8 +207,10 @@ setMethod("analyzeData",
             (m2 - z * z / (n - 1))
     }
     Z <- (I - E) / sqrt(V)
-    I[, isolated] <- NA_real_
-    Z[, isolated] <- NA_real_
+    if (!is.null(isolated) && any(isolated)) {
+        I[, isolated] <- NA_real_
+        Z[, isolated] <- NA_real_
+    }
     Z[!is.finite(Z)] <- NA_real_
     list(statistic = I, z = Z)
 }
