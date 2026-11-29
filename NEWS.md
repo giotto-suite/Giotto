@@ -148,6 +148,8 @@ Requires GiottoClass 0.8.0.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- scater, Seurat and STexampleData are no longer in Suggests; no Giotto code
+  used them.
 - Functions with a `cores` argument (`binSpect()` and the other spatial gene
   methods, the Visium reader) set data.table threads only while they run;
   they no longer change the session setting. Requires GiottoUtils 0.2.12.
