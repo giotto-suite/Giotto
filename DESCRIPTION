@@ -100,9 +100,7 @@ Suggests:
     RTriangle (>= 1.6-0.10),
     Rtsne (>= 0.15),
     Rvision,
-    scater,
     scran (>= 1.10.1),
-    Seurat,
     sf,
     shiny,
     SingleCellExperiment,
@@ -112,7 +110,6 @@ Suggests:
     spatialHMRF,
     SpatialExperiment,
     spdep,
-    STexampleData,
     SummarizedExperiment,
     testthat (>= 3.0.0),
     rmarkdown
