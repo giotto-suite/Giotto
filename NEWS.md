@@ -115,6 +115,8 @@ Requires GiottoClass 0.8.0.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- Giotto no longer imports all of ggraph, so loading Giotto (and each parallel
+  worker) skips ggraph and its dependencies until a ggraph plot is made.
 - Functions with a `cores` argument (`binSpect()` and the other spatial gene
   methods, the Visium reader) set data.table threads only while they run;
   they no longer change the session setting. Requires GiottoUtils 0.2.12.
