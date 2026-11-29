@@ -61,7 +61,6 @@ Suggests:
     dplyr,
     edgeicg,
     FactoMineR,
-    factoextra,
     fitdistrplus,
     FNN,
     future,

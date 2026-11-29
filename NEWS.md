@@ -32,6 +32,11 @@ Requires GiottoClass 0.8.0.
   SPARK-X, the scalable successor of SPARK.
 - `runPatternSimulation()` and `simulateOneGenePatternGiottoObject()` are
   retired. Planted spatial patterns with ground truth are planned for CellMix.
+- `detectSpatialPatterns()` is removed, with `showPattern()`,
+  `showPattern2D()`, `showPattern3D()`, `showPatternGenes()` and
+  `selectPatternGenes()`; factoextra is no longer in Suggests. Use spatial
+  co-expression modules (`spatialCoexpression()`) or the local statistics of
+  `runLocalAutoCor()` for spatial expression patterns.
 - `trendSceek()` is removed, and trendsceek is no longer in Suggests. Use
   `binSpect()` for spatially variable features.
 - The legacy HMRF workflow is removed: `doHMRF()`, `initHMRF_V2()`,
