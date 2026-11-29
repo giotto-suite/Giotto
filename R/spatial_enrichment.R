@@ -1142,13 +1142,14 @@ spatialAutoCorGlobal <- function(
 #' @details
 #' \strong{Local Methods:}
 #' \itemize{
-#'   \item{\emph{Local Moran's I} 'moran': computed by
-#'   \code{\link{localAutoCorParam}} on the gobject's expression and spatial
-#'   network, see \code{\link{runLocalMoran}}}
+#'   \item{\emph{Local Moran's I} 'moran'}
 #'   \item{\emph{Getis-Ord Gi} 'Gi'}
-#'   \item{\emph{Getis-Ord Gi*} 'Gi*'}
-#'   \item{\emph{Local mean} 'mean'}
+#'   \item{\emph{Getis-Ord Gi*} 'Gi*' (equal weights)}
+#'   \item{\emph{Local mean} 'mean': each cell's neighbour mean}
 #' }
+#' On a gobject's expression values and spatial network, these are computed
+#' by \code{\link{localAutoCorParam}} (see \code{\link{runLocalAutoCor}},
+#' which also returns z-scores and runs on disk-backed objects).
 #' @export
 spatialAutoCorLocal <- function(
         gobject = NULL,
@@ -1247,20 +1248,40 @@ spatialAutoCorLocal <- function(
     }
 
 
-    if (method_select == "moran" && isTRUE(use_expr) && isTRUE(use_sn)) {
-        # local Moran's I through localMoranParam: neighbours' weights
-        # normalized per cell (spdep's definition); wm_method = "distance"
-        # weights them by the network's inverse distance
+    if (isTRUE(use_expr) && isTRUE(use_sn) && !is.null(gobject)) {
+        # on a gobject's expression and spatial network, every method runs
+        # through the local family (localAutoCorParam): neighbours' weights
+        # normalized per cell, as spdep; wm_method = "distance" weights them
+        # by the network's inverse distance ("gi*" always uses equal weights)
         wm_method <- match.arg(wm_method, c("distance", "adjacency"))
         values <- match.arg(expression_values,
             c("normalized", "scaled", "custom"))
-        res <- .local_autocor_run(gobject,
-            localAutoCorParam("moran", weighted = wm_method == "distance"),
-            spat_unit, feat_type, feats, values, spatial_network_to_use,
-            verbose)
-        res_dt <- data.table::as.data.table(t(as.matrix(res$statistic)))
-        res_dt[, "cell_ID" := colnames(res$statistic)]
-        provenance <- attr(res, "provenance")
+        weighted <- wm_method == "distance" && method_select != "gi*"
+        if (method_select == "mean") {
+            ex <- getExpression(gobject, values = values,
+                spat_unit = spat_unit, feat_type = feat_type,
+                output = "exprObj")
+            x <- ex[]
+            feats <- .local_autocor_feats(gobject, spat_unit, feat_type,
+                feats, x)
+            x <- x[feats, , drop = FALSE]
+            net <- getSpatialNetwork(gobject, spat_unit = spat_unit,
+                name = spatial_network_to_use, output = "spatialNetworkObj",
+                verbose = FALSE)[]
+            stat <- as.matrix(processData(x,
+                spatialSmoothParam(smoothing = 1, weighted = weighted),
+                network = net))
+            provenance <- prov(ex)
+        } else {
+            res <- .local_autocor_run(gobject,
+                localAutoCorParam(method_select, weighted = weighted),
+                spat_unit, feat_type, feats, values, spatial_network_to_use,
+                verbose)
+            stat <- as.matrix(res$statistic)
+            provenance <- attr(res, "provenance")
+        }
+        res_dt <- data.table::as.data.table(t(stat))
+        res_dt[, "cell_ID" := colnames(stat)]
     } else {
         # select and format input
         data_list <- .evaluate_autocor_input(

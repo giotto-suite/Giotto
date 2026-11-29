@@ -1,5 +1,5 @@
-# local Moran's I: localAutoCorParam, analyzeData(matrix), runLocalMoran(),
-# and spatialAutoCorLocal(method = "moran") routed through them
+# local spatial autocorrelation: localAutoCorParam, analyzeData(matrix),
+# runLocalAutoCor(), and spatialAutoCorLocal() routed through them
 
 .lm_grid <- function() {
     # 6 x 6 grid with a high corner, rook neighbours
@@ -72,14 +72,44 @@ test_that("the param records its papers", {
     expect_length(methodCitation(localAutoCorParam("moran")), 2L)
     expect_length(methodCitation(localAutoCorParam("moran",
         variance = "total")), 1L)
+    expect_length(methodCitation(localAutoCorParam("gi")), 2L)
     expect_error(localAutoCorParam("geary"))
+    expect_error(localAutoCorParam("gi*", weighted = TRUE), "equal weights")
 })
 
-test_that("runLocalMoran() stores both values and spatialAutoCorLocal() routes to it", {
+test_that("Getis-Ord Gi and Gi* z-scores match spdep::localG()", {
+    skip_if_not_installed("spdep")
+    d <- .lm_grid()
+    cells <- colnames(d$x)
+    for (weighted in c(FALSE, TRUE)) {
+        res <- analyzeData(d$x, localAutoCorParam("gi", weighted = weighted),
+            network = d$net)
+        W <- Matrix::sparseMatrix(i = match(c(d$net$from, d$net$to), cells),
+            j = match(c(d$net$to, d$net$from), cells),
+            x = rep(if (weighted) d$net$weight else 1, 2),
+            dims = rep(length(cells), 2))
+        lw <- suppressWarnings(spdep::mat2listw(as(W, "CsparseMatrix"),
+            style = "W", zero.policy = TRUE))
+        for (k in seq_len(nrow(d$x))) {
+            expect_equal(unname(res$z[k, ]),
+                as.numeric(spdep::localG(d$x[k, ], lw)), tolerance = 1e-10)
+        }
+    }
+    res <- analyzeData(d$x, localAutoCorParam("gi*"), network = d$net)
+    lws <- spdep::nb2listw(spdep::include.self(lw$neighbours), style = "B")
+    for (k in seq_len(nrow(d$x))) {
+        expect_equal(unname(res$z[k, ]),
+            as.numeric(spdep::localG(d$x[k, ], lws)), tolerance = 1e-10)
+    }
+    corner <- d$x["corner", ] > 2.5
+    expect_gt(stats::median(res$z["corner", corner]), 1.96)
+})
+
+test_that("runLocalAutoCor() stores both values and spatialAutoCorLocal() routes to it", {
     skip_if_not_installed("GiottoData")
     g <- suppressWarnings(GiottoData::loadGiottoMini("visium", verbose = FALSE))
     feats <- utils::head(fDataDT(g)$feat_ID, 3)
-    g2 <- runLocalMoran(g, feats = feats,
+    g2 <- runLocalAutoCor(g, feats = feats,
         spatial_network_name = "Delaunay_network", verbose = FALSE)
     lm <- getExpression(g2, values = "local_moran", output = "matrix")
     expect_identical(rownames(lm), feats)
@@ -97,6 +127,19 @@ test_that("runLocalMoran() stores both values and spatialAutoCorLocal() routes t
         return_gobject = FALSE, output = "data.table", verbose = FALSE)
     expect_equal(unname(as.matrix(leg[, feats, with = FALSE])),
         unname(t(as.matrix(lm))))
+
+    g3 <- runLocalAutoCor(g, method = "gi*", feats = feats,
+        spatial_network_name = "Delaunay_network", verbose = FALSE)
+    expect_true(all(c("local_gistar", "local_gistar_z") %in%
+        list_expression(g3)$name))
+    for (m in c("gi", "gi*", "mean")) {
+        leg <- spatialAutoCorLocal(g, feats = feats, method = m,
+            spatial_network_to_use = "Delaunay_network",
+            wm_method = "adjacency", return_gobject = FALSE,
+            output = "data.table", verbose = FALSE)
+        expect_identical(names(leg), c(feats, "cell_ID"))
+        expect_false(anyNA(as.matrix(leg[, feats, with = FALSE])))
+    }
 })
 
 test_that("features default to those flagged by a stored global Moran's I", {
@@ -107,7 +150,7 @@ test_that("features default to those flagged by a stored global Moran's I", {
         moran.padj = ifelse(seq_len(nrow(fm)) <= 4, 0.01, 0.5))
     g <- addFeatMetadata(g, new_metadata = flag, by_column = TRUE,
         column_feat_ID = "feat_ID")
-    res <- runLocalMoran(g, spatial_network_name = "Delaunay_network",
+    res <- runLocalAutoCor(g, spatial_network_name = "Delaunay_network",
         return_gobject = FALSE, verbose = FALSE)
     expect_identical(rownames(res$statistic), fm$feat_ID[1:4])
 })

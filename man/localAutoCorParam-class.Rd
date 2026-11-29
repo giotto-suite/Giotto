@@ -4,10 +4,11 @@
 \name{localAutoCorParam-class}
 \alias{localAutoCorParam-class}
 \alias{localMoranParam-class}
+\alias{localGetisOrdParam-class}
 \title{Local spatial autocorrelation parameter classes}
 \description{
 Parameter classes for local spatial autocorrelation of features over a
 spatial network: one value per cell and feature. `localMoranParam` is
-local Moran's I. Both extend the virtual `localAutoCorParam`. Build them
-with [localAutoCorParam()].
+local Moran's I, `localGetisOrdParam` Getis-Ord Gi and Gi*. Both extend
+the virtual `localAutoCorParam`. Build them with [localAutoCorParam()].
 }
