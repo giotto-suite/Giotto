@@ -43,6 +43,9 @@ Requires GiottoClass 0.8.0.
   `doLouvainCluster()` and `doLouvainSubCluster()`. Their `gamma` and `omega`
   (`louvain_gamma`, `louvain_omega`) arguments are deprecated; multinet is no
   longer in Suggests. Use the igraph Louvain or Leiden.
+- The ArchR functions move to GiottoConnect: `createArchRProj()` keeps its
+  name and `createGiottoObjectfromArchR()` is now
+  `GiottoConnect::archrToGiotto()`. ArchR is no longer in Suggests.
 - `trendSceek()` is removed, and trendsceek is no longer in Suggests. Use
   `binSpect()` for spatially variable features.
 - The legacy HMRF workflow is removed: `doHMRF()`, `initHMRF_V2()`,
