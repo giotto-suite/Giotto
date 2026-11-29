@@ -154,3 +154,45 @@ test_that("features default to those flagged by a stored global Moran's I", {
         return_gobject = FALSE, verbose = FALSE)
     expect_identical(rownames(res$statistic), fm$feat_ID[1:4])
 })
+
+test_that("localAutoCorClusters() labels cells as spdep's quadrants and hot spots", {
+    skip_if_not_installed("spdep")
+    d <- .lm_grid()
+    cells <- colnames(d$x)
+    locs <- data.frame(sdimx = rep(1:6, 6), sdimy = rep(1:6, each = 6),
+        cell_ID = cells)
+    g <- suppressWarnings(createGiottoObject(
+        expression = list(normalized = d$x), spatial_locs = locs,
+        verbose = FALSE))
+    g <- createSpatialNetwork(g, method = "kNN", k = 4L,
+        maximum_distance_knn = 1, name = "rook", verbose = FALSE)
+    net <- as.data.frame(getSpatialNetwork(g, name = "rook",
+        output = "networkDT"))
+    g <- runLocalAutoCor(g, feats = "corner", spatial_network_name = "rook",
+        verbose = FALSE)
+    lab <- localAutoCorClusters(g, feats = "corner", alpha = 1,
+        return_gobject = FALSE)
+    W <- Matrix::sparseMatrix(i = match(c(net$from, net$to), cells),
+        j = match(c(net$to, net$from), cells), x = 1,
+        dims = rep(length(cells), 2))
+    W@x[] <- 1
+    lw <- suppressWarnings(spdep::mat2listw(as(W, "CsparseMatrix"),
+        style = "W"))
+    q <- attr(spdep::localmoran(d$x["corner", ], lw), "quadr")$pysal
+    expect_identical(as.character(lab$local_moran_cluster_corner),
+        tolower(as.character(q)))
+
+    sig <- localAutoCorClusters(g, feats = "corner", return_gobject = FALSE)
+    expect_true(all(levels(sig[[2]]) == c("high-high", "low-low", "high-low",
+        "low-high", "not significant")))
+
+    g <- runLocalAutoCor(g, method = "gi*", feats = "corner",
+        spatial_network_name = "rook", verbose = FALSE)
+    g <- localAutoCorClusters(g, feats = "corner", method = "gi*")
+    cm <- pDataDT(g)
+    corner <- d$x["corner", cm$cell_ID] > 2.5
+    hot <- cm$local_gistar_cluster_corner == "hot spot"
+    expect_gt(mean(hot[corner]), 0.5)
+    expect_false(any(hot[!corner & cm$local_gistar_cluster_corner != "not significant" &
+        d$x["corner", cm$cell_ID] < 1]))
+})
