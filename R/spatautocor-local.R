@@ -9,7 +9,8 @@ NULL
 #            the operator of spatialSmoothParam, each cell's neighbour mean)
 #   moments  analyzeData(x, featStatsParam, groups = <one group>,
 #            stats = sum, sumsq, sum3, sum4)                        (GiottoClass)
-#   test     local_moran_values(): the statistic and its randomisation null
+#   test     local_autocor_values(): the statistic and its z-score
+#            (local_moran_values(), local_getis_ord_values())
 #
 # The in-memory method is on a matrix. The combining step needs a cell's
 # values and its lag together, so a disk backend adds its own method for its
@@ -20,18 +21,22 @@ NULL
 
 #' @title Local spatial autocorrelation parameter classes
 #' @name localAutoCorParam-class
-#' @aliases localMoranParam-class
+#' @aliases localMoranParam-class localGetisOrdParam-class
 #' @description
 #' Parameter classes for local spatial autocorrelation of features over a
 #' spatial network: one value per cell and feature. `localMoranParam` is
-#' local Moran's I. Both extend the virtual `localAutoCorParam`. Build them
-#' with [localAutoCorParam()].
+#' local Moran's I, `localGetisOrdParam` Getis-Ord Gi and Gi*. Both extend
+#' the virtual `localAutoCorParam`. Build them with [localAutoCorParam()].
 #' @exportClass localAutoCorParam
 setClass("localAutoCorParam", contains = c("VIRTUAL", "analyzeParam"))
 
 #' @rdname localAutoCorParam-class
 #' @exportClass localMoranParam
 setClass("localMoranParam", contains = "localAutoCorParam")
+
+#' @rdname localAutoCorParam-class
+#' @exportClass localGetisOrdParam
+setClass("localGetisOrdParam", contains = "localAutoCorParam")
 
 # the papers, shown once per session and listed by objCitations()
 setMethod("methodCitation", signature("localMoranParam"), function(x, ...) {
@@ -52,6 +57,22 @@ setMethod("methodCitation", signature("localMoranParam"), function(x, ...) {
     out
 })
 
+setMethod("methodCitation", signature("localGetisOrdParam"), function(x, ...) {
+    c(utils::bibentry("Article",
+        author = c("Arthur Getis", "J. K. Ord"),
+        title = "The Analysis of Spatial Association by Use of Distance Statistics",
+        journal = "Geographical Analysis", year = 1992, volume = 24,
+        number = 3, pages = "189--206",
+        doi = "10.1111/j.1538-4632.1992.tb00261.x"),
+    utils::bibentry("Article",
+        author = c("J. K. Ord", "Arthur Getis"),
+        title = paste("Local Spatial Autocorrelation Statistics: Distributional",
+            "Issues and an Application"),
+        journal = "Geographical Analysis", year = 1995, volume = 27,
+        number = 4, pages = "286--306",
+        doi = "10.1111/j.1538-4632.1995.tb00912.x"))
+})
+
 # constructor ####
 
 #' @title Local spatial autocorrelation parameters
@@ -66,18 +87,28 @@ setMethod("methodCitation", signature("localMoranParam"), function(x, ...) {
 #'   neighbours' weights normalized to sum to 1 per cell (each cell's
 #'   neighbour mean, as `spdep::localmoran()` with `style = "W"`). Positive
 #'   values mark cells similar to their neighbours (high among high, low among
-#'   low), negative values cells unlike them.
+#'   low), negative values cells unlike them. Significance is the
+#'   randomisation null in closed form, as `spdep::localmoran()` computes it:
+#'   `variance = "conditional"` (default, spdep's default) holds the cell's
+#'   own value fixed and permutes the others (Sokal et al. 1998); `"total"`
+#'   permutes all values (Anselin 1995).
+#' * `"gi"` -- Getis-Ord Gi (Getis and Ord 1992): the share of a feature's
+#'   total held by the cell's neighbours, \eqn{G_i = \sum_{j \ne i} w_{ij}
+#'   x_j / \sum_{j \ne i} x_j}, with weights normalized per cell. High
+#'   z-scores mark hot spots (high values around the cell), low ones cold
+#'   spots.
+#' * `"gi*"` -- Getis-Ord Gi*: the same with the cell itself included, with
+#'   equal weights (each neighbour and the cell count once).
 #'
-#' Significance is the randomisation null in closed form, as
-#' `spdep::localmoran()` computes it: `variance = "conditional"` (default,
-#' spdep's default) holds the cell's own value fixed and permutes the others
-#' (Sokal et al. 1998); `"total"` permutes all values (Anselin 1995). Cells
-#' without neighbours get `NA`.
+#' The z-scores of Gi and Gi* are those of `spdep::localG()` (Ord and Getis
+#' 1995). Cells without neighbours get `NA`.
 #' **If you use it, please cite the original papers** (see References).
-#' @param method `"moran"`.
+#' @param method `"moran"`, `"gi"` or `"gi*"`.
 #' @param weighted logical. Weight neighbours by the network's `weight` column
-#'   (in Giotto networks, the inverse distance) instead of equally.
-#' @param variance `"conditional"` or `"total"`, the randomisation null.
+#'   (in Giotto networks, the inverse distance) instead of equally. Not for
+#'   `"gi*"`, whose self-weight has no distance.
+#' @param variance `"conditional"` or `"total"`, the randomisation null of
+#'   local Moran's I.
 #' @param ... additional named entries to attach to `@param`.
 #' @returns A concrete `localAutoCorParam` subclass object.
 #' @references
@@ -86,25 +117,40 @@ setMethod("methodCitation", signature("localMoranParam"), function(x, ...) {
 #'
 #' Sokal, R. R., Oden, N. L. and Thomson, B. A. (1998). Local Spatial
 #' Autocorrelation in a Biological Model. Geographical Analysis 30, 331-354.
-#' @seealso [runLocalMoran()], [spatAutoCorParam()] for global
+#'
+#' Getis, A. and Ord, J. K. (1992). The Analysis of Spatial Association by
+#' Use of Distance Statistics. Geographical Analysis 24, 189-206.
+#' \doi{10.1111/j.1538-4632.1992.tb00261.x}
+#'
+#' Ord, J. K. and Getis, A. (1995). Local Spatial Autocorrelation Statistics:
+#' Distributional Issues and an Application. Geographical Analysis 27,
+#' 286-306. \doi{10.1111/j.1538-4632.1995.tb00912.x}
+#' @seealso [runLocalAutoCor()], [spatAutoCorParam()] for global
 #'   autocorrelation
 #' @examples
 #' localAutoCorParam("moran")
 #' localAutoCorParam("moran", weighted = TRUE, variance = "total")
+#' localAutoCorParam("gi*")
 #' @export
-localAutoCorParam <- function(method = "moran", weighted = FALSE,
-    variance = c("conditional", "total"), ...) {
-    method <- match.arg(method, "moran")
+localAutoCorParam <- function(method = c("moran", "gi", "gi*"),
+    weighted = FALSE, variance = c("conditional", "total"), ...) {
+    method <- match.arg(method)
     checkmate::assert_flag(weighted)
     variance <- match.arg(variance)
-    p <- new("localMoranParam", param = list(...))
+    if (method == "gi*" && weighted) {
+        stop("[localAutoCorParam] \"gi*\" uses equal weights: a cell's ",
+            "weight on itself has no distance. Use weighted = FALSE, or \"gi\".",
+            call. = FALSE)
+    }
+    cls <- if (method == "moran") "localMoranParam" else "localGetisOrdParam"
+    p <- new(cls, param = list(...))
     p$method <- method
     p$weighted <- weighted
-    p$variance <- variance
+    if (method == "moran") p$variance <- variance
     p
 }
 
-# analyzeData(allMatrix, localMoranParam) ####
+# analyzeData(allMatrix, localAutoCorParam) ####
 
 #' @rdname localAutoCorParam
 #' @param x a feature x cell matrix (dense or sparse)
@@ -113,15 +159,15 @@ localAutoCorParam <- function(method = "moran", weighted = FALSE,
 #'   `from`, `to` (cell IDs) and, for `weighted = TRUE`, `weight`. Edges count in both
 #'   directions; a pair listed twice keeps the mean of its weights.
 #' @returns `analyzeData()`: a list of two feature x cell matrices with the
-#'   dimnames of `x`, `statistic` (local Moran's I) and `z` (its z-score under
-#'   the randomisation null; two-sided p-values are `2 * pnorm(-abs(z))`).
+#'   dimnames of `x`, `statistic` (local Moran's I, or Gi / Gi*) and `z` (its
+#'   z-score; two-sided p-values are `2 * pnorm(-abs(z))`).
 #' @export
 setMethod("analyzeData",
-    signature(x = "allMatrix", param = "localMoranParam"),
+    signature(x = "allMatrix", param = "localAutoCorParam"),
     function(x, param, ..., network) {
         cells <- colnames(x)
         if (is.null(cells) || is.null(rownames(x))) {
-            stop("[local Moran] `x` needs feature and cell IDs as dimnames.",
+            stop("[local autocorrelation] `x` needs feature and cell IDs as dimnames.",
                 call. = FALSE)
         }
         net <- if (inherits(network, "igraph")) {
@@ -142,8 +188,11 @@ setMethod("analyzeData",
         # so its diagonal entry is 1; everyone else's is 0
         isolated <- Matrix::diag(M) == 1
         w2 <- Matrix::colSums(M * M)
-        res <- local_moran_values(x, lag, st, n = length(cells), w2 = w2,
-            isolated = isolated, variance = param$variance %null% "conditional")
+        A <- M
+        Matrix::diag(A) <- 0
+        degree <- Matrix::colSums(A != 0)
+        res <- local_autocor_values(param, x, lag, st, n = length(cells),
+            w2 = w2, degree = degree, isolated = isolated)
         dimnames(res$statistic) <- dimnames(res$z) <- dimnames(x)
         res
     }
@@ -215,24 +264,108 @@ local_moran_values <- function(x, lag, sums, n, w2, isolated = NULL,
     list(statistic = I, z = Z)
 }
 
-# runLocalMoran ####
-
-#' @title Local Moran's I
-#' @name runLocalMoran
+#' @title Getis-Ord Gi and Gi* from their building blocks
+#' @name local_getis_ord_values
 #' @description
-#' Computes local Moran's I (Anselin 1995) for each cell and feature over a
-#' spatial network, with its z-score under the randomisation null, and stores
-#' both as expression values: `name` (the statistic) and `<name>_z`.
-#' Runs on in-memory and GiottoDisk-backed objects. Plot a feature with
-#' `spatFeatPlot2D(gobject, expression_values = "local_moran", feats = )`.
+#' Gi or Gi* and their z-scores (as `spdep::localG()`) for a block of cells,
+#' from the cells' values, their spatial lag (each cell's neighbour mean) and
+#' per-feature sums over all cells. Exported, like [local_moran_values()], for
+#' backends that work in windows of cells.
+#' @inheritParams local_moran_values
+#' @param sums per-feature sums over all `n` cells, one row per row of `x`:
+#'   `total_expr` and `sumsq`
+#' @param degree per column of `x`, the cell's number of neighbours (for
+#'   `star = TRUE`)
+#' @param star logical. `TRUE` for Gi* (the cell included, equal weights),
+#'   `FALSE` for Gi (neighbours only, weights normalized per cell)
+#' @returns a list of two matrices shaped like `x`: `statistic` and `z`
+#' @examples
+#' x <- matrix(c(1, 2, 3, 4, 5, 6), nrow = 1)
+#' lag <- matrix(c(2, 2, 3, 4, 5, 5), nrow = 1)
+#' sums <- data.frame(total_expr = sum(x), sumsq = sum(x^2))
+#' local_getis_ord_values(x, lag, sums, n = 6, w2 = rep(0.5, 6),
+#'     degree = rep(2, 6))
+#' @export
+local_getis_ord_values <- function(x, lag, sums, n, w2, degree,
+    isolated = NULL, star = FALSE) {
+    x <- as.matrix(x)
+    lag <- as.matrix(lag)
+    stopifnot(identical(dim(x), dim(lag)), nrow(sums) == nrow(x),
+        length(w2) == ncol(x), length(degree) == ncol(x))
+    s1 <- sums$total_expr
+    s2 <- sums$sumsq
+    nr <- nrow(x)
+    if (isTRUE(star)) {
+        d <- rep(degree, each = nr)
+        total <- x + d * lag            # sum over the cell and its neighbours
+        W <- d + 1
+        m <- s1 / n
+        s <- sqrt(pmax(s2 / n - m * m, 0))
+        G <- total / W / s1
+        Z <- (total - W * m) / (s * sqrt((n * W - W * W) / (n - 1)))
+    } else {
+        m <- (s1 - x) / (n - 1)         # mean and sd of the other cells
+        s <- sqrt(pmax((s2 - x * x) / (n - 1) - m * m, 0))
+        G <- lag / (s1 - x)
+        Z <- (lag - m) / (s * sqrt(rep(((n - 1) * w2 - 1) / (n - 2),
+            each = nr)))
+    }
+    if (!is.null(isolated) && any(isolated)) {
+        G[, isolated] <- NA_real_
+        Z[, isolated] <- NA_real_
+    }
+    G[!is.finite(G)] <- NA_real_
+    Z[!is.finite(Z)] <- NA_real_
+    list(statistic = G, z = Z)
+}
+
+#' @title Local spatial autocorrelation from its building blocks
+#' @name local_autocor_values
+#' @description
+#' Dispatches a [localAutoCorParam()] to [local_moran_values()] or
+#' [local_getis_ord_values()], so a backend that works in windows of cells
+#' needs one call for every local statistic.
+#' @param param a [localAutoCorParam-class]
+#' @inheritParams local_getis_ord_values
+#' @param sums per-feature power sums over all `n` cells: `total_expr`,
+#'   `sumsq`, `sum3`, `sum4`
+#' @returns a list of two matrices shaped like `x`: `statistic` and `z`
+#' @export
+local_autocor_values <- function(param, x, lag, sums, n, w2, degree,
+    isolated = NULL) {
+    if (methods::is(param, "localMoranParam")) {
+        local_moran_values(x, lag, sums, n = n, w2 = w2, isolated = isolated,
+            variance = param$variance %null% "conditional")
+    } else if (methods::is(param, "localGetisOrdParam")) {
+        local_getis_ord_values(x, lag, sums, n = n, w2 = w2, degree = degree,
+            isolated = isolated, star = identical(param$method, "gi*"))
+    } else {
+        stop("[local_autocor_values] unknown param class ", class(param)[1L],
+            call. = FALSE)
+    }
+}
+
+# runLocalAutoCor ####
+
+#' @title Local spatial autocorrelation
+#' @name runLocalAutoCor
+#' @description
+#' Computes a local spatial autocorrelation statistic for each cell and
+#' feature over a spatial network -- local Moran's I (Anselin 1995), or
+#' Getis-Ord Gi / Gi* (Getis and Ord 1992) -- with its z-score, and stores
+#' both as expression values: `name` (the statistic) and `<name>_z`. Runs on
+#' in-memory and GiottoDisk-backed objects. Plot a feature with
+#' `spatFeatPlot2D(gobject, expression_values = "local_moran_z", feats = )`.
+#' See [localAutoCorParam()] for the statistics.
 #' **If you use it, please cite the original papers** (see
 #' [localAutoCorParam()]).
 #'
-#' The result is dense: a feature that is zero in a cell still has a local
-#' Moran's I there. Choose the features: by default those with
-#' `moran.padj < 0.05` from a stored [spatialAutoCor()] result, otherwise all
-#' features for objects of up to 100,000 cells held in memory.
+#' The result is dense: a feature that is zero in a cell still has a value
+#' there. Choose the features: by default those with `moran.padj < 0.05`
+#' from a stored [spatialAutoCor()] result, otherwise all features for
+#' objects of up to 100,000 cells held in memory.
 #' @param gobject a `giotto` object
+#' @param method `"moran"`, `"gi"` or `"gi*"` (see [localAutoCorParam()])
 #' @param spat_unit,feat_type spatial unit and feature type
 #' @param feats features to compute
 #' @param expression_values expression values to use
@@ -241,7 +374,7 @@ local_moran_values <- function(x, lag, sums, n, w2, isolated = NULL,
 #'   none
 #' @inheritParams localAutoCorParam
 #' @param name name of the expression values written (`name` and
-#'   `<name>_z`)
+#'   `<name>_z`); default `"local_moran"`, `"local_gi"` or `"local_gistar"`
 #' @param return_gobject logical. Return the `giotto` object with the results;
 #'   otherwise the list returned by [analyzeData()].
 #' @param verbose verbosity
@@ -249,22 +382,30 @@ local_moran_values <- function(x, lag, sums, n, w2, isolated = NULL,
 #' @references
 #' Anselin, L. (1995). Local Indicators of Spatial Association -- LISA.
 #' Geographical Analysis 27, 93-115. \doi{10.1111/j.1538-4632.1995.tb00338.x}
+#'
+#' Getis, A. and Ord, J. K. (1992). The Analysis of Spatial Association by
+#' Use of Distance Statistics. Geographical Analysis 24, 189-206.
+#' \doi{10.1111/j.1538-4632.1992.tb00261.x}
 #' @examples
 #' \dontrun{
 #' g <- GiottoData::loadGiottoMini("visium")
-#' g <- runLocalMoran(g, feats = c("Gfap", "Mbp"))
-#' spatFeatPlot2D(g, expression_values = "local_moran", feats = "Gfap")
+#' g <- runLocalAutoCor(g, feats = c("Gfap", "Mbp"))
+#' g <- runLocalAutoCor(g, method = "gi*", feats = c("Gfap", "Mbp"))
+#' spatFeatPlot2D(g, expression_values = "local_gistar_z", feats = "Gfap")
 #' }
 #' @export
-runLocalMoran <- function(gobject, spat_unit = NULL, feat_type = NULL,
-    feats = NULL, expression_values = "normalized",
-    spatial_network_name = NULL, weighted = FALSE,
-    variance = c("conditional", "total"), name = "local_moran",
+runLocalAutoCor <- function(gobject, method = c("moran", "gi", "gi*"),
+    spat_unit = NULL, feat_type = NULL, feats = NULL,
+    expression_values = "normalized", spatial_network_name = NULL,
+    weighted = FALSE, variance = c("conditional", "total"), name = NULL,
     return_gobject = TRUE, verbose = NULL) {
     checkmate::assert_class(gobject, "giotto")
-    checkmate::assert_string(name)
-    param <- localAutoCorParam("moran", weighted = weighted,
+    method <- match.arg(method)
+    param <- localAutoCorParam(method, weighted = weighted,
         variance = match.arg(variance))
+    name <- name %null% c(moran = "local_moran", gi = "local_gi",
+        "gi*" = "local_gistar")[[method]]
+    checkmate::assert_string(name)
     spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
     feat_type <- set_default_feat_type(gobject = gobject,
         spat_unit = spat_unit, feat_type = feat_type)
@@ -287,7 +428,7 @@ runLocalMoran <- function(gobject, spat_unit = NULL, feat_type = NULL,
         gobject <- setExpression(gobject, ex, spat_unit = spat_unit,
             feat_type = feat_type, name = nm, verbose = FALSE)
     }
-    update_giotto_params(gobject, description = "_local_moran",
+    update_giotto_params(gobject, description = paste0("_", name),
         attachments = list(param = param))
 }
 
@@ -310,8 +451,8 @@ runLocalMoran <- function(gobject, spat_unit = NULL, feat_type = NULL,
     net <- getSpatialNetwork(gobject, spat_unit = spat_unit,
         name = spatial_network_name, output = "spatialNetworkObj",
         verbose = FALSE)
-    vmsg(.v = verbose, "local Moran's I over spatial network", objName(net),
-        "for", length(feats), "features")
+    vmsg(.v = verbose, "local", param$method, "over spatial network",
+        objName(net), "for", length(feats), "features")
 
     x <- if (inherits(expr, c("matrix", "Matrix"))) {
         expr[feats, , drop = FALSE]
@@ -323,8 +464,8 @@ runLocalMoran <- function(gobject, spat_unit = NULL, feat_type = NULL,
             signature(class(x)[1L], class(param)[1L])) &&
         !methods::hasMethod("analyzeData",
             signature(class(x)[1L], class(param)[1L]))) {
-        stop("[runLocalMoran] the expression values are disk-backed; ",
-            "this needs a GiottoDisk version with local Moran's I.",
+        stop("[runLocalAutoCor] the expression values are disk-backed; ",
+            "this needs a GiottoDisk version with this statistic.",
             call. = FALSE)
     }
     res <- analyzeData(x, param, network = net[])
@@ -339,11 +480,11 @@ runLocalMoran <- function(gobject, spat_unit = NULL, feat_type = NULL,
     if (!is.null(feats)) {
         miss <- setdiff(feats, all_feats)
         if (length(miss) == length(feats)) {
-            stop("[runLocalMoran] none of `feats` are features of the ",
+            stop("[runLocalAutoCor] none of `feats` are features of the ",
                 "expression values.", call. = FALSE)
         }
         if (length(miss)) {
-            warning("[runLocalMoran] not features of the expression values: ",
+            warning("[runLocalAutoCor] not features of the expression values: ",
                 paste(utils::head(miss, 5), collapse = ", "), call. = FALSE)
         }
         return(intersect(feats, all_feats))
@@ -354,7 +495,7 @@ runLocalMoran <- function(gobject, spat_unit = NULL, feat_type = NULL,
         if (length(sel)) return(intersect(sel, all_feats))
     }
     if (inherits(expr, "dataStore") || ncol(expr) > 1e5) {
-        stop("[runLocalMoran] local Moran's I is dense (one value per cell ",
+        stop("[runLocalAutoCor] local statistics are dense (one value per cell ",
             "and feature); give `feats`, or run spatialAutoCor() first to ",
             "use the features it finds.", call. = FALSE)
     }

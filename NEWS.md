@@ -1,4 +1,4 @@
-# Giotto 4.3.8 (in development)
+# Giotto 4.3.9 (in development)
 
 Requires GiottoClass 0.8.0.
 
@@ -56,17 +56,20 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
-- `runLocalMoran()` and `localAutoCorParam()`: local Moran's I (Anselin 1995)
-  per cell and feature over a spatial network, with its z-score under the
-  randomisation null (`variance = "conditional"` as spdep's default, or
-  `"total"`), stored as the expression values `local_moran` and
-  `local_moran_z`. Matches `spdep::localmoran()` with `style = "W"`. Built
-  from the spatial smoothing operator and `featStatsParam` power sums (needs
-  the GiottoClass `gsource` with `featStatsParam` `sum3` / `sum4`); a disk
-  backend adds its own method for its store.
-- `local_moran_values()`: the statistic and z-score of local Moran's I from
-  values, their spatial lag and per-feature power sums, exported so backends
-  that work in windows of cells (GiottoDisk) use the same formulas.
+- `runLocalAutoCor()` and `localAutoCorParam()`: local spatial
+  autocorrelation per cell and feature over a spatial network, with its
+  z-score, stored as expression values (`local_moran`, `local_gi`,
+  `local_gistar`, each with `_z`). `method = "moran"`: local Moran's I
+  (Anselin 1995; `variance = "conditional"` as spdep's default, or
+  `"total"`), as `spdep::localmoran()` with `style = "W"`. `"gi"` / `"gi*"`:
+  Getis-Ord Gi / Gi* (Getis and Ord 1992), z-scores as `spdep::localG()`.
+  Built from the spatial smoothing operator and `featStatsParam` power sums
+  (needs the GiottoClass `gsource` with `featStatsParam` `sum3` / `sum4`); a
+  disk backend adds its own method for its store.
+- `local_autocor_values()`, `local_moran_values()`,
+  `local_getis_ord_values()`: the statistic and z-score from values, their
+  spatial lag and per-feature sums, exported so backends that work in windows
+  of cells (GiottoDisk) use the same formulas.
 - Library normalization accepts `scalefactor = "median"` (in `normParam("library")`,
   `normParam("default")` and `normalizeGiotto()`): values are scaled to the
   median library size of the cells, so they stay on the scale of the counts.
@@ -139,11 +142,12 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
-- `spatialAutoCorLocal(method = "moran")` failed on every network and
-  weighting ("long vectors not supported" or an S4 coercion error). It now
-  computes local Moran's I through `localAutoCorParam()`, with neighbour
-  weights normalized per cell; `wm_method = "distance"` weights neighbours by
-  the network's inverse distance. `"gi"`, `"gi*"` and `"mean"` are unchanged.
+- `spatialAutoCorLocal()` failed on every network and weighting ("long
+  vectors not supported" or an S4 coercion error). On a gobject's expression
+  and spatial network, all its methods now run through `localAutoCorParam()`
+  ("mean" through the spatial smoothing operator), with neighbour weights
+  normalized per cell; `wm_method = "distance"` weights neighbours by the
+  network's inverse distance, except for `"gi*"` (equal weights).
 - The VisiumHD reader loads data without tissue images (e.g. cropped exports)
   with its default `load_image = TRUE`: it warns and continues without an
   image instead of stopping.
