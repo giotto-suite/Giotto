@@ -60,6 +60,31 @@ test_that("makeSignMatrixDWLS builds a mean-expression reference", {
 })
 
 
+test_that("makeSignMatrixDWLS reads a disk-backed expression", {
+    skip_if_no_mini()
+    skip_if_not_installed("GiottoDisk")
+    f <- .deconv_fixture()
+
+    # the same normalized values, held in a parquet store instead of memory
+    ex <- getExpression(f$g, values = "normalized", output = "exprObj")
+    ex[] <- GiottoDisk::storeWrite(
+        GiottoDisk::parquetExprStore(path = tempfile(fileext = ".parquet")),
+        methods::as(ex[], "CsparseMatrix")
+    )
+    g_disk <- setExpression(f$g, ex, verbose = FALSE)
+    expect_true(inherits(
+        getExpression(g_disk, values = "normalized", output = "exprObj")[],
+        "dataStore"
+    ))
+
+    sm_disk <- makeSignMatrixDWLS(g_disk,
+        sign_gene = rownames(f$sm),
+        cell_type_vector = as.character(f$md$leiden_clus)
+    )
+    expect_equal(sm_disk[rownames(f$sm), colnames(f$sm)], f$sm)
+})
+
+
 test_that("runDWLSDeconv output is pinned", {
     skip_if_no_mini()
     f <- .deconv_fixture()

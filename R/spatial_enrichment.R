@@ -261,14 +261,23 @@ makeSignMatrixDWLS <- function(
         output = "exprObj"
     )
 
-    ## 2. reverse log-normalization
+    ## 2. read only the signature features, in the matrix's own row order;
+    ## a disk-backed expression is read into memory here
+    all_feats <- rownames(expr_values[])
+    keep <- all_feats %in% sign_gene
+    # with no signature feature present, one other row lets
+    # makeSignMatrixDWLSfromMatrix() return its empty reference as before
+    if (!any(keep) && length(keep)) keep[[1L]] <- TRUE
+    expr_mat <- .read_expr_matrix(expr_values[], feats = all_feats[keep])
+
+    ## 3. reverse log-normalization
     if (reverse_log == TRUE) {
-        expr_values[] <- log_base^(expr_values[]) - 1
+        expr_mat <- log_base^expr_mat - 1
     }
 
-    ## 3. run signature matrix function
+    ## 4. run signature matrix function
     res <- makeSignMatrixDWLSfromMatrix(
-        matrix = expr_values[],
+        matrix = expr_mat,
         sign_gene = sign_gene,
         cell_type_vector = cell_type_vector
     )
