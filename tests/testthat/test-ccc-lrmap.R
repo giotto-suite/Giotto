@@ -117,6 +117,15 @@ test_that("lrmap plots return ggplots", {
             receiver = "B", ligand = "L", receptor = "R", view = v,
             zoom_size = 200))), "ggplot")
     }
+    # the subtitle reports this pair at this scale, not another row
+    pl <- do.call(plotLRmapPair, c(args, list(sender = "A", receiver = "B",
+        ligand = "L", receptor = "R", scale = "contact")))
+    fr <- data.table::as.data.table(attr(res, "lrmap")$table)
+    fr <- fr[fr$sender == "A" & fr$receiver == "B" & fr$ligand == "L" &
+        fr$receptor == "R" & fr$scale == "contact"]
+    expect_length(pl$labels$subtitle, 1L)
+    expect_match(pl$labels$subtitle, sprintf("%.2f×", fr$fold_type),
+        fixed = TRUE)
     expect_s3_class(do.call(plotLRmapCompare, args), "ggplot")
     # a subset keeps the fit, so the plots still work on it
     expect_s3_class(plotLRmapOverview(s$g, res[scale == "contact"],
