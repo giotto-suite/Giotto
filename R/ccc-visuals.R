@@ -112,15 +112,19 @@ plotLRmapPair <- function(gobject, cccResult, sender, receiver, ligand,
         gobject = gobject, spat_unit = spat_unit, feat_type = feat_type
     )
     tb <- data.table::as.data.table(fit$table)
-    rows <- tb[tb$sender == sender & tb$receiver == receiver &
+    # index outside `[`: inside it, sender, receiver, ligand, receptor and
+    # scale would name the table's columns, not these arguments
+    keep <- tb$sender == sender & tb$receiver == receiver &
         tb$ligand == ligand & tb$receptor == receptor &
-        tb$scale != "expression"]
+        tb$scale != "expression"
+    rows <- tb[keep]
     if (!nrow(rows)) {
         .gstop("this sender, receiver and pair were not tested")
     }
     if (is.null(scale)) scale <- rows$scale[which.min(rows$q_type)]
-    row <- rows[rows$scale == scale]
-    if (!nrow(row)) .gstop("scale", scale, "is not in the result for this pair")
+    hit <- rows$scale == scale
+    if (!any(hit)) .gstop("scale", scale, "is not in the result for this pair")
+    row <- rows[hit]
     # subunit genes from the ligand-receptor table used for the fit
     lr <- as.data.frame(attr(cccResult, "lr"))
     genes_of <- function(name, col, sub) {
@@ -200,7 +204,7 @@ plotLRmapPair <- function(gobject, cccResult, sender, receiver, ligand,
             ggplot2::scale_fill_identity() +
             ggplot2::coord_fixed(xlim = zx, ylim = zy, expand = FALSE) +
             ggplot2::labs(title = ttl, subtitle = sprintf(paste0("%s\n",
-                "orange circles: %s in %s; blue squares: %s in %s ",
+                "orange circles: %s in %s; blue squares: %s in %s\n",
                 "(light = 0, dark = high)"), sub, ligand, sender, receptor,
                 receiver), x = NULL, y = NULL) +
             .icf_theme()
