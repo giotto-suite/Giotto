@@ -150,6 +150,8 @@ Requires GiottoClass 0.8.0.
 ## changes
 - scater, Seurat and STexampleData are no longer in Suggests; no Giotto code
   used them.
+- `runMisty()` draws its cross-validation folds without caret (no longer in
+  Suggests); the folds are the same as before.
 - Functions with a `cores` argument (`binSpect()` and the other spatial gene
   methods, the Visium reader) set data.table threads only while they run;
   they no longer change the session setting. Requires GiottoUtils 0.2.12.
