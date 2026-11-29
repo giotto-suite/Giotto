@@ -182,6 +182,8 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `makeSignMatrixDWLS()` works on a disk-backed expression (GiottoDisk). It
+  reads only the signature features; results in memory are unchanged.
 - `spatialAutoCorLocal()` failed on every network and weighting ("long
   vectors not supported" or an S4 coercion error). On a gobject's expression
   and spatial network, all its methods now run through `localAutoCorParam()`
