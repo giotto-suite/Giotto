@@ -86,6 +86,9 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- `runHMRF()` and `runNeighborhoodPCA()` declare their papers
+  (`methodCitation()`; Zhu et al. 2018 and BANKSY, Singhal et al. 2024): the
+  citation is shown once per session and `objCitations()` lists it.
 - `runLocalAutoCor()` and `localAutoCorParam()`: local spatial
   autocorrelation per cell and feature over a spatial network, with its
   z-score, stored as expression values (`local_moran`, `local_gi`,
