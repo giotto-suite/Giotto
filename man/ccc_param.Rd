@@ -16,7 +16,7 @@ cccParam(method = "lrmap", ...)
 \item{...}{method-specific parameters; see Details.}
 }
 \value{
-a \linkS4class{cccParam}-inheriting object
+a \link[=cccParam-class]{cccParam}-inheriting object
 }
 \description{
 Parameter objects for ligand-receptor co-location through \code{\link[=analyzeData]{analyzeData()}}.

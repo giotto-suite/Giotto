@@ -23,7 +23,7 @@
 GiottoDisk expression store, of which only the ligand and receptor
 features (and, for the leak estimate, feature blocks) are read.}
 
-\item{param}{an \linkS4class{lrmapCccParam}.}
+\item{param}{an \link[=lrmapCccParam-class]{lrmapCccParam}.}
 
 \item{...}{unused. Declared because \code{\link[=analyzeData]{analyzeData()}} carries it.}
 
@@ -44,7 +44,7 @@ optionally \code{ligand_subunits}, \code{receptor_subunits} (genes joined by \ve
 an \code{LRmap} fit (see \code{lrmap::lrmap()}).
 }
 \description{
-The \code{\link[=analyzeData]{analyzeData()}} method for an \linkS4class{lrmapCccParam} on an expression
+The \code{\link[=analyzeData]{analyzeData()}} method for an \link[=lrmapCccParam-class]{lrmapCccParam} on an expression
 matrix. The computation is done by the \pkg{lrmap} package, which is
 suggested rather than imported: install it with
 \code{remotes::install_github("drieslab/lrmap")} (and optionally
