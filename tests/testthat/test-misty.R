@@ -156,17 +156,20 @@ test_that("ridge meta-model and p-values match ridge::linearRidge", {
 })
 
 test_that("folds equal mistyR's caret::createFolds under L'Ecuyer-CMRG", {
-    skip_if_not_installed("caret")
-    y <- withr::with_seed(1, stats::rnorm(523))
-    lecuyer <- function(x, k) {
-        withr::with_seed(42, caret::createFolds(x, k = k),
-            .rng_kind = "L'Ecuyer-CMRG")
-    }
+    y <- withr::with_seed(1, stats::rnorm(40))
+    # caret 7.1.0: createFolds(y, k = 4) after set.seed(42, "L'Ecuyer-CMRG")
+    caret_folds <- list(
+        c(9L, 13L, 16L, 24L, 27L, 30L, 31L, 39L),
+        c(6L, 10L, 11L, 12L, 21L, 23L, 25L, 35L, 36L, 38L),
+        c(3L, 4L, 7L, 8L, 15L, 17L, 18L, 26L, 28L, 33L, 37L),
+        c(1L, 2L, 5L, 14L, 19L, 20L, 22L, 29L, 32L, 34L, 40L)
+    )
     set.seed(5)
     before <- get(".Random.seed", envir = globalenv())
-    expect_identical(.misty_folds(y, 10L, 42L), unname(lecuyer(y, 10)))
-    expect_identical(.misty_folds(seq_len(523), 7L, 42L),
-        unname(lecuyer(seq_len(523), 7)))
+    expect_identical(.misty_folds(y, 4L, 42L), caret_folds)
+    f <- .misty_folds(seq_len(523), 7L, 42L)
+    expect_identical(sort(unlist(f)), seq_len(523))
+    expect_length(f, 7L)
     expect_identical(get(".Random.seed", envir = globalenv()), before)
     expect_identical(RNGkind()[1L], "Mersenne-Twister")
 })

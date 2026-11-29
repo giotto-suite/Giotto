@@ -51,7 +51,6 @@ Suggests:
     ArchR,
     arrow,
     biomaRt,
-    caret,
     cluster,
     ClusterR,
     clustree,
