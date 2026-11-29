@@ -501,3 +501,104 @@ runLocalAutoCor <- function(gobject, method = c("moran", "gi", "gi*"),
     }
     all_feats
 }
+
+# localAutoCorClusters ####
+
+#' @title Clusters of local spatial autocorrelation
+#' @name localAutoCorClusters
+#' @description
+#' Labels each cell for each feature from a stored [runLocalAutoCor()]
+#' result, and adds the labels to the cell metadata as `<name>_cluster_<feat>`
+#' (a factor), for maps with `spatPlot2D(cell_color = )`:
+#'
+#' * `"moran"` (a LISA cluster map): `"high-high"` and `"low-low"` (a cell
+#'   like its neighbours, above or below the feature's mean), `"high-low"`
+#'   and `"low-high"` (a cell unlike its neighbours), as the `pysal`
+#'   quadrants of `spdep::localmoran()`.
+#' * `"gi"`, `"gi*"`: `"hot spot"` (high values around the cell) and
+#'   `"cold spot"` (low values).
+#'
+#' Cells whose z-score is not significant are `"not significant"`; cells
+#' without neighbours are `NA`. Reads only the given features, so it runs on
+#' disk-backed objects too.
+#' @param gobject a `giotto` object with a [runLocalAutoCor()] result
+#' @param feats features to label (at most 100)
+#' @param method `"moran"`, `"gi"` or `"gi*"`: the statistic that was run
+#' @param spat_unit,feat_type spatial unit and feature type
+#' @param expression_values for `"moran"`, the expression values the
+#'   statistic was computed on
+#' @param name name of the stored result (default as in [runLocalAutoCor()])
+#' @param alpha significance level of the two-sided p-values
+#' @param adjust_method p-value adjustment across cells, per feature, passed
+#'   to [stats::p.adjust()]; `"none"` (default) as usual for cluster maps
+#' @param return_gobject logical. Return the `giotto` object with the labels
+#'   in its cell metadata; otherwise a `data.table` with `cell_ID` and one
+#'   column per feature.
+#' @returns the `giotto` object, or the label table
+#' @examples
+#' \dontrun{
+#' g <- GiottoData::loadGiottoMini("visium")
+#' g <- runLocalAutoCor(g, feats = "Gfap")
+#' g <- localAutoCorClusters(g, feats = "Gfap")
+#' spatPlot2D(g, cell_color = "local_moran_cluster_Gfap")
+#' }
+#' @export
+localAutoCorClusters <- function(gobject, feats, method = c("moran", "gi", "gi*"),
+    spat_unit = NULL, feat_type = NULL, expression_values = "normalized",
+    name = NULL, alpha = 0.05, adjust_method = "none", return_gobject = TRUE) {
+    checkmate::assert_class(gobject, "giotto")
+    checkmate::assert_character(feats, min.len = 1L, max.len = 100L)
+    method <- match.arg(method)
+    checkmate::assert_number(alpha, lower = 0, upper = 1)
+    adjust_method <- match.arg(adjust_method, stats::p.adjust.methods)
+    name <- name %null% c(moran = "local_moran", gi = "local_gi",
+        "gi*" = "local_gistar")[[method]]
+    spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
+    feat_type <- set_default_feat_type(gobject = gobject,
+        spat_unit = spat_unit, feat_type = feat_type)
+    rd <- function(values) {
+        m <- getExpression(gobject, values = values, spat_unit = spat_unit,
+            feat_type = feat_type, output = "exprObj")[]
+        miss <- setdiff(feats, rownames(m))
+        if (length(miss)) {
+            stop("[localAutoCorClusters] not in the expression values '",
+                values, "': ", paste(utils::head(miss, 5), collapse = ", "),
+                call. = FALSE)
+        }
+        as.matrix(.read_expr_matrix(m, feats))[feats, , drop = FALSE]
+    }
+    z <- rd(paste0(name, "_z"))
+    cells <- colnames(z)
+    p <- 2 * stats::pnorm(-abs(z))
+    if (adjust_method != "none") {
+        p <- t(apply(p, 1L, stats::p.adjust, method = adjust_method))
+    }
+    sig <- !is.na(p) & p < alpha
+
+    lab <- matrix(NA_character_, nrow(z), ncol(z), dimnames = dimnames(z))
+    if (method == "moran") {
+        stat <- rd(name)[, cells, drop = FALSE]
+        x <- rd(expression_values)
+        x <- x[, match(cells, colnames(x)), drop = FALSE]
+        dev <- x - rowMeans(x)                    # the cell vs the mean
+        nbr_high <- (stat > 0) == (dev > 0)       # neighbours' deviation > 0
+        lab[] <- paste0(ifelse(dev > 0, "high", "low"), "-",
+            ifelse(nbr_high & stat != 0, "high", "low"))
+        lvls <- c("high-high", "low-low", "high-low", "low-high")
+    } else {
+        lab[] <- ifelse(z > 0, "hot spot", "cold spot")
+        lvls <- c("hot spot", "cold spot")
+    }
+    lab[!sig] <- "not significant"
+    lab[is.na(z)] <- NA_character_
+    lvls <- c(lvls, "not significant")
+
+    out <- data.table::data.table(cell_ID = cells)
+    for (f in feats) {
+        data.table::set(out, j = paste0(name, "_cluster_", f),
+            value = factor(lab[f, ], levels = lvls))
+    }
+    if (!isTRUE(return_gobject)) return(out)
+    addCellMetadata(gobject, spat_unit = spat_unit, feat_type = feat_type,
+        new_metadata = out, by_column = TRUE, column_cell_ID = "cell_ID")
+}

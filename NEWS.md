@@ -66,6 +66,11 @@ Requires GiottoClass 0.8.0.
   Built from the spatial smoothing operator and `featStatsParam` power sums
   (needs the GiottoClass `gsource` with `featStatsParam` `sum3` / `sum4`); a
   disk backend adds its own method for its store.
+- `localAutoCorClusters()`: labels cells from a `runLocalAutoCor()` result
+  for cluster maps with `spatPlot2D(cell_color = )`: LISA quadrants for local
+  Moran's I (high-high, low-low, high-low, low-high, as spdep's `pysal`
+  quadrants), hot and cold spots for Gi / Gi*, and "not significant". Reads
+  only the given features, so it runs on disk-backed objects.
 - `local_autocor_values()`, `local_moran_values()`,
   `local_getis_ord_values()`: the statistic and z-score from values, their
   spatial lag and per-feature sums, exported so backends that work in windows
