@@ -395,19 +395,24 @@ hmrfSummary <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #' @name findSpatialDomains
 #' @description
 #' One command for spatial domains, with two native methods:
-#' * `"neighborhood"`: the BANKSY embedding ([runNeighborhoodPCA()], Singhal
-#'   et al. 2024) at `lambda`, clustered by Leiden on an sNN network of all
-#'   its PCs, with the defaults of `GiottoConnect::runBanksy()` so the
-#'   native and original BANKSY can be compared directly;
-#' * `"hmrf"`: the hidden Markov random field ([runHMRF()], Zhu et al. 2018).
+#' * `"hmrf"` (default): the hidden Markov random field ([runHMRF()], Zhu et
+#'   al. 2018);
+#' * `"banksy"`: the BANKSY embedding ([runNeighborhoodPCA()], Singhal et al.
+#'   2024) at `lambda`, clustered by Leiden on an sNN network of all its PCs,
+#'   with the defaults of `GiottoConnect::runBanksy()` so the native and
+#'   original BANKSY can be compared directly.
+#'
+#' With the default `feats_to_use = "hvf"` and no `"hvf"` column in the
+#' feature metadata (for example a gene panel without [calculateHVF()]), all
+#' features are used.
 #'
 #' **If you use them, please cite the original papers** (see the pages of
 #' [runNeighborhoodPCA()] and [runHMRF()]).
 #' @param gobject giotto object
-#' @param method `"neighborhood"` or `"hmrf"`
+#' @param method `"hmrf"` or `"banksy"`
 #' @param spat_unit,feat_type spatial unit and feature type
-#' @param feats_to_use features (character vector or a logical feature
-#'   metadata column such as `"hvf"`)
+#' @param feats_to_use features: a character vector, a logical feature
+#'   metadata column such as `"hvf"`, or `NULL` for all features
 #' @param dim_reduction_to_use,dim_reduction_name `"hmrf"` only: a stored
 #'   dimension reduction to fit instead of expression, such as NMF factors
 #'   of spatial genes ([runNMF()] on the top genes of any [spatialAutoCor()]
@@ -417,11 +422,11 @@ hmrfSummary <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #'   of expression, such as the module scores of [spatialCoexpression()]
 #' @param k number of domains (`"hmrf"`)
 #' @param beta spatial prior strength (`"hmrf"`)
-#' @param lambda neighbourhood weight (`"neighborhood"`)
-#' @param resolution Leiden resolution (`"neighborhood"`)
+#' @param lambda neighbourhood weight (`"banksy"`)
+#' @param resolution Leiden resolution (`"banksy"`)
 #' @param k_neighbors neighbours of the sNN network on all PCs
-#'   (`"neighborhood"`)
-#' @param seed Leiden seed (`"neighborhood"`)
+#'   (`"banksy"`)
+#' @param seed Leiden seed (`"banksy"`)
 #' @param name name of the cell metadata column with the domains
 #' @param ... passed to [runNeighborhoodPCA()] or [runHMRF()] (named
 #'   arguments of [neighborhoodPCAParam()] or [hmrfParam()])
@@ -436,7 +441,7 @@ hmrfSummary <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #'   1183–1190 (2018). \doi{10.1038/nbt.4260}
 #' @md
 #' @export
-findSpatialDomains <- function(gobject, method = c("neighborhood", "hmrf"),
+findSpatialDomains <- function(gobject, method = c("hmrf", "banksy"),
     spat_unit = NULL, feat_type = NULL, feats_to_use = "hvf",
     dim_reduction_to_use = NULL, dim_reduction_name = NULL,
     spat_enr_name = NULL, k = 10L,
@@ -449,10 +454,21 @@ findSpatialDomains <- function(gobject, method = c("neighborhood", "hmrf"),
     # inner wrappers do not record history (nested calls); one entry below
     quiet <- function(code) gwith_options(list(giotto.update_param = FALSE),
         code)
+    # the default "hvf" falls back to all features when there are none
+    if (missing(feats_to_use) && is.null(dim_reduction_to_use) &&
+        is.null(spat_enr_name)) {
+        fm <- fDataDT(gobject, spat_unit = spat_unit, feat_type = feat_type)
+        if (!"hvf" %in% colnames(fm)) {
+            vmsg(.v = list(...)$verbose, "No 'hvf' column in the feature",
+                "metadata; using all features. Run calculateHVF() to use",
+                "highly variable features.")
+            feats_to_use <- NULL
+        }
+    }
     # `...` reaches the wrapper; its param keeps the arguments it takes
     dots <- list(...)
     param_args <- function(f) dots[intersect(names(dots), names(formals(f)))]
-    if (method == "neighborhood") {
+    if (method == "banksy") {
         param <- do.call(neighborhoodPCAParam,
             c(list(lambda = lambda), param_args(neighborhoodPCAParam)))
         gobject <- quiet(runNeighborhoodPCA(gobject, spat_unit = spat_unit,

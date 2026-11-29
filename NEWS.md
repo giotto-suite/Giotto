@@ -165,6 +165,10 @@ Requires GiottoClass 0.8.0.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- `findSpatialDomains()` defaults to `method = "hmrf"`, and its BANKSY
+  method is now called `"banksy"` (was `"neighborhood"`). With the default
+  `feats_to_use = "hvf"` and no `"hvf"` feature metadata column, it uses all
+  features instead of failing.
 - scater, Seurat and STexampleData are no longer in Suggests; no Giotto code
   used them.
 - `runMisty()` draws its cross-validation folds without caret (no longer in
@@ -185,6 +189,9 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `runNeighborhoodPCA()`, `runHMRF()` and `findSpatialDomains()` name the
+  `feats_to_use` entries that are neither a feature metadata column nor a
+  feature, instead of failing with "subscript out of bounds".
 - `makeSignMatrixDWLS()` works on a disk-backed expression (GiottoDisk). It
   reads only the signature features; results in memory are unchanged.
 - `spatialAutoCorLocal()` failed on every network and weighting ("long

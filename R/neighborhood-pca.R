@@ -448,13 +448,23 @@ runNeighborhoodPCA <- function(
 # metadata column
 .npca_feats <- function(gobject, feats_to_use, spat_unit, feat_type) {
     if (is.null(feats_to_use)) return(NULL)
+    fm <- fDataDT(gobject, spat_unit = spat_unit, feat_type = feat_type)
     if (length(feats_to_use) == 1L) {
-        fm <- fDataDT(gobject, spat_unit = spat_unit, feat_type = feat_type)
         if (feats_to_use %in% colnames(fm)) {
             col <- fm[[feats_to_use]]
             keep <- if (is.logical(col)) col else col %in% c("yes", "TRUE")
             return(fm$feat_ID[keep])
         }
+    }
+    absent <- setdiff(feats_to_use, fm$feat_ID)
+    if (length(absent)) {
+        hint <- if (length(feats_to_use) == 1L) {
+            " Run calculateHVF() for highly variable features, or use NULL for all features."
+        } else ""
+        stop(wrap_txt(sprintf(
+            "feats_to_use: %s not a feature metadata column or a feature.%s",
+            paste0("'", head(absent, 3), "'", collapse = ", "), hint)),
+            call. = FALSE)
     }
     feats_to_use
 }

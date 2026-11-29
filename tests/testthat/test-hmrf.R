@@ -83,7 +83,7 @@ test_that("findSpatialDomains passes wrapper arguments through", {
     g <- GiottoData::loadGiottoMini("visium")
     g <- createSpatialNetwork(g, method = "kNN", k = 15, name = "knn15",
         verbose = FALSE)
-    g <- findSpatialDomains(g, method = "neighborhood",
+    g <- findSpatialDomains(g, method = "banksy",
         spatial_network_name = "knn15", npcs = 10, name = "dom",
         verbose = FALSE)
     expect_false(anyNA(pDataDT(g)$dom))
@@ -133,4 +133,37 @@ test_that("runHMRF and findSpatialDomains fit a dimension reduction", {
     expect_equal(attr(h, "attachments")$param@param$zscore, "none")
     expect_error(runHMRF(g, dim_reduction_to_use = "nmf",
         spat_enr_name = "x"), "either")
+})
+
+# an object without an "hvf" feature metadata column, like a gene panel
+no_hvf_mini <- function() {
+    g <- GiottoData::loadGiottoMini("visium")
+    g <- createGiottoObject(
+        expression = getExpression(g, values = "raw", output = "matrix"),
+        spatial_locs = getSpatialLocations(g, output = "data.table"))
+    g <- normalizeGiotto(g, verbose = FALSE)
+    createSpatialNetwork(g, method = "Delaunay", verbose = FALSE)
+}
+
+test_that("findSpatialDomains defaults to HMRF and to all features without hvf", {
+    skip_if_not_installed("spatialHMRF")
+    skip_if_not_installed("GiottoData")
+    expect_equal(eval(formals(findSpatialDomains)$method)[1], "hmrf")
+    g <- no_hvf_mini()
+    expect_message(
+        g <- findSpatialDomains(g, k = 3, nstart = 5, name = "dom",
+            verbose = TRUE),
+        "using all features")
+    expect_equal(sort(unique(pDataDT(g)$dom)), 1:3)
+    h <- g@parameters[[length(g@parameters)]]
+    expect_s4_class(attr(h, "attachments")$param, "hmrfParam")
+})
+
+test_that("findSpatialDomains names features it cannot find", {
+    skip_if_not_installed("GiottoData")
+    g <- no_hvf_mini()
+    expect_error(findSpatialDomains(g, method = "banksy", feats_to_use = "hvf"),
+        "'hvf' not a feature metadata column or a feature.*calculateHVF")
+    expect_error(findSpatialDomains(g, method = "banksy",
+        feats_to_use = c("Gfap", "notagene")), "'notagene'")
 })

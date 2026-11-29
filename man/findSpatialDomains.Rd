@@ -6,7 +6,7 @@
 \usage{
 findSpatialDomains(
   gobject,
-  method = c("neighborhood", "hmrf"),
+  method = c("hmrf", "banksy"),
   spat_unit = NULL,
   feat_type = NULL,
   feats_to_use = "hvf",
@@ -26,12 +26,12 @@ findSpatialDomains(
 \arguments{
 \item{gobject}{giotto object}
 
-\item{method}{\code{"neighborhood"} or \code{"hmrf"}}
+\item{method}{\code{"hmrf"} or \code{"banksy"}}
 
 \item{spat_unit, feat_type}{spatial unit and feature type}
 
-\item{feats_to_use}{features (character vector or a logical feature
-metadata column such as \code{"hvf"})}
+\item{feats_to_use}{features: a character vector, a logical feature
+metadata column such as \code{"hvf"}, or \code{NULL} for all features}
 
 \item{dim_reduction_to_use, dim_reduction_name}{\code{"hmrf"} only: a stored
 dimension reduction to fit instead of expression, such as NMF factors
@@ -46,14 +46,14 @@ of expression, such as the module scores of \code{\link[=spatialCoexpression]{sp
 
 \item{beta}{spatial prior strength (\code{"hmrf"})}
 
-\item{lambda}{neighbourhood weight (\code{"neighborhood"})}
+\item{lambda}{neighbourhood weight (\code{"banksy"})}
 
-\item{resolution}{Leiden resolution (\code{"neighborhood"})}
+\item{resolution}{Leiden resolution (\code{"banksy"})}
 
 \item{k_neighbors}{neighbours of the sNN network on all PCs
-(\code{"neighborhood"})}
+(\code{"banksy"})}
 
-\item{seed}{Leiden seed (\code{"neighborhood"})}
+\item{seed}{Leiden seed (\code{"banksy"})}
 
 \item{name}{name of the cell metadata column with the domains}
 
@@ -66,12 +66,17 @@ The giotto object with the domains in cell metadata \code{name}.
 \description{
 One command for spatial domains, with two native methods:
 \itemize{
-\item \code{"neighborhood"}: the BANKSY embedding (\code{\link[=runNeighborhoodPCA]{runNeighborhoodPCA()}}, Singhal
-et al. 2024) at \code{lambda}, clustered by Leiden on an sNN network of all
-its PCs, with the defaults of \code{GiottoConnect::runBanksy()} so the
-native and original BANKSY can be compared directly;
-\item \code{"hmrf"}: the hidden Markov random field (\code{\link[=runHMRF]{runHMRF()}}, Zhu et al. 2018).
+\item \code{"hmrf"} (default): the hidden Markov random field (\code{\link[=runHMRF]{runHMRF()}}, Zhu et
+al. 2018);
+\item \code{"banksy"}: the BANKSY embedding (\code{\link[=runNeighborhoodPCA]{runNeighborhoodPCA()}}, Singhal et al.
+2024) at \code{lambda}, clustered by Leiden on an sNN network of all its PCs,
+with the defaults of \code{GiottoConnect::runBanksy()} so the native and
+original BANKSY can be compared directly.
 }
+
+With the default \code{feats_to_use = "hvf"} and no \code{"hvf"} column in the
+feature metadata (for example a gene panel without \code{\link[=calculateHVF]{calculateHVF()}}), all
+features are used.
 
 \strong{If you use them, please cite the original papers} (see the pages of
 \code{\link[=runNeighborhoodPCA]{runNeighborhoodPCA()}} and \code{\link[=runHMRF]{runHMRF()}}).
