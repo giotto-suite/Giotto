@@ -48,4 +48,3 @@ test_that("louvain (igraph) clustering works", {
     expect_error(clusterParam("louvain_community"))
 })
 
-# multinet testing skipped

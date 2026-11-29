@@ -37,6 +37,12 @@ Requires GiottoClass 0.8.0.
   `selectPatternGenes()`; factoextra is no longer in Suggests. Use spatial
   co-expression modules (`spatialCoexpression()`) or the local statistics of
   `runLocalAutoCor()` for spatial expression patterns.
+- The multinet Louvain is removed: `clusterParam("louvain_multinet")`
+  (`LouvainMultinetClusParam`), `cluster_method = "louvain_multinet"` of
+  `clusterCells()` and `subClusterCells()`, and `version = "multinet"` of
+  `doLouvainCluster()` and `doLouvainSubCluster()`. Their `gamma` and `omega`
+  (`louvain_gamma`, `louvain_omega`) arguments are deprecated; multinet is no
+  longer in Suggests. Use the igraph Louvain or Leiden.
 - `trendSceek()` is removed, and trendsceek is no longer in Suggests. Use
   `binSpect()` for spatially variable features.
 - The legacy HMRF workflow is removed: `doHMRF()`, `initHMRF_V2()`,

@@ -80,7 +80,6 @@ Suggests:
     lrmap,
     miniUI,
     mistyR,
-    multinet (>= 3.0.2),
     networkD3,
     pheatmap,
     plotly,

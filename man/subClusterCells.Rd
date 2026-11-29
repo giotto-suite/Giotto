@@ -9,7 +9,7 @@
 subClusterCells(
   gobject,
   name = "sub_clus",
-  cluster_method = c("leiden", "louvain_igraph", "louvain_multinet"),
+  cluster_method = c("leiden", "louvain_igraph"),
   cluster_column = NULL,
   selected_clusters = NULL,
   hvg_param = deprecated(),
@@ -28,8 +28,8 @@ subClusterCells(
   k_neighbors = 10,
   resolution = 1,
   n_iterations = 20,
-  gamma = 1,
-  omega = 1,
+  gamma = deprecated(),
+  omega = deprecated(),
   python_path = deprecated(),
   nn_network_to_use = "sNN",
   network_name = "sNN.pca",
@@ -70,7 +70,7 @@ doLeidenSubCluster(
 doLouvainSubCluster(
   gobject,
   name = "sub_louvain_clus",
-  version = c("igraph", "multinet"),
+  version = "igraph",
   cluster_column = NULL,
   selected_clusters = NULL,
   hvg_param = deprecated(),
@@ -88,8 +88,8 @@ doLouvainSubCluster(
   nn_param = list(dimensions_to_use = 1:20),
   k_neighbors = 10,
   resolution = 0.5,
-  gamma = 1,
-  omega = 1,
+  gamma = deprecated(),
+  omega = deprecated(),
   python_path = deprecated(),
   nn_network_to_use = "sNN",
   network_name = "sNN.pca",
@@ -103,7 +103,7 @@ doLouvainSubCluster(
 \item{name}{name for new clustering result}
 
 \item{cluster_method}{clustering method to use. Currently one of "leiden"
-(default), "louvain_igraph", "louvain_multinet"}
+(default) or "louvain_igraph"}
 
 \item{cluster_column}{cluster column to subcluster}
 
@@ -132,19 +132,18 @@ input for PCA}
 \item{min_nr_of_hvf}{minimum number of HVF, or all features will be used as
 input for PCA}
 
-\item{pca_param}{list of parameters for \code{\link[=runPCA]{runPCA()}}}
+\item{pca_param}{list of parameters for \code{\link[BiocSingular:runPCA]{runPCA()}}}
 
-\item{nn_param}{list of parameters for \code{\link[=createNearestNetwork]{createNearestNetwork()}}}
+\item{nn_param}{list of parameters for \code{\link[GiottoClass:createNearestNetwork]{createNearestNetwork()}}}
 
-\item{k_neighbors}{number of k for \code{\link[=createNearestNetwork]{createNearestNetwork()}}}
+\item{k_neighbors}{number of k for \code{\link[GiottoClass:createNearestNetwork]{createNearestNetwork()}}}
 
 \item{resolution}{resolution for community algorithm}
 
 \item{n_iterations}{number of iterations to run the Leiden algorithm.}
 
-\item{gamma}{gamma}
-
-\item{omega}{omega}
+\item{gamma, omega}{deprecated: they were parameters of the removed
+multinet Louvain.}
 
 \item{python_path}{deprecated.}
 
@@ -160,8 +159,7 @@ input for PCA}
 
 \item{toplevel}{do not use}
 
-\item{version}{version of Louvain algorithm to use. One of "igraph" or
-"multinet", with the default being "igraph"}
+\item{version}{version of Louvain algorithm to use: "igraph"}
 }
 \value{
 \code{giotto} object with new subclusters appended to cell metadata

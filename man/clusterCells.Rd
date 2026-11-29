@@ -6,8 +6,8 @@
 \usage{
 clusterCells(
   gobject,
-  cluster_method = c("leiden", "louvain_igraph", "louvain_multinet", "randomwalk",
-    "sNNclust", "kmeans", "hierarchical"),
+  cluster_method = c("leiden", "louvain_igraph", "randomwalk", "sNNclust", "kmeans",
+    "hierarchical"),
   name = "cluster_name",
   nn_network_to_use = "sNN",
   network_name = "sNN.pca",
@@ -20,8 +20,8 @@ clusterCells(
   pyth_louv_weight_col = NULL,
   python_louv_random = deprecated(),
   python_path = deprecated(),
-  louvain_gamma = 1,
-  louvain_omega = 1,
+  louvain_gamma = deprecated(),
+  louvain_omega = deprecated(),
   walk_steps = 4,
   walk_clusters = 10,
   walk_weights = NA,
@@ -82,9 +82,8 @@ weights; \code{NULL} gives every edge weight 1}
 
 \item{python_path}{deprecated.}
 
-\item{louvain_gamma}{louvain param: gamma or resolution}
-
-\item{louvain_omega}{louvain param: omega}
+\item{louvain_gamma, louvain_omega}{deprecated: they were parameters of the
+removed multinet Louvain.}
 
 \item{walk_steps}{randomwalk: number of steps}
 
@@ -150,7 +149,6 @@ clusterCells(g)
 }
 \seealso{
 \code{\link{doLeidenCluster}},
-\code{\link{.doLouvainCluster_multinet}},
 \code{\link{doLouvainCluster}}, \code{\link{doRandomWalkCluster}},
 \code{\link{doSNNCluster}},
 \code{\link{doKmeans}}, \code{\link{doHclust}}
