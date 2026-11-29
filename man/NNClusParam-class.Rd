@@ -12,6 +12,5 @@ via \pkg{bluster}.
 }
 \seealso{
 concrete class examples:
-\link[=LeidenIgraphClusParam-class]{LeidenIgraphClusParam}, \link[=LouvainIgraphClusParam-class]{LouvainIgraphClusParam},
-\link[=LouvainMultinetClusParam-class]{LouvainMultinetClusParam}
+\link[=LeidenIgraphClusParam-class]{LeidenIgraphClusParam}, \link[=LouvainIgraphClusParam-class]{LouvainIgraphClusParam}
 }

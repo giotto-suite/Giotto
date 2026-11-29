@@ -8,15 +8,15 @@ doLouvainCluster(
   gobject,
   spat_unit = NULL,
   feat_type = NULL,
-  version = c("igraph", "multinet"),
+  version = "igraph",
   name = "louvain_clus",
   nn_network_to_use = "sNN",
   network_name = "sNN.pca",
   python_path = deprecated(),
   resolution = 1,
   weight_col = NULL,
-  gamma = 1,
-  omega = 1,
+  gamma = deprecated(),
+  omega = deprecated(),
   louv_random = deprecated(),
   return_gobject = TRUE,
   set_seed = TRUE,
@@ -32,8 +32,7 @@ doLouvainCluster(
 \item{feat_type}{feature type (e.g. "rna", "dna", "protein")}
 
 \item{version}{implemented version of Louvain clustering to use: `"igraph"`
-([igraph::cluster_louvain()]) or `"multinet"` (generalized Louvain of
-\pkg{multinet})}
+([igraph::cluster_louvain()])}
 
 \item{name}{name for cluster, default to "louvain_clus"}
 
@@ -50,11 +49,8 @@ more, smaller clusters.}
 \item{weight_col}{`[igraph]` edge attribute with the weights; `NULL`
 (default) gives every edge weight 1}
 
-\item{gamma}{`[multinet]` Resolution parameter for modularity in the
-generalized louvain method, default = 1}
-
-\item{omega}{`[multinet]` Inter-layer weight parameter in the generalized
-louvain method, default = 1}
+\item{gamma, omega}{deprecated: they were parameters of the removed
+multinet version.}
 
 \item{louv_random}{deprecated: igraph's Louvain visits the vertices in a
 random order; use `set_seed` and `seed_number`.}
@@ -74,9 +70,9 @@ giotto object with new clusters appended to cell metadata
 cluster cells using a NN-network and the Louvain algorithm.
 }
 \details{
-Louvain clustering using the igraph or multinet implementation
-of the louvain clustering algorithm. See [LouvainIgraphClusParam-class] and
-[LouvainMultinetClusParam-class] for the [clusterData()] params they use.
+Louvain clustering using the igraph implementation of the louvain
+clustering algorithm. See [LouvainIgraphClusParam-class] for the
+[clusterData()] param it uses.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

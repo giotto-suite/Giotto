@@ -30,7 +30,6 @@
 #' 
 #' * [`"leiden_igraph"`][LeidenIgraphClusParam-class] - Leiden clustering via igraph
 #' * [`"louvain_igraph"`][LouvainIgraphClusParam-class] - Louvain clustering via igraph
-#' * [`"louvain_multinet"`][LouvainMultinetClusParam-class] - generalized Louvain clustering with \pkg{multinet}
 #' @param method character. Parameter class to generate
 #' @param \dots additional params to pass to the param class creator.
 #' @seealso [clusterData()]
@@ -124,8 +123,7 @@ NULL
 #' via \pkg{bluster}.
 #' @md
 #' @seealso concrete class examples:
-#' [LeidenIgraphClusParam-class], [LouvainIgraphClusParam-class],
-#' [LouvainMultinetClusParam-class]
+#' [LeidenIgraphClusParam-class], [LouvainIgraphClusParam-class]
 NULL
 
 #' @title Leiden Clustering
@@ -186,27 +184,6 @@ NULL
 #' @md
 NULL
 
-#' @title Louvain Clustering
-#' @name LouvainMultinetClusParam-class
-#' @aliases LouvainMultinetClusParam
-#' @description
-#' Cluster cells using a NN-network and the Louvain algorithm. This utilizes the
-#' generalized Louvain implementation from  \pkg{multinet}.
-#' 
-#' @section params: 
-#' 
-#' \tabular{ll}{
-#'   `gamma` \tab numeric (default = 1). Resolution parameter for modularity in the
-#'   generalized louvain method, \cr
-#'   `omega` \tab numeric (default = 1). Inter-layer weight parameter in the
-#'   generalized louvain method
-#' }
-#' @examples
-#' g <- GiottoData::loadGiottoMini("visium")
-#' clusterData(g, clusterParam("louvain_multinet"))
-#' @md
-NULL
-
 # param classes ####
 
 setOldClass("igraph")
@@ -235,15 +212,6 @@ setClass("LouvainIgraphClusParam", contains = "LouvainClusParam",
     slots = list(
         resolution = "numeric",
         weights = "ANY"
-    )
-)
-
-#' @rdname LouvainMultinetClusParam-class
-#' @export
-setClass("LouvainMultinetClusParam", contains = "LouvainClusParam",
-    slots = list(
-        gamma = "numeric",
-        omega = "numeric"
     )
 )
 
@@ -492,49 +460,6 @@ setMethod("clusterData", signature("igraph", "LouvainIgraphClusParam"), function
     )
 })
 
-# * igraph / LouvMultinet ####
-#' @rdname clusterData
-#' @export
-setMethod("clusterData", signature("igraph", "LouvainMultinetClusParam"), function(x, param,
-    set_seed = TRUE,
-    seed_number = 1234,
-    output = c("data.table", "factor")) {
-    package_check("multinet")
-    output <- match.arg(output, choices = c("data.table", "factor"))
-    actor <- NULL # NSE vars
-    
-    # data prep - create mlnetworkobject
-    mln_object <- multinet::ml_empty()
-    multinet::add_igraph_layer_ml(
-        n = mln_object, g = x, name = "cluster"
-    )
-    # set seed
-    if (isTRUE(set_seed)) {
-        GiottoUtils::local_seed(seed_number)
-    }
-    # run generalized louvain
-    louvain_clusters <- multinet::glouvain_ml(
-        n = mln_object, 
-        gamma = param$gamma, 
-        omega = param$omega # no other params for (...)
-    )
-    ident_clusters_dt <- data.table::setDT(louvain_clusters)
-    # drop layers col since there is only one.
-    ident_clusters_dt <- ident_clusters_dt[, c("actor", "cid")]
-    data.table::setnames(ident_clusters_dt, 
-        old = c("actor", "cid"), 
-        new = c("cell_ID", "cluster")
-    )
-    switch(output,
-        "data.table" = return(ident_clusters_dt),
-        "factor" = {
-            f <- factor(ident_clusters_dt$cluster)
-            names(f) <- ident_clusters_dt$cell_ID
-            return(f)
-        }
-    )
-})
-
 # * igraph / LeidenIgraph ####
 #' @rdname clusterData
 #' @export
@@ -716,7 +641,7 @@ clusterParam <- function(method, ...) {
     method <- match.arg(method,
         c("kmeans", "affinity", "som", "agnes", "diana", "hclust", "dbscan",
           "dmm", "twostep", "clara", "mbkmeans", "pam", "leiden_igraph",
-          "louvain_igraph", "louvain_multinet")
+          "louvain_igraph")
     )
     switch(method,
         "kmeans" = bluster::KmeansParam(...),
@@ -744,8 +669,7 @@ clusterParam <- function(method, ...) {
         },
         "pam" = bluster::PamParam(...),
         "leiden_igraph" = .clus_param_leiden_igraph(...),
-        "louvain_igraph" = .clus_param_louvain_igraph(...),
-        "louvain_multinet" = .clus_param_louvain_multinet(...)
+        "louvain_igraph" = .clus_param_louvain_igraph(...)
     )
 }
 
@@ -787,14 +711,6 @@ setMethod("show", signature("LouvainClusParam"), function(object) {
 .clus_param_louvain_igraph <- function(...) {
     p <- new("LouvainIgraphClusParam", ...)
     p$resolution <- p$resolution %none% 1
-    p
-}
-
-.clus_param_louvain_multinet <- function(...) {
-    package_check("multinet")
-    p <- new("LouvainMultinetClusParam", ...)
-    p$gamma <- p$gamma %none% 1
-    p$omega <- p$omega %none% 1
     p
 }
 
@@ -991,174 +907,6 @@ doGiottoClustree <- function(
 }
 
 
-#' @title doLouvainCluster multinet
-#' @name .doLouvainCluster_multinet
-#' @description cluster cells using a NN-network and the Louvain algorithm from
-#' the multinet package in R.
-#' @param gobject giotto object
-#' @param spat_unit spatial unit (e.g. "cell")
-#' @param feat_type feature type (e.g. "rna", "dna", "protein")
-#' @param name name for cluster, default to "louvain_clus"
-#' @param nn_network_to_use type of NN network to use (kNN vs sNN), default to
-#' "sNN"
-#' @param network_name name of NN network to use, default to "sNN.pca"
-#' @param gamma Resolution parameter for modularity in the generalized louvain
-#' method. default  = 1
-#' @param omega Inter-layer weight parameter in the generalized louvain method.
-#' default = 1
-#' @param return_gobject boolean: return giotto object (default = TRUE)
-#' @param set_seed set seed (default = FALSE)
-#' @param seed_number number for seed
-#' @returns giotto object with new clusters appended to cell metadata
-#' @details See \code{\link[multinet]{glouvain_ml}} from the multinet package
-#' in R for more information.
-#'
-#' @keywords internal
-.doLouvainCluster_multinet <- function(
-        gobject,
-        spat_unit = NULL,
-        feat_type = NULL,
-        name = "louvain_clus",
-        nn_network_to_use = "sNN",
-        network_name = "sNN.pca",
-        gamma = 1,
-        omega = 1,
-        return_gobject = TRUE,
-        set_seed = FALSE,
-        seed_number = 1234) {
-    if ("multinet" %in% rownames(installed.packages()) == FALSE) {
-        stop(
-            "package 'multinet' is not yet installed \n",
-            "To install: \n",
-            "install.packages('multinet')"
-        )
-    }
-
-    # Set feat_type and spat_unit
-    spat_unit <- set_default_spat_unit(
-        gobject = gobject,
-        spat_unit = spat_unit
-    )
-    feat_type <- set_default_feat_type(
-        gobject = gobject,
-        spat_unit = spat_unit,
-        feat_type = feat_type
-    )
-
-    ## get cell IDs ##
-    cell_ID_vec <- gobject@cell_ID[[spat_unit]]
-
-    ## select network to use
-    igraph_object <- getNearestNetwork(
-        gobject = gobject,
-        spat_unit = spat_unit,
-        feat_type = feat_type,
-        nn_type = nn_network_to_use,
-        name = network_name,
-        output = "igraph"
-    )
-
-    # create mlnetworkobject
-    mln_object <- multinet::ml_empty()
-    # multinet::add_vertices_ml(
-    #     n = mln_object, vertices = igraph::V(igraph_object))
-    multinet::add_igraph_layer_ml(
-        n = mln_object, g = igraph_object, name = name
-    )
-
-    # start seed
-    if (isTRUE(set_seed)) {
-        GiottoUtils::local_seed(seed = as.integer(seed_number))
-    }
-
-    # data.table variables
-    cell_ID <- actor <- weight_col <- NULL
-
-    louvain_clusters <- multinet::glouvain_ml(
-        n = mln_object, gamma = gamma, omega = omega
-    )
-    ident_clusters_DT <- data.table::as.data.table(louvain_clusters)
-    ident_clusters_DT[, cell_ID := actor]
-    data.table::setnames(ident_clusters_DT, "cid", name)
-
-    # exit seed
-    if (isTRUE(set_seed)) {
-        GiottoUtils::local_seed(Sys.time())
-    }
-
-
-    ## return
-    if (isTRUE(return_gobject)) {
-        # get cell metadata names
-        cluster_names <- names(pDataDT(
-            gobject = gobject,
-            spat_unit = spat_unit,
-            feat_type = feat_type
-        ))
-
-
-        # set name/cluster results to NULL if already exist
-        if (name %in% cluster_names) {
-            cat(name, " has already been used, will be overwritten")
-            cell_metadata <- getCellMetadata(gobject,
-                spat_unit = spat_unit,
-                feat_type = feat_type,
-                output = "cellMetaObj",
-                copy_obj = TRUE
-            )
-
-            cell_metadata[][, eval(name) := NULL]
-
-            ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
-            gobject <- setCellMetadata(gobject,
-                x = cell_metadata,
-                verbose = FALSE,
-                initialize = FALSE
-            )
-            ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
-        }
-
-
-        # add new metadata information
-        gobject <- addCellMetadata(
-            gobject = gobject,
-            spat_unit = spat_unit,
-            feat_type = feat_type,
-            new_metadata = ident_clusters_DT[
-                , c("cell_ID", name),
-                with = FALSE
-            ],
-            by_column = TRUE, column_cell_ID = "cell_ID"
-        )
-
-        ## update parameters used ##
-        # 1. get parent function name
-        cl <- sys.call(-1)
-
-        # 2. check if this function call is within doLouvainCluster
-        if (is.null(cl)) {
-            gobject <- update_giotto_params(gobject, description = "_cluster")
-        } else {
-            fname <- as.character(cl[[1]])
-            if (fname == "doLouvainCluster") {
-                gobject <- update_giotto_params(gobject,
-                    description = "_cluster",
-                    toplevel = 3
-                )
-            } else {
-                gobject <- update_giotto_params(gobject,
-                    description = "_cluster"
-                )
-            }
-        }
-        return(gobject)
-    } else {
-        # else return clustering result
-        return(ident_clusters_DT)
-    }
-}
-
-
 #' @title doLouvainCluster
 #' @name doLouvainCluster
 #' @description cluster cells using a NN-network and the Louvain algorithm.
@@ -1167,8 +915,7 @@ doGiottoClustree <- function(
 #' @param spat_unit spatial unit (e.g. "cell")
 #' @param feat_type feature type (e.g. "rna", "dna", "protein")
 #' @param version implemented version of Louvain clustering to use: `"igraph"`
-#' ([igraph::cluster_louvain()]) or `"multinet"` (generalized Louvain of
-#' \pkg{multinet})
+#' ([igraph::cluster_louvain()])
 #' @param name name for cluster, default to "louvain_clus"
 #' @param nn_network_to_use type of NN network to use (kNN vs sNN), default to
 #' "sNN"
@@ -1180,19 +927,17 @@ doGiottoClustree <- function(
 #' (default) gives every edge weight 1
 #' @param louv_random deprecated: igraph's Louvain visits the vertices in a
 #' random order; use `set_seed` and `seed_number`.
-#' @param gamma `[multinet]` Resolution parameter for modularity in the
-#' generalized louvain method, default = 1
-#' @param omega `[multinet]` Inter-layer weight parameter in the generalized
-#' louvain method, default = 1
+#' @param gamma,omega deprecated: they were parameters of the removed
+#' multinet version.
 #' @param return_gobject boolean: return giotto object (default = TRUE)
 #' @param set_seed set seed (default = TRUE)
 #' @param seed_number number for seed
 #' @param ... not used
 #'
 #' @returns giotto object with new clusters appended to cell metadata
-#' @details Louvain clustering using the igraph or multinet implementation
-#' of the louvain clustering algorithm. See [LouvainIgraphClusParam-class] and
-#' [LouvainMultinetClusParam-class] for the [clusterData()] params they use.
+#' @details Louvain clustering using the igraph implementation of the louvain
+#' clustering algorithm. See [LouvainIgraphClusParam-class] for the
+#' [clusterData()] param it uses.
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
@@ -1202,15 +947,15 @@ doLouvainCluster <- function(
         gobject,
         spat_unit = NULL,
         feat_type = NULL,
-        version = c("igraph", "multinet"),
+        version = "igraph",
         name = "louvain_clus",
         nn_network_to_use = "sNN",
         network_name = "sNN.pca",
         python_path = deprecated(),
         resolution = 1,
         weight_col = NULL,
-        gamma = 1,
-        omega = 1,
+        gamma = deprecated(),
+        omega = deprecated(),
         louv_random = deprecated(),
         return_gobject = TRUE,
         set_seed = TRUE,
@@ -1229,21 +974,14 @@ doLouvainCluster <- function(
             details = "Use `set_seed` and `seed_number`."
         )
     }
+    .deprecate_multinet(is_present(gamma), is_present(omega),
+        "doLouvainCluster")
 
     ## louvain clustering version to use
-    version <- match.arg(version, c("igraph", "multinet"))
-    switch(version,
-        "igraph" = {
-            p <- clusterParam("louvain_igraph")
-            p$resolution <- resolution
-            p$weights <- weight_col %null% NA
-        },
-        "multinet" = {
-            p <- clusterParam("louvain_multinet")
-            p$gamma <- gamma
-            p$omega <- omega
-        }
-    )
+    version <- match.arg(version, "igraph")
+    p <- clusterParam("louvain_igraph")
+    p$resolution <- resolution
+    p$weights <- weight_col %null% NA
     clusterData(gobject, p,
         name = name,
         spat_unit = spat_unit,
@@ -1258,6 +996,18 @@ doLouvainCluster <- function(
 }
 
 
+
+# warn for the arguments of the removed multinet Louvain
+.deprecate_multinet <- function(gamma, omega, fun, prefix = "") {
+    given <- c(gamma = gamma, omega = omega)
+    for (a in names(given)[given]) {
+        deprecate_warn(
+            when = "4.3.9",
+            what = sprintf("%s(%s%s)", fun, prefix, a),
+            details = "The multinet version of Louvain clustering is removed."
+        )
+    }
+}
 
 #' @title doRandomWalkCluster
 #' @name doRandomWalkCluster
@@ -2498,8 +2248,8 @@ sweepClusterK <- function(gobject = NULL,
 #' weights; \code{NULL} gives every edge weight 1
 #' @param python_louv_random deprecated
 #' @param python_path deprecated.
-#' @param louvain_gamma louvain param: gamma or resolution
-#' @param louvain_omega louvain param: omega
+#' @param louvain_gamma,louvain_omega deprecated: they were parameters of the
+#' removed multinet Louvain.
 #' @param walk_steps randomwalk: number of steps
 #' @param walk_clusters randomwalk: number of clusters
 #' @param walk_weights randomwalk: weight column
@@ -2527,7 +2277,6 @@ sweepClusterK <- function(gobject = NULL,
 #' @returns giotto object with new clusters appended to cell metadata
 #' @details Wrapper for the different clustering methods.
 #' @seealso \code{\link{doLeidenCluster}},
-#' \code{\link{.doLouvainCluster_multinet}},
 #' \code{\link{doLouvainCluster}}, \code{\link{doRandomWalkCluster}},
 #' \code{\link{doSNNCluster}},
 #' \code{\link{doKmeans}}, \code{\link{doHclust}}
@@ -2540,7 +2289,7 @@ clusterCells <- function(
         gobject,
         cluster_method = c(
             "leiden",
-            "louvain_igraph", "louvain_multinet",
+            "louvain_igraph",
             "randomwalk", "sNNclust",
             "kmeans", "hierarchical"
         ),
@@ -2559,8 +2308,8 @@ clusterCells <- function(
         pyth_louv_weight_col = NULL,
         python_louv_random = deprecated(),
         python_path = deprecated(),
-        louvain_gamma = 1,
-        louvain_omega = 1,
+        louvain_gamma = deprecated(),
+        louvain_omega = deprecated(),
         walk_steps = 4,
         walk_clusters = 10,
         walk_weights = NA,
@@ -2596,13 +2345,14 @@ clusterCells <- function(
     if (is_present(python_path)) {
         deprecate_warn(when = "4.3.7", what = "clusterCells(python_path)")
     }
+    .deprecate_multinet(is_present(louvain_gamma), is_present(louvain_omega),
+        "clusterCells", prefix = "louvain_")
     ## select cluster method
     cluster_method <- match.arg(
         arg = cluster_method,
         choices = c(
             "leiden",
             "louvain_igraph",
-            "louvain_multinet",
             "randomwalk",
             "sNNclust",
             "kmeans",
@@ -2634,18 +2384,6 @@ clusterCells <- function(
             network_name = network_name,
             resolution = pyth_louv_resolution,
             weight_col = pyth_louv_weight_col,
-            set_seed = set_seed,
-            seed_number = seed_number
-        )
-    } else if (cluster_method == "louvain_multinet") {
-        result <- .doLouvainCluster_multinet(
-            gobject = gobject,
-            name = name,
-            nn_network_to_use = nn_network_to_use,
-            network_name = network_name,
-            gamma = louvain_gamma,
-            omega = louvain_omega,
-            return_gobject = return_gobject,
             set_seed = set_seed,
             seed_number = seed_number
         )
@@ -2731,7 +2469,7 @@ clusterCells <- function(
 #' @param gobject `giotto` object
 #' @param name name for new clustering result
 #' @param cluster_method clustering method to use. Currently one of "leiden"
-#' (default), "louvain_igraph", "louvain_multinet"
+#' (default) or "louvain_igraph"
 #' @param cluster_column cluster column to subcluster
 #' @param selected_clusters only do subclustering on these clusters
 #' @param hvf_param list of parameters for [calculateHVF()]
@@ -2752,8 +2490,8 @@ clusterCells <- function(
 #' @param k_neighbors number of k for [createNearestNetwork()]
 #' @param resolution resolution for community algorithm
 #' @param n_iterations number of iterations to run the Leiden algorithm.
-#' @param gamma gamma
-#' @param omega omega
+#' @param gamma,omega deprecated: they were parameters of the removed
+#' multinet Louvain.
 #' @param python_path deprecated.
 #' @param nn_network_to_use type of NN network to use (kNN vs sNN)
 #' @param network_name name of NN network to use
@@ -2799,8 +2537,7 @@ subClusterCells <- function(gobject,
     name = "sub_clus",
     cluster_method = c(
         "leiden",
-        "louvain_igraph",
-        "louvain_multinet"
+        "louvain_igraph"
     ),
     cluster_column = NULL,
     selected_clusters = NULL,
@@ -2822,8 +2559,8 @@ subClusterCells <- function(gobject,
     k_neighbors = 10,
     resolution = 1,
     n_iterations = 20,
-    gamma = 1,
-    omega = 1,
+    gamma = deprecated(),
+    omega = deprecated(),
     python_path = deprecated(),
     nn_network_to_use = "sNN",
     network_name = "sNN.pca",
@@ -2832,11 +2569,12 @@ subClusterCells <- function(gobject,
     if (is_present(python_path)) {
         deprecate_warn(when = "4.3.7", what = "subClusterCells(python_path)")
     }
+    .deprecate_multinet(is_present(gamma), is_present(omega),
+        "subClusterCells")
     ## select cluster method
     cluster_method <- match.arg(arg = cluster_method, choices = c(
         "leiden",
-        "louvain_igraph",
-        "louvain_multinet"
+        "louvain_igraph"
     ))
 
     # deprecations
@@ -2891,15 +2629,6 @@ subClusterCells <- function(gobject,
             do.call(.doLouvainSubCluster_igraph, args = c(
                 common_args,
                 list(resolution = resolution)
-            ))
-        },
-        "louvain_multinet" = {
-            do.call(.doLouvainSubCluster_multinet, args = c(
-                common_args,
-                list(
-                    gamma = gamma,
-                    omega = omega
-                )
             ))
         }
     )
@@ -3303,204 +3032,14 @@ doLeidenSubCluster <- function(
 
 
 
-# subcluster cells using a NN-network and the Louvain multinet
-# detection algorithm
-.doLouvainSubCluster_multinet <- function(
-        gobject,
-        name = "sub_louvain_mult_clus",
-        cluster_column = NULL,
-        selected_clusters = NULL,
-        hvf_param = list(
-            reverse_log_scale = TRUE, difference_in_cov = 1,
-            expression_values = "normalized"
-        ),
-        hvf_min_perc_cells = 5,
-        hvf_mean_expr_det = 1,
-        use_all_feats_as_hvf = FALSE,
-        min_nr_of_hvf = 5,
-        pca_param = list(expression_values = "normalized", scale_unit = TRUE),
-        nn_param = list(dimensions_to_use = 1:20),
-        k_neighbors = 10,
-        gamma = 1,
-        omega = 1,
-        nn_network_to_use = "sNN",
-        network_name = "sNN.pca",
-        return_gobject = TRUE,
-        verbose = TRUE) {
-    if ("multinet" %in% rownames(installed.packages()) == FALSE) {
-        stop(
-            "package 'multinet' is not yet installed \n",
-            "To install: \n",
-            "install.packages('multinet')"
-        )
-    }
-
-    iter_list <- list()
-
-    cell_metadata <- pDataDT(gobject)
-
-    if (is.null(cluster_column)) {
-        stop("You need to provide a cluster column to subcluster on")
-    }
-    unique_clusters <- mixedsort(unique(cell_metadata[[cluster_column]]))
-
-    ## if clusters start at 0, then add +1 for the index ##
-    index_offset <- ifelse(0 %in% unique_clusters, 1, 0)
-
-
-    # data.table variables
-    hvf <- perc_cells <- mean_expr_det <- parent_cluster <- cell_ID <-
-        comb <- tempclus <- NULL
-
-
-    for (cluster in unique_clusters) {
-        if (verbose == TRUE) cat("start with cluster: ", cluster, "\n")
-
-        ## get subset
-        subset_cell_IDs <- cell_metadata[
-            get(cluster_column) == cluster
-        ][["cell_ID"]]
-        temp_giotto <- subsetGiotto(
-            gobject = gobject,
-            cell_ids = subset_cell_IDs
-        )
-
-        ## if cluster is not selected
-        if (!is.null(selected_clusters) & !cluster %in% selected_clusters) {
-            temp_cluster <- data.table(
-                "cell_ID" = subset_cell_IDs,
-                "tempclus" = 1,
-                "parent_cluster" = cluster
-            )
-            iter_list[[cluster + index_offset]] <- temp_cluster
-        } else {
-            # continue for selected clusters or all clusters if there is no
-            # selection
-
-            ## calculate stats
-            temp_giotto <- addStatistics(
-                gobject = temp_giotto, verbose = FALSE
-            )
-
-            ## calculate variable genes
-            hvf_param$verbose <- FALSE
-            temp_giotto <- do.call(
-                "calculateHVF", c(gobject = temp_giotto, hvf_param)
-            )
-
-            ## get hvf
-            feat_metadata <- fDataDT(temp_giotto)
-            usefeats <- feat_metadata[
-                hvf == "yes" & perc_cells >= hvf_min_perc_cells &
-                    mean_expr_det >= hvf_mean_expr_det
-            ]$feat_ID
-
-            ## catch too low number of hvf
-            if (use_all_feats_as_hvf == TRUE) {
-                usefeats == feat_metadata$feat_ID
-            } else {
-                if (verbose == TRUE) {
-                    cat(
-                        length(usefeats),
-                        "highly variable features have been selected\n"
-                    )
-                }
-                if (length(usefeats) <= min_nr_of_hvf) {
-                    message("too few features, will continue with all features
-                            instead")
-                    usefeats <- feat_metadata$feat_ID
-                }
-            }
-
-            ## run PCA
-            pca_param$verbose <- FALSE
-            temp_giotto <- do.call(
-                "runPCA",
-                c(
-                    gobject = temp_giotto, feats_to_use = list(usefeats),
-                    pca_param
-                )
-            )
-
-            ## nearest neighbor and clustering
-            nn_param$verbose <- FALSE
-            temp_giotto <- do.call(
-                "createNearestNetwork",
-                c(gobject = temp_giotto, k = k_neighbors, nn_param)
-            )
-
-            ## TO DO: expand to all clustering options
-            temp_cluster <- .doLouvainCluster_multinet(
-                gobject = temp_giotto,
-                gamma = gamma,
-                omega = omega,
-                name = "tempclus",
-                return_gobject = FALSE
-            )
-
-            temp_cluster[, parent_cluster := cluster]
-            temp_cluster <- temp_cluster[, .(cell_ID, tempclus, parent_cluster)]
-
-            iter_list[[cluster + index_offset]] <- temp_cluster
-        }
-    }
-
-    together <- do.call("rbind", iter_list)
-    together[, comb := paste0(parent_cluster, ".", tempclus)]
-
-    # rename with subcluster of original name
-    setnames(together, "comb", name)
-
-
-    if (return_gobject == TRUE) {
-        cluster_names <- names(gobject@cell_metadata)
-        if (name %in% cluster_names) {
-            cat(name, " has already been used, will be overwritten")
-            cell_metadata <- gobject@cell_metadata
-            cell_metadata[, eval(name) := NULL]
-            gobject@cell_metadata <- cell_metadata
-        }
-
-        gobject <- addCellMetadata(
-            gobject,
-            new_metadata = together[, c("cell_ID", name), with = FALSE],
-            by_column = TRUE,
-            column_cell_ID = "cell_ID"
-        )
-
-        ## update parameters used ##
-        parameters_list <- gobject@parameters
-        number_of_rounds <- length(parameters_list)
-        update_name <- paste0(number_of_rounds, "_sub_cluster")
-
-        # parameters to include
-        parameters_list[[update_name]] <- c(
-            "subclus name" = name,
-            "k neighbors " = k_neighbors,
-            "gamma" = gamma,
-            "omega" = omega
-        )
-
-        gobject@parameters <- parameters_list
-
-        return(gobject)
-    } else {
-        return(together)
-    }
-}
-
-
-
-
 #' @describeIn subClusterCells subcluster cells using a NN-network and the
 #' Louvain algorithm
-#' @param version version of Louvain algorithm to use. One of "igraph" or
-#' "multinet", with the default being "igraph"
+#' @param version version of Louvain algorithm to use: "igraph"
 #' @export
 doLouvainSubCluster <- function(
         gobject,
         name = "sub_louvain_clus",
-        version = c("igraph", "multinet"),
+        version = "igraph",
         cluster_column = NULL,
         selected_clusters = NULL,
         hvg_param = deprecated(),
@@ -3520,8 +3059,8 @@ doLouvainSubCluster <- function(
         nn_param = list(dimensions_to_use = 1:20),
         k_neighbors = 10,
         resolution = 0.5,
-        gamma = 1,
-        omega = 1,
+        gamma = deprecated(),
+        omega = deprecated(),
         python_path = deprecated(),
         nn_network_to_use = "sNN",
         network_name = "sNN.pca",
@@ -3530,8 +3069,10 @@ doLouvainSubCluster <- function(
     if (is_present(python_path)) {
         deprecate_warn(when = "4.3.7", what = "doLouvainSubCluster(python_path)")
     }
+    .deprecate_multinet(is_present(gamma), is_present(omega),
+        "doLouvainSubCluster")
     ## louvain clustering version to use
-    version <- match.arg(version, c("igraph", "multinet"))
+    version <- match.arg(version, "igraph")
 
     # deprecations
     .dep_param <- function(x, y) {
@@ -3575,15 +3116,6 @@ doLouvainSubCluster <- function(
             do.call(.doLouvainSubCluster_igraph, args = c(
                 common_args,
                 list(resolution = resolution)
-            ))
-        },
-        "multinet" = {
-            do.call(.doLouvainSubCluster_multinet, args = c(
-                common_args,
-                list(
-                    gamma = gamma,
-                    omega = omega
-                )
             ))
         }
     )
