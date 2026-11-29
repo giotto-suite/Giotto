@@ -3,6 +3,15 @@
 Requires GiottoClass 0.8.0.
 
 ## breaking changes
+- The ONTraC v1 functions are removed: `installGiottoONTraCEnvironment()`,
+  `getONTraCv1Input()`, `runONTraCV1()` and `loadOntraCResults()`. Use
+  `GiottoConnect::runONTraC()`, which installs ONTraC on first use and stores
+  its results in the object. Their plots are removed too, in favour of
+  general ones: `plotSpatNicheClusterProb()` to `spatCellPlot2D()`,
+  `plotSpatNicheClusterBin()` to `spatPlot2D()`, `plotCellTypeNTScore()` to
+  `ridgePlot()`, `plotCTCompositionInNicheCluster()` to
+  `plotLabelComposition()` and `plotNicheClusterConnectivity()` to
+  `GiottoConnect::plotONTraCConnectivity()`.
 - MAST moves to GiottoConnect: `findMastMarkers()` and
   `findMastMarkers_one_vs_all()` are removed, with `method = "mast"` of
   `findMarkers()`, `findMarkers_one_vs_all()` and `findClusterTreeMarkers()`
@@ -128,14 +137,6 @@ Requires GiottoClass 0.8.0.
   they no longer change the session setting. Requires GiottoUtils 0.2.12.
 - `cellProximityMotifs()` needs smotif and smotifrs 0.2.0 or later (both in
   Suggests, installed from GitHub); 0.1.0 fails on disk-backed objects.
-- The ONTraC v1 functions are deprecated in favour of
-  `GiottoConnect::runONTraC()`, which installs ONTraC on first use and stores
-  its results in the object: `getONTraCv1Input()`, `runONTraCV1()` and
-  `loadOntraCResults()`. Their plots move to general ones:
-  `plotSpatNicheClusterProb()` to `spatCellPlot2D()`, `plotSpatNicheClusterBin()`
-  to `spatPlot2D()`, `plotCellTypeNTScore()` to `ridgePlot()`,
-  `plotCTCompositionInNicheCluster()` to `plotLabelComposition()` and
-  `plotNicheClusterConnectivity()` to `GiottoConnect::plotONTraCConnectivity()`.
 - The CosMx reader reads the exprMat in batches of lines and parses only the
   rows of the requested `fovs`, so memory follows the selected cells instead
   of the whole slide (reading the 9-FOV breast subset: 3.0 instead of 7.3 GB).
