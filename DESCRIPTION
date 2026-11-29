@@ -125,7 +125,6 @@ Remotes:
     drieslab/smotif,
     drieslab/smotifrs
 Collate:
-    'ONTraC_wrapper.R'
     'auxiliary_giotto.R'
     'block_pca.R'
     'cell_segmentation.R'
