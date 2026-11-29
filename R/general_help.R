@@ -943,6 +943,14 @@ get10Xmatrix <- function(
         input = paste0(path_to_data, "/", features_file), header = FALSE
     )
 
+    if (gene_column_index > ncol(featuresDT)) {
+        warning(sprintf(
+            "%s has %d column(s); using column 1 for feature names",
+            features_file, ncol(featuresDT)
+        ), call. = FALSE)
+        gene_column_index <- 1L
+    }
+
     # Split by type of feature (features.tsv 3rd col)
     feat_classes <- unique(featuresDT$V3)
     by_type <- length(feat_classes) > 1 && isTRUE(split_by_type)
@@ -2067,53 +2075,4 @@ readPolygonFilesVizgen <- function(
     invisible(.Call("_H5Dclose", did, PACKAGE = "rhdf5"))
 
     res
-}
-
-
-
-
-
-
-
-## stereo-seq ####
-
-#' @title getGEFtxCoords
-#' @name getGEFtxCoords
-#' @description Converts .gef file (output stereo-seq pipeline) into
-#' transcript with coordinates
-#' @param gef_file path to .gef file
-#' @param bin_size bin size to select from .gef file
-#' @returns transcript with coordinates
-#' @export
-getGEFtxCoords <- function(
-        gef_file,
-        bin_size = "bin100") {
-    # data.table vars
-    genes <- NULL
-
-    # package check
-    package_check(pkg_name = "rhdf5", repository = "Bioc")
-    if (!file.exists(gef_file)) stop("File path to .gef file does not exist")
-
-    # Step 1: Parse tx coords
-    exprDT <- rhdf5::h5read(
-        file = gef_file,
-        name = paste0("geneExp/", bin_size, "/expression")
-    )
-    setDT(exprDT)
-
-    # Step 2: Parse gene expression info using index
-    geneDT <- rhdf5::h5read(
-        file = gef_file,
-        name = paste0("geneExp/", bin_size, "/gene")
-    )
-    setDT(geneDT)
-
-    # Step 3: Combine read expression and gene data by repeating count
-    # (match offset index)
-    # See STOMICS file format manual for more information about exprDT and
-    # geneDT
-    exprDT[, genes := rep(x = geneDT$gene, geneDT$count)]
-
-    return(exprDT)
 }

@@ -251,10 +251,12 @@ plotICFExposure <- function(gobject, icfObject, receiver, sender, feats,
         ri, match(sender, fit$types)]
     feats <- intersect(feats, rownames(expr))
     if (!length(feats)) .gstop("none of the feats are in the expression")
-    sub <- expr[feats, ids[ri]]
-    if (!inherits(sub, c("matrix", "Matrix"))) {
-        sub <- GiottoDisk::storeRead(sub, output = "dgcmatrix",
-            max_rows = Inf, max_cols = Inf)[feats, ids[ri], drop = FALSE]
+    if (inherits(expr, c("matrix", "Matrix"))) {
+        sub <- expr[feats, ids[ri], drop = FALSE]
+    } else {
+        sub <- GiottoDisk::storeRead(expr[feats, ids[ri]],
+            output = "dgcmatrix", max_rows = Inf, max_cols = Inf
+        )[feats, ids[ri], drop = FALSE]
     }
     sub <- as.matrix(sub)
     bins <- integer(length(ri))

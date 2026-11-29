@@ -261,14 +261,23 @@ makeSignMatrixDWLS <- function(
         output = "exprObj"
     )
 
-    ## 2. reverse log-normalization
+    ## 2. read only the signature features, in the matrix's own row order;
+    ## a disk-backed expression is read into memory here
+    all_feats <- rownames(expr_values[])
+    keep <- all_feats %in% sign_gene
+    # with no signature feature present, one other row lets
+    # makeSignMatrixDWLSfromMatrix() return its empty reference as before
+    if (!any(keep) && length(keep)) keep[[1L]] <- TRUE
+    expr_mat <- .read_expr_matrix(expr_values[], feats = all_feats[keep])
+
+    ## 3. reverse log-normalization
     if (reverse_log == TRUE) {
-        expr_values[] <- log_base^(expr_values[]) - 1
+        expr_mat <- log_base^expr_mat - 1
     }
 
-    ## 3. run signature matrix function
+    ## 4. run signature matrix function
     res <- makeSignMatrixDWLSfromMatrix(
-        matrix = expr_values[],
+        matrix = expr_mat,
         sign_gene = sign_gene,
         cell_type_vector = cell_type_vector
     )
@@ -1144,9 +1153,12 @@ spatialAutoCorGlobal <- function(
 #' \itemize{
 #'   \item{\emph{Local Moran's I} 'moran'}
 #'   \item{\emph{Getis-Ord Gi} 'Gi'}
-#'   \item{\emph{Getis-Ord Gi*} 'Gi*'}
-#'   \item{\emph{Local mean} 'mean'}
+#'   \item{\emph{Getis-Ord Gi*} 'Gi*' (equal weights)}
+#'   \item{\emph{Local mean} 'mean': each cell's neighbour mean}
 #' }
+#' On a gobject's expression values and spatial network, these are computed
+#' by \code{\link{localAutoCorParam}} (see \code{\link{runLocalAutoCor}},
+#' which also returns z-scores and runs on disk-backed objects).
 #' @export
 spatialAutoCorLocal <- function(
         gobject = NULL,
@@ -1245,49 +1257,85 @@ spatialAutoCorLocal <- function(
     }
 
 
-    # select and format input
-    data_list <- .evaluate_autocor_input(
-        gobject = gobject,
-        use_ext_vals = use_ext_vals,
-        use_sn = use_sn,
-        use_expr = use_expr,
-        use_meta = use_meta,
-        spat_unit = spat_unit,
-        feat_type = feat_type,
-        feats = feats,
-        data_to_use = data_to_use,
-        expression_values = expression_values,
-        meta_cols = meta_cols,
-        spatial_network_to_use = spatial_network_to_use,
-        wm_method = wm_method,
-        wm_name = wm_name,
-        node_values = node_values,
-        weight_matrix = weight_matrix,
-        verbose = verbose
-    )
-    # unpack formatted input
-    use_values <- data_list$use_values
-    feats <- data_list$feats
-    weight_matrix <- data_list$weight_matrix
-    provenance <- data_list$provenance
-    values <- data_list$expr_values
-    IDs <- data_list$IDs
+    if (isTRUE(use_expr) && isTRUE(use_sn) && !is.null(gobject)) {
+        # on a gobject's expression and spatial network, every method runs
+        # through the local family (localAutoCorParam): neighbours' weights
+        # normalized per cell, as spdep; wm_method = "distance" weights them
+        # by the network's inverse distance ("gi*" always uses equal weights)
+        wm_method <- match.arg(wm_method, c("distance", "adjacency"))
+        values <- match.arg(expression_values,
+            c("normalized", "scaled", "custom"))
+        weighted <- wm_method == "distance" && method_select != "gi*"
+        if (method_select == "mean") {
+            ex <- getExpression(gobject, values = values,
+                spat_unit = spat_unit, feat_type = feat_type,
+                output = "exprObj")
+            x <- ex[]
+            feats <- .local_autocor_feats(gobject, spat_unit, feat_type,
+                feats, x)
+            x <- x[feats, , drop = FALSE]
+            net <- getSpatialNetwork(gobject, spat_unit = spat_unit,
+                name = spatial_network_to_use, output = "spatialNetworkObj",
+                verbose = FALSE)[]
+            stat <- as.matrix(processData(x,
+                spatialSmoothParam(smoothing = 1, weighted = weighted),
+                network = net))
+            provenance <- prov(ex)
+        } else {
+            res <- .local_autocor_run(gobject,
+                localAutoCorParam(method_select, weighted = weighted),
+                spat_unit, feat_type, feats, values, spatial_network_to_use,
+                verbose)
+            stat <- as.matrix(res$statistic)
+            provenance <- attr(res, "provenance")
+        }
+        res_dt <- data.table::as.data.table(t(stat))
+        res_dt[, "cell_ID" := colnames(stat)]
+    } else {
+        # select and format input
+        data_list <- .evaluate_autocor_input(
+            gobject = gobject,
+            use_ext_vals = use_ext_vals,
+            use_sn = use_sn,
+            use_expr = use_expr,
+            use_meta = use_meta,
+            spat_unit = spat_unit,
+            feat_type = feat_type,
+            feats = feats,
+            data_to_use = data_to_use,
+            expression_values = expression_values,
+            meta_cols = meta_cols,
+            spatial_network_to_use = spatial_network_to_use,
+            wm_method = wm_method,
+            wm_name = wm_name,
+            node_values = node_values,
+            weight_matrix = weight_matrix,
+            verbose = verbose
+        )
+        # unpack formatted input
+        use_values <- data_list$use_values
+        feats <- data_list$feats
+        weight_matrix <- data_list$weight_matrix
+        provenance <- data_list$provenance
+        values <- data_list$expr_values
+        IDs <- data_list$IDs
 
-    # spatIDs to use when returning autocor results
-    # Provide default spatIDs if missing
-    if (is.null(IDs)) {
-        IDs <- seq(nrow(use_values))
+        # spatIDs to use when returning autocor results
+        # Provide default spatIDs if missing
+        if (is.null(IDs)) {
+            IDs <- seq(nrow(use_values))
+        }
+
+        # 2. perform autocor
+        res_dt <- .run_spat_autocor_local(
+            use_values = use_values,
+            feats = feats,
+            weight_matrix = weight_matrix,
+            method = method,
+            test_method = test_method,
+            IDs = IDs
+        )
     }
-
-    # 2. perform autocor
-    res_dt <- .run_spat_autocor_local(
-        use_values = use_values,
-        feats = feats,
-        weight_matrix = weight_matrix,
-        method = method,
-        test_method = test_method,
-        IDs = IDs
-    )
 
     # create spatial enrichment object
     enr <- createSpatEnrObj(

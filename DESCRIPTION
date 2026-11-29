@@ -1,6 +1,6 @@
 Package: Giotto
 Title: Spatial Single-Cell Transcriptomics Toolbox
-Version: 4.3.7
+Version: 4.3.9
 Authors@R: c(
 	person("Ruben", "Dries", email = "rubendries@gmail.com",
 		 role = c("aut", "cre"), comment = c(ORCID = "0000-0001-7650-7754")),
@@ -31,29 +31,25 @@ Depends:
 Imports:
     BiocParallel,
     BiocSingular,
-    basilisk,
     bluster,
     checkmate,
     data.table (>= 1.12.2),
     dbscan (>= 1.1-3),
     ggraph,
     ggplot2 (>= 3.1.1),
-    GiottoUtils (>= 0.2.4),
+    GiottoUtils (>= 0.2.12),
     GiottoVisuals (>= 0.2.12),
     igraph (>= 1.2.4.1),
     Matrix (>= 1.6-2),
     MatrixGenerics,
-    reticulate (>= 1.25),
     scales (>= 1.0.0),
     sparseMatrixStats,
     stats,
     terra (>= 1.8-21),
     uwot (>= 0.0.0.9010)
 Suggests:
-    ArchR,
     arrow,
     biomaRt,
-    caret,
     cluster,
     ClusterR,
     clustree,
@@ -64,7 +60,6 @@ Suggests:
     dplyr,
     edgeicg,
     FactoMineR,
-    factoextra,
     fitdistrplus,
     FNN,
     future,
@@ -81,10 +76,9 @@ Suggests:
     kableExtra,
     knitr,
     limma,
-    MAST,
+    lrmap,
     miniUI,
     mistyR,
-    multinet (>= 3.0.2),
     networkD3,
     pheatmap,
     plotly,
@@ -94,6 +88,7 @@ Suggests:
     RcppHNSW,
     RcppML,
     remotes,
+    reticulate (>= 1.41),
     rlang,
     rhdf5,
     ridge,
@@ -101,41 +96,38 @@ Suggests:
     RTriangle (>= 1.6-0.10),
     Rtsne (>= 0.15),
     Rvision,
-    scater,
     scran (>= 1.10.1),
-    Seurat,
     sf,
     shiny,
     SingleCellExperiment,
-    smotif,
-    smotifrs,
+    smotif (>= 0.2.0),
+    smotifrs (>= 0.2.0),
     spatialDWLS,
     spatialHMRF,
-    SPARK,
     SpatialExperiment,
     spdep,
-    STexampleData,
     SummarizedExperiment,
-    trendsceek,
     testthat (>= 3.0.0),
     rmarkdown
 Remotes:
-    giotto-suite/GiottoUtils,
-    giotto-suite/GiottoClass,
-    giotto-suite/GiottoVisuals,
+    giotto-suite/GiottoUtils@dev,
+    giotto-suite/GiottoClass@gsource,
+    giotto-suite/GiottoVisuals@gsource,
     drieslab/spatialDWLS,
     drieslab/spatialHMRF,
-    drieslab/edgeicg
+    drieslab/edgeicg,
+    drieslab/smotif,
+    drieslab/smotifrs,
+    drieslab/lrmap
 Collate:
-    'ONTraC_wrapper.R'
     'auxiliary_giotto.R'
-    'basilisk.R'
     'block_pca.R'
+    'ccc-param.R'
+    'ccc-visuals.R'
     'cell_segmentation.R'
     'package_imports.R'
     'normalize.R'
     'clustering.R'
-    'convenience_xenium.R'
     'convenience_atera.R'
     'convenience_cosmx.R'
     'convenience_general.R'
@@ -143,6 +135,7 @@ Collate:
     'convenience_stereoseq.r'
     'convenience_visium.R'
     'convenience_visiumHD.R'
+    'convenience_xenium.R'
     'cross_section.R'
     'dd.R'
     'deconv-param.R'
@@ -167,9 +160,9 @@ Collate:
     'pca-param.R'
     'neighborhood-pca.R'
     'poly_influence.R'
-    'python_scrublet.R'
     'spatautocor-stats.R'
     'spatautocor-param.R'
+    'spatautocor-local.R'
     'spatautocor-methods.R'
     'spatial_clusters.R'
     'spatial_coexpression.R'

@@ -260,7 +260,6 @@ runMisty <- function(gobject,
     if (any(para_l <= 0)) {
         stop(fname, " `para_l` must be > 0", call. = FALSE)
     }
-    package_check("caret", repository = "CRAN")
     if (model == "random_forest") {
         package_check("ranger", repository = "CRAN")
     }
@@ -735,7 +734,31 @@ runMisty <- function(gobject,
         }
     })
     set.seed(seed, kind = "L'Ecuyer-CMRG")
-    unname(caret::createFolds(y, k = k))
+    .create_folds(y, k)
+}
+
+# k folds stratified by quantile bins of numeric y; the algorithm and random
+# draws of caret::createFolds(y, k), which mistyR uses, so folds are identical
+.create_folds <- function(y, k) {
+    n <- length(y)
+    cuts <- min(max(floor(n / k), 2), 5)
+    breaks <- unique(stats::quantile(y, probs = seq(0, 1, length.out = cuts)))
+    y <- as.character(cut(y, breaks, include.lowest = TRUE))
+    if (k >= n) return(as.list(seq_len(n)))
+    fold <- integer(n)
+    for (cl in sort(unique(y))) {
+        idx <- which(y == cl)
+        reps <- length(idx) %/% k
+        if (reps > 0) {
+            spares <- length(idx) %% k
+            v <- rep(seq_len(k), reps)
+            if (spares > 0) v <- c(v, sample(seq_len(k), spares))
+            fold[idx] <- sample(v)
+        } else {
+            fold[idx] <- sample(seq_len(k), size = length(idx))
+        }
+    }
+    unname(split(seq_len(n), fold))
 }
 
 # lm() coefficients (NA where aliased) and optional t-test p-values

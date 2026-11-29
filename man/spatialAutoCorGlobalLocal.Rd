@@ -125,9 +125,12 @@ same as the ordering of the columns and rows of the weight matrix.
 \itemize{
   \item{\emph{Local Moran's I} 'moran'}
   \item{\emph{Getis-Ord Gi} 'Gi'}
-  \item{\emph{Getis-Ord Gi*} 'Gi*'}
-  \item{\emph{Local mean} 'mean'}
+  \item{\emph{Getis-Ord Gi*} 'Gi*' (equal weights)}
+  \item{\emph{Local mean} 'mean': each cell's neighbour mean}
 }
+On a gobject's expression values and spatial network, these are computed
+by \code{\link{localAutoCorParam}} (see \code{\link{runLocalAutoCor}},
+which also returns z-scores and runs on disk-backed objects).
 }
 \section{Functions}{
 \itemize{

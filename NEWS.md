@@ -1,11 +1,53 @@
-# Giotto 4.3.7 (in development)
+# Giotto 4.3.9 (in development)
 
 Requires GiottoClass 0.8.0.
 
 ## breaking changes
+- The ONTraC v1 functions are removed: `installGiottoONTraCEnvironment()`,
+  `getONTraCv1Input()`, `runONTraCV1()` and `loadOntraCResults()`. Use
+  `GiottoConnect::runONTraC()`, which installs ONTraC on first use and stores
+  its results in the object. Their plots are removed too, in favour of
+  general ones: `plotSpatNicheClusterProb()` to `spatCellPlot2D()`,
+  `plotSpatNicheClusterBin()` to `spatPlot2D()`, `plotCellTypeNTScore()` to
+  `ridgePlot()`, `plotCTCompositionInNicheCluster()` to
+  `plotLabelComposition()` and `plotNicheClusterConnectivity()` to
+  `GiottoConnect::plotONTraCConnectivity()`.
+- MAST moves to GiottoConnect: `findMastMarkers()` and
+  `findMastMarkers_one_vs_all()` are removed, with `method = "mast"` of
+  `findMarkers()`, `findMarkers_one_vs_all()` and `findClusterTreeMarkers()`
+  and the `adjust_columns` argument. `GiottoConnect::runMAST()` gives the same
+  results. MAST is no longer in Suggests.
+- `spatCellCellcom()` defaults to `method = "lrmap"`: multi-scale
+  ligand-receptor co-location from the lrmap package
+  (github: drieslab/lrmap). The original Delaunay test stays available as
+  `method = "classic"`; classic-test arguments given with the default method
+  are reported as ignored. The lrmap result has one row per pair, cell-type
+  pair and `scale`; the classic consumers (`combCCcom()`,
+  `plotCCcomHeatmap()`, `plotCCcomDotplot()`) take one scale of it.
 - `spatialDE()` and `spatialAEH()` are removed, together with the `"spatialDE"`
-  method of `runPatternSimulation()`. Use `binSpect()` or `spark()` for
-  spatially variable features.
+  method of `runPatternSimulation()`. Use `binSpect()` for spatially variable
+  features.
+- `spark()` is removed, with the `"spark"` method of `runPatternSimulation()`,
+  and SPARK is no longer in Suggests. `GiottoConnect::runSparkX()` runs
+  SPARK-X, the scalable successor of SPARK.
+- `runPatternSimulation()` and `simulateOneGenePatternGiottoObject()` are
+  retired. Planted spatial patterns with ground truth are planned for CellMix.
+- `detectSpatialPatterns()` is removed, with `showPattern()`,
+  `showPattern2D()`, `showPattern3D()`, `showPatternGenes()` and
+  `selectPatternGenes()`; factoextra is no longer in Suggests. Use spatial
+  co-expression modules (`spatialCoexpression()`) or the local statistics of
+  `runLocalAutoCor()` for spatial expression patterns.
+- The multinet Louvain is removed: `clusterParam("louvain_multinet")`
+  (`LouvainMultinetClusParam`), `cluster_method = "louvain_multinet"` of
+  `clusterCells()` and `subClusterCells()`, and `version = "multinet"` of
+  `doLouvainCluster()` and `doLouvainSubCluster()`. Their `gamma` and `omega`
+  (`louvain_gamma`, `louvain_omega`) arguments are deprecated; multinet is no
+  longer in Suggests. Use the igraph Louvain or Leiden.
+- The ArchR functions move to GiottoConnect: `createArchRProj()` keeps its
+  name and `createGiottoObjectfromArchR()` is now
+  `GiottoConnect::archrToGiotto()`. ArchR is no longer in Suggests.
+- `trendSceek()` is removed, and trendsceek is no longer in Suggests. Use
+  `binSpect()` for spatially variable features.
 - The legacy HMRF workflow is removed: `doHMRF()`, `initHMRF_V2()`,
   `doHMRF_V2()`, `addHMRF()`, `addHMRF_V2()`, `loadHMRF()`,
   `writeHMRFresults()`, `viewHMRFresults()` (and its `_V2`, `2D`, `3D`
@@ -13,14 +55,71 @@ Requires GiottoClass 0.8.0.
   `chooseAvailableSpatialGenes()`, `checkAndFixSpatialGenes()`. Use
   `runHMRF()`, which needs neither Python nor smfishHmrf, graphcoloring or
   tidygraph.
+- `silhouetteRank()` and `silhouetteRankTest()` are retired, with the
+  `"silhouetteRank"` method of `runPatternSimulation()` and their Python scripts.
+  Use `binSpect()` for spatially variable features.
 - `giottoToAnnData()`, `giottoToSpatialExperiment()` and
   `spatialExperimentToGiotto()` are no longer re-exported; use the
   GiottoConnect versions.
+- `doLeidenClusterPython()`, `LeidenPythonClusParam` and
+  `clusterParam("leiden_python")` are removed. Use `doLeidenCluster()` or
+  `clusterParam("leiden_igraph")`; its default `"modularity"` objective with
+  `resolution` is leidenalg's `RBConfigurationVertexPartition`.
+- `gefToGiotto()` is no longer re-exported (it is removed from GiottoClass).
+  `importStereoSeq()` reads Stereo-seq GEF files.
+- `getGEFtxCoords()` is removed. `importStereoSeq()` reads Stereo-seq GEF files.
+- `giottoToAnndataZarr()` is retired, and basilisk is no longer imported.
+  `GiottoConnect::giottoToAnnData()` writes AnnData (.h5ad) without Python.
+- `doScrubletDetect()` moves to GiottoConnect as `runScrublet()`, which gives
+  the same scores (columns `scrublet_score` / `scrublet_doublet`) and installs
+  Python's scrublet with `reticulate::py_require()` instead of the Giotto
+  conda environment.
+- Louvain clustering runs through igraph (`igraph::cluster_louvain()`) instead
+  of Python's community module: `doLouvainCluster(version = "igraph")` (the
+  new default), `clusterParam("louvain_igraph")` (`LouvainIgraphClusParam`),
+  `clusterCells(cluster_method = "louvain_igraph")`,
+  `subClusterCells(cluster_method = "louvain_igraph")` and
+  `doLouvainSubCluster(version = "igraph")`. `"community"` /
+  `"louvain_community"`, `LouvainCommunityClusParam` and
+  `inst/python/python_louvain.py` are removed, and `louv_random` is
+  deprecated. Clusters differ from the Python ones; `doLouvainCluster()` now
+  sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
 - `runHMRF()` and `runNeighborhoodPCA()` declare their papers
   (`methodCitation()`; Zhu et al. 2018 and BANKSY, Singhal et al. 2024): the
   citation is shown once per session and `objCitations()` lists it.
+- `runLocalAutoCor()` and `localAutoCorParam()`: local spatial
+  autocorrelation per cell and feature over a spatial network, with its
+  z-score, stored as expression values (`local_moran`, `local_gi`,
+  `local_gistar`, each with `_z`). `method = "moran"`: local Moran's I
+  (Anselin 1995; `variance = "conditional"` as spdep's default, or
+  `"total"`), as `spdep::localmoran()` with `style = "W"`. `"gi"` / `"gi*"`:
+  Getis-Ord Gi / Gi* (Getis and Ord 1992), z-scores as `spdep::localG()`.
+  Built from the spatial smoothing operator and `featStatsParam` power sums
+  (needs the GiottoClass `gsource` with `featStatsParam` `sum3` / `sum4`); a
+  disk backend adds its own method for its store.
+- `localAutoCorClusters()`: labels cells from a `runLocalAutoCor()` result
+  for cluster maps with `spatPlot2D(cell_color = )`: LISA quadrants for local
+  Moran's I (high-high, low-low, high-low, low-high, as spdep's `pysal`
+  quadrants), hot and cold spots for Gi / Gi*, and "not significant". Reads
+  only the given features, so it runs on disk-backed objects.
+- `local_autocor_values()`, `local_moran_values()`,
+  `local_getis_ord_values()`: the statistic and z-score from values, their
+  spatial lag and per-feature sums, exported so backends that work in windows
+  of cells (GiottoDisk) use the same formulas.
+- `cccParam("lrmap")` and `analyzeData()` methods for ligand-receptor
+  co-location (lrmap): contact, paracrine and niche scale, a toroidal-shift
+  null, a default test of co-location beyond that of the two cell types,
+  removal of transcripts leaked between touching cells (estimated on all
+  features), complexes through `lr_table`, and an optional expression-only
+  reference scale. Runs on in-memory and GiottoDisk-backed expression.
+- `plotLRmapOverview()`, `plotLRmapPair()` (tissue map of per-cell local
+  scores, or a zoom with ligand and receptor) and `plotLRmapCompare()`
+  (expression-only calls versus spatial support).
+- Library normalization accepts `scalefactor = "median"` (in `normParam("library")`,
+  `normParam("default")` and `normalizeGiotto()`): values are scaled to the
+  median library size of the cells, so they stay on the scale of the counts.
 - `runHMRF()` and `findSpatialDomains(method = "hmrf")` gain
   `dim_reduction_to_use` / `dim_reduction_name`: fit HMRF on a stored
   dimension reduction, such as `runNMF()` factors of spatially variable
@@ -66,6 +165,15 @@ Requires GiottoClass 0.8.0.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- scater, Seurat and STexampleData are no longer in Suggests; no Giotto code
+  used them.
+- `runMisty()` draws its cross-validation folds without caret (no longer in
+  Suggests); the folds are the same as before.
+- Functions with a `cores` argument (`binSpect()` and the other spatial gene
+  methods, the Visium reader) set data.table threads only while they run;
+  they no longer change the session setting. Requires GiottoUtils 0.2.12.
+- `cellProximityMotifs()` needs smotif and smotifrs 0.2.0 or later (both in
+  Suggests, installed from GitHub); 0.1.0 fails on disk-backed objects.
 - The CosMx reader reads the exprMat in batches of lines and parses only the
   rows of the requested `fovs`, so memory follows the selected cells instead
   of the whole slide (reading the 9-FOV breast subset: 3.0 instead of 7.3 GB).
@@ -77,6 +185,29 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `makeSignMatrixDWLS()` works on a disk-backed expression (GiottoDisk). It
+  reads only the signature features; results in memory are unchanged.
+- `spatialAutoCorLocal()` failed on every network and weighting ("long
+  vectors not supported" or an S4 coercion error). On a gobject's expression
+  and spatial network, all its methods now run through `localAutoCorParam()`
+  ("mean" through the spatial smoothing operator), with neighbour weights
+  normalized per cell; `wm_method = "distance"` weights neighbours by the
+  network's inverse distance, except for `"gi*"` (equal weights).
+- The VisiumHD reader loads data without tissue images (e.g. cropped exports)
+  with its default `load_image = TRUE`: it warns and continues without an
+  image instead of stopping.
+- `plotICFExposure()` works with one feature on an in-memory object; the
+  subset dropped to a vector and was sent to `GiottoDisk::storeRead()`.
+- `findInteractionChangedFeats()` (edgeicg) returns an empty `ICFscores` table when nothing passes, instead of failing with "non-numeric argument to mathematical function".
+- `get10Xmatrix()` reads a `features.tsv` with fewer columns than `gene_column_index` again, using column 1 with a warning (broke in 4.3.7 development, e.g. the VisiumHD workshop data).
+- `plotCellProximityFeats()` works with its default `show_plot`, `save_plot` and `return_plot` (`NULL`); it failed with "argument is of length zero".
+- `clusterCells(cluster_method = "leiden")`, `subClusterCells(cluster_method =
+  "leiden")` and `doLeidenSubCluster()` run again: they passed arguments of the
+  retired Python Leiden to igraph's. `pyth_leid_weight_col` names an edge
+  attribute; both `pyth_leid_part_type` values use igraph's modularity
+  objective. `doLeidenCluster(return_gobject = FALSE)` returns the clusters as
+  a table. `python_path` is deprecated in `clusterCells()`,
+  `subClusterCells()`, `doLeidenSubCluster()` and `doLouvainSubCluster()`.
 - Clustering runs on a `giottoMulti`: `doLeidenCluster()` and
   `clusterData()` write clusters to the multi's joint cell metadata.
 - `addStatistics()` on a `giottoMulti` computes polygon area per sample.

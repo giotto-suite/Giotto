@@ -1518,18 +1518,15 @@ plotCellProximityFeats <- function(
     .icf_require_classic(icfObject)
 
     # print, return and save parameters
-    show_plot <- ifelse(
-        is.na(show_plot),
-        instructions(gobject, "show_plot"), show_plot
-    )
-    save_plot <- ifelse(
-        is.na(save_plot),
-        instructions(gobject, "save_plot"), save_plot
-    )
-    return_plot <- ifelse(
-        is.na(return_plot),
-        instructions(gobject, "return_plot"), return_plot
-    )
+    if (is.null(show_plot) || is.na(show_plot)) {
+        show_plot <- instructions(gobject, "show_plot")
+    }
+    if (is.null(save_plot) || is.na(save_plot)) {
+        save_plot <- instructions(gobject, "save_plot")
+    }
+    if (is.null(return_plot) || is.na(return_plot)) {
+        return_plot <- instructions(gobject, "return_plot")
+    }
 
 
     ## first filter
@@ -2439,6 +2436,7 @@ plotCombineICF <- function(
 #'     feat_set_1 = "Gm19935", feat_set_2 = "9630013A20Rik"
 #' )
 #' spatialCC <- spatCellCellcom(
+#'     method = "classic",
 #'     gobject = g, cluster_column = "leiden_clus",
 #'     feat_set_1 = "Gm19935", feat_set_2 = "9630013A20Rik", verbose = "a lot"
 #' )
@@ -2651,6 +2649,7 @@ plotCombineCellCellCommunication <- function(
 #'     feat_set_1 = "Gm19935", feat_set_2 = "9630013A20Rik"
 #' )
 #' spatialCC <- spatCellCellcom(
+#'     method = "classic",
 #'     gobject = g, cluster_column = "leiden_clus",
 #'     feat_set_1 = "Gm19935", feat_set_2 = "9630013A20Rik", verbose = "a lot"
 #' )
@@ -2750,6 +2749,7 @@ plotCCcomHeatmap <- function(
         save_plot = NULL,
         save_param = list(),
         default_save_name = "plotCCcomHeatmap") {
+    .ccc_one_scale(comScores, "plotCCcomHeatmap()")
     # get parameters
     cor_method <- match.arg(
         cor_method,
@@ -2906,6 +2906,7 @@ plotCCcomDotplot <- function(
         save_plot = NULL,
         save_param = list(),
         default_save_name = "plotCCcomDotplot") {
+    .ccc_one_scale(comScores, "plotCCcomDotplot()")
     # get parameters
     cor_method <- match.arg(
         cor_method,
@@ -3067,6 +3068,7 @@ plotCCcomDotplot <- function(
 #'     feat_set_1 = "Gm19935", feat_set_2 = "9630013A20Rik"
 #' )
 #' spatialCC <- spatCellCellcom(
+#'     method = "classic",
 #'     gobject = g, cluster_column = "leiden_clus",
 #'     feat_set_1 = "Gm19935", feat_set_2 = "9630013A20Rik", verbose = "a lot",
 #'     random_iter = 10
@@ -3267,6 +3269,7 @@ plotRankSpatvsExpr <- function(
 #'     feat_set_1 = "Gm19935", feat_set_2 = "9630013A20Rik"
 #' )
 #' spatialCC <- spatCellCellcom(
+#'     method = "classic",
 #'     gobject = g, cluster_column = "leiden_clus",
 #'     feat_set_1 = "Gm19935", feat_set_2 = "9630013A20Rik", verbose = "a lot",
 #'     random_iter = 10

@@ -8,9 +8,7 @@
 \alias{clusterData,dimObj,BlusterParam-method}
 \alias{clusterData,spatEnrObj,BlusterParam-method}
 \alias{clusterData,nnNetObj,NNClusParam-method}
-\alias{clusterData,igraph,LouvainCommunityClusParam-method}
-\alias{clusterData,igraph,LouvainMultinetClusParam-method}
-\alias{clusterData,igraph,LeidenPythonClusParam-method}
+\alias{clusterData,igraph,LouvainIgraphClusParam-method}
 \alias{clusterData,igraph,LeidenIgraphClusParam-method}
 \alias{clusterData,gAny,BlusterParam-method}
 \alias{clusterData,gAny,NNClusParam-method}
@@ -72,23 +70,7 @@
   ...
 )
 
-\S4method{clusterData}{igraph,LouvainCommunityClusParam}(
-  x,
-  param,
-  set_seed = TRUE,
-  seed_number = 1234,
-  output = c("data.table", "factor")
-)
-
-\S4method{clusterData}{igraph,LouvainMultinetClusParam}(
-  x,
-  param,
-  set_seed = TRUE,
-  seed_number = 1234,
-  output = c("data.table", "factor")
-)
-
-\S4method{clusterData}{igraph,LeidenPythonClusParam}(
+\S4method{clusterData}{igraph,LouvainIgraphClusParam}(
   x,
   param,
   set_seed = TRUE,
