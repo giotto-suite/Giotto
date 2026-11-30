@@ -78,6 +78,13 @@ test_that("runHMRF fits a k x beta grid and hmrfSummary compares it", {
     expect_gt(s[k == 3 & beta == 4]$coherence, s[k == 3 & beta == 0]$coherence)
 })
 
+test_that("runHMRF checks for the engine before reading its input", {
+    local_mocked_bindings(.hmrf_engine_check = function() {
+        stop("[test] no engine", call. = FALSE)
+    })
+    expect_error(runHMRF(giotto()), "no engine")
+})
+
 test_that("findSpatialDomains passes wrapper arguments through", {
     skip_if_not_installed("GiottoData")
     g <- GiottoData::loadGiottoMini("visium")

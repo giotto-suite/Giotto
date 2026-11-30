@@ -264,6 +264,8 @@ runHMRF <- function(gobject, spat_unit = NULL, feat_type = NULL,
         stop("[runHMRF] use either `dim_reduction_to_use` or ",
             "`spat_enr_name`", call. = FALSE)
     }
+    # before the input is read, which can be large and dense
+    .hmrf_engine_check()
     zscore <- .hmrf_zscore(zscore, spat_enr_name, dim_reduction_to_use)
     spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
     feat_type <- set_default_feat_type(gobject = gobject,
