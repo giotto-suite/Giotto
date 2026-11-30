@@ -189,6 +189,8 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- Giotto installs from source on Windows again. A leftover configure script
+  still set up the removed basilisk dependency and stopped the install.
 - `runNeighborhoodPCA()`, `runHMRF()` and `findSpatialDomains()` name the
   `feats_to_use` entries that are neither a feature metadata column nor a
   feature, instead of failing with "subscript out of bounds".
