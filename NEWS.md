@@ -165,6 +165,13 @@ Requires GiottoClass 0.8.0.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- `findSpatialDomains()` fits HMRF on spatial features reduced to a few
+  factors by default: the top 1000 binSpect features, 10 NMF factors
+  (`reduce_with = "nmf"`; `"pca"` for 20 PCs). `feats_to_use` replaces the
+  spatial features, `reduce_with = "none"` fits them directly. Before, HMRF
+  fitted the HVFs, or all features without them. BANKSY keeps the HVFs.
+- `runHMRF()` warns when it fits more than 200 features directly: the time
+  of a fit grows with the square of the number of features.
 - `findSpatialDomains()` defaults to `method = "hmrf"`, and its BANKSY
   method is now called `"banksy"` (was `"neighborhood"`). With the default
   `feats_to_use = "hvf"` and no `"hvf"` feature metadata column, it uses all

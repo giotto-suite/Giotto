@@ -85,8 +85,10 @@ The input is expression of the features in \code{feats_to_use}, a stored
 dimension reduction (\code{dim_reduction_to_use}), or a stored spatial
 enrichment (\code{spat_enr_name}). A few spatially informed values per cell
 make a fast and stable start, for example NMF factors of spatial genes
-(\code{\link[=spatialAutoCor]{spatialAutoCor()}}, then \code{\link[=runNMF]{runNMF()}} on its top genes) or the module
-scores of \code{\link[=spatialCoexpression]{spatialCoexpression()}}. These are separate steps, so any gene
+(\code{\link[=spatialAutoCor]{spatialAutoCor()}}, then \code{\link[=runNMF]{runNMF()}} on its top genes; the default of
+\code{\link[=findSpatialDomains]{findSpatialDomains()}}) or the module scores of \code{\link[=spatialCoexpression]{spatialCoexpression()}}.
+Fitting many features directly is slow: the time grows with the square of
+the number of features, and above 200 a warning says so. These are separate steps, so any gene
 test, reduction or module method can feed HMRF. \strong{If you use it, please
 cite the original paper} (see References).
 }
@@ -97,16 +99,14 @@ Choosing \code{k} and \code{beta}: fit a grid, compare the settings with
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
-g <- runHMRF(g, feats_to_use = "hvf", k = 5, betas = c(0, 2),
-    nstart = 20)
 
-# on NMF factors of spatially variable genes
+# on NMF factors of spatially variable genes (as findSpatialDomains())
 sv <- spatialAutoCor(g, method = "binspect", return_gobject = FALSE)
-g <- runNMF(g, feats_to_use = head(sv$feats, 200), k = 5,
+g <- runNMF(g, feats_to_use = head(sv$feats, 1000), k = 10,
     name = "spatial_nmf", verbose = FALSE)
 g <- runHMRF(g, dim_reduction_to_use = "nmf",
-    dim_reduction_name = "spatial_nmf", k = 5, nstart = 20,
-    name = "hmrf_nmf")
+    dim_reduction_name = "spatial_nmf", k = 5, betas = c(2, 5),
+    nstart = 20, name = "hmrf_nmf")
 
 # on spatial co-expression module scores
 sv <- spatialAutoCor(g, method = "moran", return_gobject = FALSE)

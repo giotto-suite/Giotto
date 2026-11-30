@@ -157,6 +157,18 @@ setMethod("clusterData", signature("allMatrix", "hmrfParam"),
 # NULL: "none" on a dimension reduction (factors as given), "feature" on a
 # spatial enrichment (few values per cell on different scales), "cell" on
 # expression
+# HMRF fits a full covariance per domain: the time of a fit grows with the
+# square of the number of features
+.hmrf_warn_many <- function(n, max_feats = 200L) {
+    if (n <= max_feats) return(invisible())
+    warning(wrap_txt(sprintf(paste(
+        "[runHMRF] fitting %d features directly can take a long time (it",
+        "grows with the square of the number of features). Spatial genes",
+        "reduced with runNMF() or runPCA() and given as",
+        "`dim_reduction_to_use` are faster and usually give better domains;",
+        "findSpatialDomains() does this by default."), n)), call. = FALSE)
+}
+
 .hmrf_zscore <- function(zscore, spat_enr_name = NULL,
     dim_reduction_to_use = NULL) {
     zscore <- zscore %null% if (!is.null(dim_reduction_to_use)) {
@@ -186,8 +198,10 @@ setMethod("clusterData", signature("allMatrix", "hmrfParam"),
 #' dimension reduction (`dim_reduction_to_use`), or a stored spatial
 #' enrichment (`spat_enr_name`). A few spatially informed values per cell
 #' make a fast and stable start, for example NMF factors of spatial genes
-#' ([spatialAutoCor()], then [runNMF()] on its top genes) or the module
-#' scores of [spatialCoexpression()]. These are separate steps, so any gene
+#' ([spatialAutoCor()], then [runNMF()] on its top genes; the default of
+#' [findSpatialDomains()]) or the module scores of [spatialCoexpression()].
+#' Fitting many features directly is slow: the time grows with the square of
+#' the number of features, and above 200 a warning says so. These are separate steps, so any gene
 #' test, reduction or module method can feed HMRF. **If you use it, please
 #' cite the original paper** (see References).
 #' @param gobject giotto object
@@ -228,16 +242,14 @@ setMethod("clusterData", signature("allMatrix", "hmrfParam"),
 #' @seealso [hmrfParam()], [hmrfSummary()]
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
-#' g <- runHMRF(g, feats_to_use = "hvf", k = 5, betas = c(0, 2),
-#'     nstart = 20)
 #'
-#' # on NMF factors of spatially variable genes
+#' # on NMF factors of spatially variable genes (as findSpatialDomains())
 #' sv <- spatialAutoCor(g, method = "binspect", return_gobject = FALSE)
-#' g <- runNMF(g, feats_to_use = head(sv$feats, 200), k = 5,
+#' g <- runNMF(g, feats_to_use = head(sv$feats, 1000), k = 10,
 #'     name = "spatial_nmf", verbose = FALSE)
 #' g <- runHMRF(g, dim_reduction_to_use = "nmf",
-#'     dim_reduction_name = "spatial_nmf", k = 5, nstart = 20,
-#'     name = "hmrf_nmf")
+#'     dim_reduction_name = "spatial_nmf", k = 5, betas = c(2, 5),
+#'     nstart = 20, name = "hmrf_nmf")
 #'
 #' # on spatial co-expression module scores
 #' sv <- spatialAutoCor(g, method = "moran", return_gobject = FALSE)
@@ -284,6 +296,7 @@ runHMRF <- function(gobject, spat_unit = NULL, feat_type = NULL,
             feat_type = feat_type, values = expression_values,
             output = "exprObj")
         feats <- .npca_feats(gobject, feats_to_use, spat_unit, feat_type)
+        .hmrf_warn_many(length(feats %null% rownames(ex[])))
         x <- t(as.matrix(.read_expr_matrix(ex[], feats)))
     } else {
         enr <- getSpatialEnrichment(gobject, spat_unit = spat_unit,
@@ -404,9 +417,17 @@ hmrfSummary <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #'   with the defaults of `GiottoConnect::runBanksy()` so the native and
 #'   original BANKSY can be compared directly.
 #'
-#' With the default `feats_to_use = "hvf"` and no `"hvf"` column in the
-#' feature metadata (for example a gene panel without [calculateHVF()]), all
-#' features are used.
+#' HMRF input: by default the top `spatial_feats` spatially variable
+#' features ([spatialAutoCor()] with `method = "binspect"`), reduced to
+#' `n_dims` factors with [runNMF()] (`reduce_with = "nmf"`, 10 factors) or
+#' [runPCA()] (`"pca"`, 20 PCs). The reduction is stored under `name`.
+#' `feats_to_use` replaces the spatial features; `reduce_with = "none"` fits
+#' the features directly, which takes long with many features. A stored
+#' `dim_reduction_to_use` or `spat_enr_name` is fitted as given.
+#'
+#' BANKSY uses `feats_to_use`, by default the `"hvf"` features, or all
+#' features when the feature metadata has no `"hvf"` column (for example a
+#' gene panel without [calculateHVF()]).
 #'
 #' **If you use them, please cite the original papers** (see the pages of
 #' [runNeighborhoodPCA()] and [runHMRF()]).
@@ -414,12 +435,15 @@ hmrfSummary <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #' @param method `"hmrf"` or `"banksy"`
 #' @param spat_unit,feat_type spatial unit and feature type
 #' @param feats_to_use features: a character vector, a logical feature
-#'   metadata column such as `"hvf"`, or `NULL` for all features
+#'   metadata column such as `"hvf"`, or `NULL` for the default (`"hmrf"`:
+#'   spatial features; `"banksy"`: `"hvf"`)
+#' @param spatial_feats `"hmrf"` only: number of top spatial features
+#' @param reduce_with `"hmrf"` only: `"nmf"`, `"pca"` or `"none"`
+#' @param n_dims `"hmrf"` only: number of NMF factors or PCs; `NULL` uses
+#'   10 for NMF and 20 for PCA
 #' @param dim_reduction_to_use,dim_reduction_name `"hmrf"` only: a stored
-#'   dimension reduction to fit instead of expression, such as NMF factors
-#'   of spatial genes ([runNMF()] on the top genes of any [spatialAutoCor()]
-#'   method); more arguments of [runHMRF()], e.g. `dimensions_to_use`, go
-#'   through `...`
+#'   dimension reduction to fit instead; more arguments of [runHMRF()], e.g.
+#'   `dimensions_to_use`, go through `...`
 #' @param spat_enr_name `"hmrf"` only: a spatial enrichment to fit instead
 #'   of expression, such as the module scores of [spatialCoexpression()]
 #' @param k number of domains (`"hmrf"`)
@@ -441,34 +465,40 @@ hmrfSummary <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #'   associated subpopulations by combining scRNAseq and sequential
 #'   fluorescence in situ hybridization data. *Nature Biotechnology* 36,
 #'   1183–1190 (2018). \doi{10.1038/nbt.4260}
+#' @examples
+#' g <- GiottoData::loadGiottoMini("visium")
+#' g <- findSpatialDomains(g, k = 5, nstart = 20)
+#' table(pDataDT(g)$spatial_domain)
 #' @md
 #' @export
 findSpatialDomains <- function(gobject, method = c("hmrf", "banksy"),
-    spat_unit = NULL, feat_type = NULL, feats_to_use = "hvf",
-    dim_reduction_to_use = NULL, dim_reduction_name = NULL,
+    spat_unit = NULL, feat_type = NULL, feats_to_use = NULL,
+    spatial_feats = 1000L, reduce_with = c("nmf", "pca", "none"),
+    n_dims = NULL, dim_reduction_to_use = NULL, dim_reduction_name = NULL,
     spat_enr_name = NULL, k = 10L,
     beta = 2, lambda = 0.8, resolution = 0.8, k_neighbors = 30L,
     seed = 1234L, name = "spatial_domain", ...) {
     method <- match.arg(method)
+    reduce_with <- match.arg(reduce_with)
     spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
     feat_type <- set_default_feat_type(gobject = gobject,
         spat_unit = spat_unit, feat_type = feat_type)
     # inner wrappers do not record history (nested calls); one entry below
     quiet <- function(code) gwith_options(list(giotto.update_param = FALSE),
         code)
-    # the default "hvf" falls back to all features when there are none
-    if (missing(feats_to_use) && is.null(dim_reduction_to_use) &&
-        is.null(spat_enr_name)) {
-        fm <- fDataDT(gobject, spat_unit = spat_unit, feat_type = feat_type)
-        if (!"hvf" %in% colnames(fm)) {
-            vmsg(.v = list(...)$verbose, "No 'hvf' column in the feature",
-                "metadata; using all features. Run calculateHVF() to use",
-                "highly variable features.")
-            feats_to_use <- NULL
-        }
-    }
     # `...` reaches the wrapper; its param keeps the arguments it takes
     dots <- list(...)
+    # BANKSY: "hvf" by default, all features when there are none
+    if (method == "banksy" && is.null(feats_to_use)) {
+        fm <- fDataDT(gobject, spat_unit = spat_unit, feat_type = feat_type)
+        if ("hvf" %in% colnames(fm)) {
+            feats_to_use <- "hvf"
+        } else {
+            vmsg(.v = dots$verbose, "No 'hvf' column in the feature",
+                "metadata; using all features. Run calculateHVF() to use",
+                "highly variable features.")
+        }
+    }
     param_args <- function(f) dots[intersect(names(dots), names(formals(f)))]
     if (method == "banksy") {
         param <- do.call(neighborhoodPCAParam,
@@ -491,7 +521,35 @@ findSpatialDomains <- function(gobject, method = c("hmrf", "banksy"),
         return(update_giotto_params(gobject, description = "_spatial_domains",
             attachments = list(param = param)))
     }
-    hp <- param_args(hmrfParam)
+    # HMRF on spatial features reduced to a few factors
+    if (is.null(dim_reduction_to_use) && is.null(spat_enr_name)) {
+        if (is.null(feats_to_use)) {
+            sv <- quiet(spatialAutoCor(gobject, method = "binspect",
+                spat_unit = spat_unit, feat_type = feat_type,
+                spatial_network_name = dots$spatial_network_name %null%
+                    "Delaunay_network", return_gobject = FALSE))
+            feats_to_use <- utils::head(sv$feats, spatial_feats)
+            vmsg(.v = dots$verbose, "HMRF input:", length(feats_to_use),
+                "spatial features (binSpect), reduced with", reduce_with)
+        }
+        if (reduce_with == "nmf") {
+            gobject <- quiet(runNMF(gobject, spat_unit = spat_unit,
+                feat_type = feat_type, feats_to_use = feats_to_use,
+                k = n_dims %null% 10L, name = name, verbose = FALSE))
+        } else if (reduce_with == "pca") {
+            gobject <- quiet(runPCA(gobject, spat_unit = spat_unit,
+                feat_type = feat_type, feats_to_use = feats_to_use,
+                ncp = n_dims %null% 20L, name = name, verbose = FALSE))
+            # the first PCs would dominate unscaled
+            dots$zscore <- dots$zscore %null% "feature"
+        }
+        if (reduce_with != "none") {
+            dim_reduction_to_use <- reduce_with
+            dim_reduction_name <- name
+            feats_to_use <- NULL
+        }
+    }
+    hp <- dots[intersect(names(dots), names(formals(hmrfParam)))]
     hp$zscore <- .hmrf_zscore(hp$zscore, spat_enr_name, dim_reduction_to_use)
     param <- do.call(hmrfParam, c(list(k = k, beta = beta), hp))
     gobject <- quiet(do.call(runHMRF, c(list(gobject, spat_unit = spat_unit,
