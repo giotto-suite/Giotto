@@ -896,7 +896,7 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
 .stereoseq_bin_n <- function(bin_size) as.numeric(sub("^bin", "", bin_size))
 
 # Build a spatLocsObj from already-read gef data. A bin is placed at its
-# centre: its gef coordinates, the bin's lowest x and y, plus half the bin size.
+# center: its gef coordinates, the bin's lowest x and y, plus half the bin size.
 .stereoseq_build_spatlocs <- function(gef_data, type, negative_y, spat_unit,
                                       bin_size = spat_unit, verbose = NULL) {
     x <- y <- bin_ID <- cell_ID <- NULL  # data.table vars

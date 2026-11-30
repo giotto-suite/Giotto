@@ -244,7 +244,7 @@ Requires GiottoClass 0.8.0.
 - Stereo-seq tissue mask polygons (`load_mask = TRUE`, the default for
   `type = "bin"`) were upside down relative to the image and the spatial
   locations. They now follow the image's rows, negated with `negative_y = TRUE`.
-- Stereo-seq square bins (`type = "bin"`) are placed at their centre: the GEF's
+- Stereo-seq square bins (`type = "bin"`) are placed at their center: the GEF's
   coordinates, the bin's lowest x and y, plus half the bin size. They were placed at
   that corner, half a bin off the image. Their cell metadata gets `array_row` and
   `array_col`, the bin's position in the grid.

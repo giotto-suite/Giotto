@@ -1,4 +1,4 @@
-# Stereo-seq square bins: placed at their centre, with their grid position as
+# Stereo-seq square bins: placed at their center, with their grid position as
 # cell metadata.
 
 .bin100_gef <- function() {
@@ -6,7 +6,7 @@
         bin_ID = 1:3))
 }
 
-test_that("bins are placed at their centre", {
+test_that("bins are placed at their center", {
     for (neg in c(TRUE, FALSE)) {
         sl <- .stereoseq_build_spatlocs(.bin100_gef(), "bin", negative_y = neg,
             spat_unit = "bin100", verbose = FALSE)
