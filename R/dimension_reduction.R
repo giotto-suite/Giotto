@@ -2660,6 +2660,10 @@ runNMF <- function(gobject,
             verbose = verbose
         )
     }
+    # a disk store: the selected features are read into memory
+    if (inherits(expr_values, "dataStore")) {
+        expr_values <- .read_expr_matrix(expr_values)
+    }
 
     # reduction type
     expr_values <- switch(reduction,
