@@ -10,9 +10,6 @@ findSpatialDomains(
   spat_unit = NULL,
   feat_type = NULL,
   feats_to_use = NULL,
-  spatial_feats = 1000L,
-  reduce_with = c("nmf", "pca", "none"),
-  n_dims = NULL,
   dim_reduction_to_use = NULL,
   dim_reduction_name = NULL,
   spat_enr_name = NULL,
@@ -33,20 +30,14 @@ findSpatialDomains(
 
 \item{spat_unit, feat_type}{spatial unit and feature type}
 
-\item{feats_to_use}{features: a character vector, a logical feature
-metadata column such as \code{"hvf"}, or \code{NULL} for the default (\code{"hmrf"}:
-spatial features; \code{"banksy"}: \code{"hvf"})}
+\item{feats_to_use}{features: a character vector or a logical feature
+metadata column such as \code{"hvf"}; \code{NULL} (default) uses \code{"hvf"} for
+\code{"banksy"}}
 
-\item{spatial_feats}{\code{"hmrf"} only: number of top spatial features}
-
-\item{reduce_with}{\code{"hmrf"} only: \code{"nmf"}, \code{"pca"} or \code{"none"}}
-
-\item{n_dims}{\code{"hmrf"} only: number of NMF factors or PCs; \code{NULL} uses
-10 for NMF and 20 for PCA}
-
-\item{dim_reduction_to_use, dim_reduction_name}{\code{"hmrf"} only: a stored
-dimension reduction to fit instead; more arguments of \code{\link[=runHMRF]{runHMRF()}}, e.g.
-\code{dimensions_to_use}, go through \code{...}}
+\item{dim_reduction_to_use, dim_reduction_name}{\code{"hmrf"}: the stored
+dimension reduction to fit, e.g. \code{"nmf"} and the name given to
+\code{\link[=runNMF]{runNMF()}}; more arguments of \code{\link[=runHMRF]{runHMRF()}}, e.g. \code{dimensions_to_use}, go
+through \code{...}}
 
 \item{spat_enr_name}{\code{"hmrf"} only: a spatial enrichment to fit instead
 of expression, such as the module scores of \code{\link[=spatialCoexpression]{spatialCoexpression()}}}
@@ -83,13 +74,11 @@ with the defaults of \code{GiottoConnect::runBanksy()} so the native and
 original BANKSY can be compared directly.
 }
 
-HMRF input: by default the top \code{spatial_feats} spatially variable
-features (\code{\link[=spatialAutoCor]{spatialAutoCor()}} with \code{method = "binspect"}), reduced to
-\code{n_dims} factors with \code{\link[=runNMF]{runNMF()}} (\code{reduce_with = "nmf"}, 10 factors) or
-\code{\link[=runPCA]{runPCA()}} (\code{"pca"}, 20 PCs). The reduction is stored under \code{name}.
-\code{feats_to_use} replaces the spatial features; \code{reduce_with = "none"} fits
-the features directly, which takes long with many features. A stored
-\code{dim_reduction_to_use} or \code{spat_enr_name} is fitted as given.
+HMRF fits the input it is given, made in separate steps beforehand:
+usually a dimension reduction of spatially variable genes
+(\code{dim_reduction_to_use}; see the example), or a spatial enrichment
+(\code{spat_enr_name}), or the features in \code{feats_to_use} directly (slow with
+many features).
 
 BANKSY uses \code{feats_to_use}, by default the \code{"hvf"} features, or all
 features when the feature metadata has no \code{"hvf"} column (for example a
@@ -100,7 +89,17 @@ gene panel without \code{\link[=calculateHVF]{calculateHVF()}}).
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
-g <- findSpatialDomains(g, k = 5, nstart = 20)
+
+# 1. spatially variable genes
+sv <- spatialAutoCor(g, method = "binspect", return_gobject = FALSE)
+
+# 2. NMF factors of those genes
+g <- runNMF(g, feats_to_use = head(sv$feats, 1000), k = 10,
+    name = "nmf_svg", verbose = FALSE)
+
+# 3. domains from those factors
+g <- findSpatialDomains(g, dim_reduction_to_use = "nmf",
+    dim_reduction_name = "nmf_svg", k = 5, nstart = 20)
 table(pDataDT(g)$spatial_domain)
 }
 \references{

@@ -56,10 +56,10 @@ expression, e.g. the module scores of \code{\link[=spatialCoexpression]{spatialC
 
 \item{betas}{numeric vector of \code{beta} values}
 
-\item{zscore}{see \code{\link[=hmrfParam]{hmrfParam()}}; \code{NULL} (default) uses \code{"none"} with
-a dimension reduction, \code{"feature"} with \code{spat_enr_name} and \code{"cell"}
-with expression. PCs usually work better scaled (\code{"feature"}), as the
-first PCs otherwise dominate.}
+\item{zscore}{see \code{\link[=hmrfParam]{hmrfParam()}}; \code{NULL} (default) uses \code{"feature"} with
+PCs (the first PCs would otherwise dominate), \code{"none"} with another
+dimension reduction such as NMF, \code{"feature"} with \code{spat_enr_name} and
+\code{"cell"} with expression.}
 
 \item{nstart, seed, subsample, maxit, err, label_tol, n_icm}{see
 \code{\link[=hmrfParam]{hmrfParam()}}}
@@ -84,9 +84,9 @@ spatial enrichment of the same name. All \code{beta} share one k-means start.
 The input is expression of the features in \code{feats_to_use}, a stored
 dimension reduction (\code{dim_reduction_to_use}), or a stored spatial
 enrichment (\code{spat_enr_name}). A few spatially informed values per cell
-make a fast and stable start, for example NMF factors of spatial genes
-(\code{\link[=spatialAutoCor]{spatialAutoCor()}}, then \code{\link[=runNMF]{runNMF()}} on its top genes; the default of
-\code{\link[=findSpatialDomains]{findSpatialDomains()}}) or the module scores of \code{\link[=spatialCoexpression]{spatialCoexpression()}}.
+make a fast and stable start, for example NMF factors or PCs of spatial
+genes (\code{\link[=spatialAutoCor]{spatialAutoCor()}}, then \code{\link[=runNMF]{runNMF()}} or \code{\link[=runPCA]{runPCA()}} on its top
+genes) or the module scores of \code{\link[=spatialCoexpression]{spatialCoexpression()}}.
 Fitting many features directly is slow: the time grows with the square of
 the number of features, and above 200 a warning says so. These are separate steps, so any gene
 test, reduction or module method can feed HMRF. \strong{If you use it, please
@@ -100,13 +100,24 @@ Choosing \code{k} and \code{beta}: fit a grid, compare the settings with
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
 
-# on NMF factors of spatially variable genes (as findSpatialDomains())
+# 1. spatially variable genes
 sv <- spatialAutoCor(g, method = "binspect", return_gobject = FALSE)
-g <- runNMF(g, feats_to_use = head(sv$feats, 1000), k = 10,
-    name = "spatial_nmf", verbose = FALSE)
-g <- runHMRF(g, dim_reduction_to_use = "nmf",
-    dim_reduction_name = "spatial_nmf", k = 5, betas = c(2, 5),
-    nstart = 20, name = "hmrf_nmf")
+svg <- head(sv$feats, 1000)
+
+# 2. a dimension reduction of those genes
+g <- runNMF(g, feats_to_use = svg, k = 10, name = "nmf_svg",
+    verbose = FALSE)
+
+# 3. HMRF on that reduction, for a grid of k and beta
+g <- runHMRF(g, dim_reduction_to_use = "nmf", dim_reduction_name = "nmf_svg",
+    k = 5, betas = c(2, 5), nstart = 20, name = "hmrf_nmf")
+hmrfSummary(g, name = "hmrf_nmf")
+
+# or PCs of the same genes (fitted feature-scaled)
+g <- runPCA(g, feats_to_use = svg, ncp = 20, name = "pca_svg",
+    verbose = FALSE)
+g <- runHMRF(g, dim_reduction_to_use = "pca", dim_reduction_name = "pca_svg",
+    k = 5, betas = 2, nstart = 20, name = "hmrf_pca")
 
 # on spatial co-expression module scores
 sv <- spatialAutoCor(g, method = "moran", return_gobject = FALSE)

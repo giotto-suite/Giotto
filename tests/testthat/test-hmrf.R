@@ -152,34 +152,21 @@ no_hvf_mini <- function() {
     createSpatialNetwork(g, method = "Delaunay", verbose = FALSE)
 }
 
-test_that("findSpatialDomains defaults to HMRF on NMF factors of spatial features", {
-    skip_if_not_installed("spatialHMRF")
+test_that("findSpatialDomains defaults to HMRF and asks for its input", {
     skip_if_not_installed("GiottoData")
-    skip_if_not_installed("RcppML")
     expect_equal(eval(formals(findSpatialDomains)$method)[1], "hmrf")
     g <- no_hvf_mini()
-    expect_message(
-        g <- findSpatialDomains(g, k = 3, spatial_feats = 100, nstart = 5,
-            name = "dom", verbose = TRUE),
-        "100 spatial features \\(binSpect\\), reduced with nmf")
-    expect_equal(sort(unique(pDataDT(g)$dom)), 1:3)
-    expect_equal(ncol(getDimReduction(g, reduction_method = "nmf",
-        name = "dom", output = "matrix")), 10L)
-    h <- g@parameters[[length(g@parameters)]]
-    expect_s4_class(attr(h, "attachments")$param, "hmrfParam")
-    expect_identical(attr(h, "attachments")$param@param$zscore, "none")
+    expect_error(findSpatialDomains(g, k = 3),
+        "HMRF needs an input.*spatialAutoCor.*runNMF\\(\\) or runPCA\\(\\)")
 })
 
-test_that("findSpatialDomains reduces given features with PCA, scaled", {
-    skip_if_not_installed("spatialHMRF")
-    skip_if_not_installed("GiottoData")
-    g <- no_hvf_mini()
-    g <- findSpatialDomains(g, feats_to_use = head(featIDs(g), 100),
-        reduce_with = "pca", n_dims = 5, k = 3, nstart = 5, name = "dom")
-    expect_equal(ncol(getDimReduction(g, reduction_method = "pca",
-        name = "dom", output = "matrix")), 5L)
-    h <- g@parameters[[length(g@parameters)]]
-    expect_identical(attr(h, "attachments")$param@param$zscore, "feature")
+test_that("HMRF scales PCs per feature and leaves NMF factors as they are", {
+    expect_identical(.hmrf_zscore(NULL, dim_reduction_to_use = "pca"),
+        "feature")
+    expect_identical(.hmrf_zscore(NULL, dim_reduction_to_use = "nmf"), "none")
+    expect_identical(.hmrf_zscore("none", dim_reduction_to_use = "pca"),
+        "none")
+    expect_identical(.hmrf_zscore(NULL), "cell")
 })
 
 test_that("BANKSY falls back to all features without hvf", {
