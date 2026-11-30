@@ -91,6 +91,13 @@ Requires GiottoClass 0.8.0.
   takes it through a new `param` argument, which replaces the detection
   thresholds. Use it on continuous features such as image embeddings before
   `runPCA()`.
+- `createGiottoStereoSeqObjectBin()`, `createGiottoStereoSeqObjectCell()` and
+  the `create_gobject()` of `importStereoSeq()` gain `load_transcripts`: the
+  bin1 spots of the bin GEF as `giottoPoints` of feature type `"rna"`, one
+  point per spot and gene at the spot's center, with the spot's count of that
+  gene as `count`. It cannot be combined with `load_binpoints`. With
+  `backend =` it needs a GiottoDisk whose Stereo-seq reader takes
+  `load_transcripts`.
 - `runHMRF()` and `runNeighborhoodPCA()` declare their papers
   (`methodCitation()`; Zhu et al. 2018 and BANKSY, Singhal et al. 2024): the
   citation is shown once per session and `objCitations()` lists it.
