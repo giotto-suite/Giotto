@@ -165,10 +165,21 @@ Requires GiottoClass 0.8.0.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- `findSpatialDomains(method = "hmrf")` fits the input it is given and
+  stops with the steps when there is none, instead of falling back to the
+  HVFs or all features. The recommended input is made beforehand: spatially
+  variable genes (`spatialAutoCor()`), NMF factors or PCs of those
+  (`runNMF()`, `runPCA()`), then `dim_reduction_to_use`. BANKSY keeps the
+  HVFs by default.
+- `runHMRF()` scales PCs per feature by default (`zscore = "feature"` with
+  `dim_reduction_to_use = "pca"`); other dimension reductions stay
+  unscaled.
+- `runHMRF()` warns when it fits more than 200 features directly: the time
+  of a fit grows with the square of the number of features.
 - `findSpatialDomains()` defaults to `method = "hmrf"`, and its BANKSY
-  method is now called `"banksy"` (was `"neighborhood"`). With the default
-  `feats_to_use = "hvf"` and no `"hvf"` feature metadata column, it uses all
-  features instead of failing.
+  method is now called `"banksy"` (was `"neighborhood"`). BANKSY uses the
+  HVFs by default, or all features when there is no `"hvf"` feature
+  metadata column, instead of failing.
 - scater, Seurat and STexampleData are no longer in Suggests; no Giotto code
   used them.
 - `runMisty()` draws its cross-validation folds without caret (no longer in

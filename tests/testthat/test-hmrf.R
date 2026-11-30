@@ -152,18 +152,44 @@ no_hvf_mini <- function() {
     createSpatialNetwork(g, method = "Delaunay", verbose = FALSE)
 }
 
-test_that("findSpatialDomains defaults to HMRF and to all features without hvf", {
-    skip_if_not_installed("spatialHMRF")
+test_that("findSpatialDomains defaults to HMRF and asks for its input", {
     skip_if_not_installed("GiottoData")
     expect_equal(eval(formals(findSpatialDomains)$method)[1], "hmrf")
     g <- no_hvf_mini()
+    expect_error(findSpatialDomains(g, k = 3),
+        "HMRF needs an input.*spatialAutoCor.*runNMF\\(\\) or runPCA\\(\\)")
+})
+
+test_that("HMRF scales PCs per feature and leaves NMF factors as they are", {
+    expect_identical(.hmrf_zscore(NULL, dim_reduction_to_use = "pca"),
+        "feature")
+    expect_identical(.hmrf_zscore(NULL, dim_reduction_to_use = "nmf"), "none")
+    expect_identical(.hmrf_zscore("none", dim_reduction_to_use = "pca"),
+        "none")
+    expect_identical(.hmrf_zscore(NULL), "cell")
+})
+
+test_that("BANKSY falls back to all features without hvf", {
+    skip_if_not_installed("GiottoData")
+    g <- no_hvf_mini()
     expect_message(
-        g <- findSpatialDomains(g, k = 3, nstart = 5, name = "dom",
+        g <- findSpatialDomains(g, method = "banksy", name = "dom",
             verbose = TRUE),
         "using all features")
-    expect_equal(sort(unique(pDataDT(g)$dom)), 1:3)
-    h <- g@parameters[[length(g@parameters)]]
-    expect_s4_class(attr(h, "attachments")$param, "hmrfParam")
+    expect_true("dom" %in% names(pDataDT(g)))
+})
+
+test_that("runHMRF warns when it fits many features directly", {
+    skip_if_not_installed("spatialHMRF")
+    skip_if_not_installed("GiottoData")
+    g <- no_hvf_mini()
+    expect_warning(
+        runHMRF(g, feats_to_use = head(featIDs(g), 201), k = 2, betas = 0,
+            nstart = 2, maxit = 2, verbose = FALSE),
+        "201 features directly can take a long time")
+    expect_no_warning(
+        runHMRF(g, feats_to_use = head(featIDs(g), 20), k = 2, betas = 0,
+            nstart = 2, maxit = 2, verbose = FALSE))
 })
 
 test_that("findSpatialDomains names features it cannot find", {
