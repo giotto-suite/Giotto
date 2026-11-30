@@ -189,6 +189,8 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `runNMF()` works on disk-backed (GiottoDisk) expression: the selected
+  features are read into memory before the factorization.
 - Giotto installs from source on Windows again. A leftover configure script
   still set up the removed basilisk dependency and stopped the install.
 - `runHMRF()` and `findSpatialDomains()` report a missing spatialHMRF
