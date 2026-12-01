@@ -503,7 +503,11 @@ setMethod("analyzeData",
 # image is embedded in one call: the worker reopens the image and cuts the
 # tiles itself with tilework, block by block, and loads the model once.
 
-.image_feat_timm_requirements <- c("torch", "timm", "pillow")
+# torch 2.15's MPS backend calls an API macOS 14 (Darwin 23) lacks and
+# aborts the process there; earlier versions work
+.image_feat_timm_requirements <- c("torch",
+    "torch<2.15; sys_platform == 'darwin' and platform_release < '24'",
+    "timm", "pillow")
 
 # embed every tile of an imageTilePlan in one worker
 .image_feat_timm_image <- function(plan, param, verbose = NULL) {

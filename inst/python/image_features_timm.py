@@ -26,12 +26,28 @@ _MODELS = {}
 _DEV = None
 
 
+def _mps_broken():
+    """torch 2.15's MPS backend calls an API that macOS 14 lacks: the
+    process aborts (NSInvalidArgumentException) on larger batches."""
+    import platform
+    import warnings
+    mac = platform.mac_ver()[0]
+    tv = tuple(int(p) for p in torch.__version__.split("+")[0].split(".")[:2])
+    if mac and int(mac.split(".")[0]) < 15 and tv >= (2, 15):
+        warnings.warn("torch %s cannot use the GPU (MPS) on macOS %s; using "
+                      "the CPU. torch < 2.15 can." % (torch.__version__, mac))
+        return True
+    return False
+
+
 def _device(device=None):
     if device is not None:
+        if device == "mps" and _mps_broken():
+            return "cpu"
         return device
     if torch.cuda.is_available():
         return "cuda"
-    if torch.backends.mps.is_available():
+    if torch.backends.mps.is_available() and not _mps_broken():
         return "mps"
     return "cpu"
 
