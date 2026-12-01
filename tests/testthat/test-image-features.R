@@ -337,3 +337,53 @@ test_that("several methods coexist and feed downstream analysis", {
         output = "matrix")
     expect_identical(dim(pca), c(4L, 2L))
 })
+
+# timm worker ####
+
+test_that("the timm worker cuts the same tiles and masks as imageTileApply", {
+    skip_on_cran()
+    skip_if_not_installed("callr")
+    skip_if_not_installed("reticulate", "1.41")
+    # a stand-in for the timm module (numpy only): per tile, the red value at
+    # the centre, the mask's pixel count and the mean red inside the mask
+    dir <- tempfile("timm_stub")
+    dir.create(dir)
+    on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+    writeLines(c(
+        "import numpy as np",
+        "def load(model, kwargs=None, device=None, threads=None):",
+        "    return 'stub'",
+        "def embed(key, tiles, masks=None, input_px=None, mean=None,",
+        "          std=None, pooling='mask', batch_size=32):",
+        "    t = np.asarray(tiles, dtype=np.float64)",
+        "    m = np.asarray(masks, dtype=bool)",
+        "    h = t.shape[1] // 2",
+        "    inmask = (t[..., 0] * m).sum(axis=(1, 2)) / m.sum(axis=(1, 2))",
+        "    return np.stack([t[:, h, h, 0], m.sum(axis=(1, 2)), inmask], 1)"
+    ), file.path(dir, "image_features_timm.py"))
+    f <- .img_fixture()
+    p <- imageFeatParam("timm", model = "stub", tile_um = 40,
+        block_px = 64L, batch_size = 3L)
+    plan <- imageTilePlan(f$img, polygons = f$polys, tile_um = 40, rgb = TRUE)
+    args <- c(list(raster = Giotto:::.image_feat_raster_spec(plan$raster),
+        coords = plan$plan$coords, tile_px = plan$tile_px,
+        polygons = terra::wrap(plan$polygons), lyr = plan$lyr,
+        fill = plan$fill, batch_size = 3L, block = 64L, module_dir = dir),
+        list(model = "stub", model_args = list(), device = NULL,
+            threads = NULL, input_px = NULL, mean = NULL, std = NULL,
+            pooling = "mask"))
+    got <- tryCatch(GiottoUtils::py_run(Giotto:::.image_feat_timm_worker,
+        args = args, requirements = "numpy"), error = function(e) {
+            skip(paste("no Python worker:", conditionMessage(e)))
+        })
+    ref <- analyzeData(f$img, imageFeatParam("custom", tile_um = 40,
+        fun = function(tiles, masks, um_per_px, polys) {
+            h <- (dim(tiles)[2] + 1) / 2
+            cbind(tiles[, h, h, 1], apply(masks, 1, sum),
+                vapply(seq_len(dim(tiles)[1]), function(k) {
+                    mean(tiles[k, , , 1][masks[k, , ]])
+                }, numeric(1)))
+        }), polygons = f$polys)
+    expect_equal(unname(got[, 1:3]), unname(ref[, 1:3]), ignore_attr = TRUE)
+    expect_true(all(got[, 2] > 0))
+})

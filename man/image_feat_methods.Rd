@@ -23,7 +23,7 @@
 
 \S4method{analyzeData}{array,customTileImageFeatParam}(x, param, masks = NULL, um_per_px = NULL, polys = NULL, ...)
 
-\S4method{analyzeData}{array,timmTileImageFeatParam}(x, param, masks = NULL, ...)
+\S4method{analyzeData}{array,timmTileImageFeatParam}(x, param, masks = NULL, verbose = NULL, ...)
 }
 \arguments{
 \item{x}{a \code{giottoLargeImage} (incl. \code{giottoAffineImage}), a

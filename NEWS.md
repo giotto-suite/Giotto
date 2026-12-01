@@ -117,7 +117,12 @@ Requires GiottoClass 0.8.0.
   builds, such as Hugging Face pathology models, with `"uni2"` (UNI2-h) as
   a preset; an R function of the tiles and masks; or a tile param from
   another package, since each engine is an `analyzeData()` method on the
-  tile array), with `calculateImageFeatures()` as the umbrella.
+  tile array), with `calculateImageFeatures()` as the umbrella. timm models
+  run through `GiottoUtils::py_run()`: one worker per image reads the
+  tiles with tilework and loads the model once, in an environment (`torch`,
+  `timm`, `pillow`) built on first use, or an own Python via `python_env` /
+  `options(giotto.py_python = list(timm = ))`; the versions used are kept
+  in the object's history.
   Each method is an `imageFeatParam()` with `analyzeData()` methods on
   plain images and polygons (no giotto object needed) and on a giotto
   object. Tiles come from `GiottoClass::imageTilePlan()` (tilework); affine

@@ -106,13 +106,13 @@ calculateImageFeatures <- function(gobject,
             imageFeatParam(match.arg(method), ...)
         }
     }
-    gobject <- .image_feat_run(gobject, param, spat_unit = spat_unit,
+    res <- .image_feat_run(gobject, param, spat_unit = spat_unit,
         image_name = image_name, feat_type = feat_type, name = name,
         add_centroids = add_centroids, return_gobject = return_gobject,
         verbose = verbose)
-    if (!return_gobject) return(gobject)
-    update_giotto_params(gobject, description = "_image_features",
-        attachments = list(param = param))
+    if (!return_gobject) return(res)
+    update_giotto_params(res$gobject, description = "_image_features",
+        attachments = .image_feat_attachments(param, res))
 }
 
 #' @rdname calculateImageFeatures
@@ -125,13 +125,13 @@ calculateImageIntensity <- function(gobject, spat_unit = NULL, image_name,
         channels = NULL, fun = "mean", feat_type = NULL, name = "raw",
         add_centroids = TRUE, return_gobject = TRUE, verbose = NULL) {
     param <- imageFeatParam("intensity", channels = channels, fun = fun)
-    gobject <- .image_feat_run(gobject, param, spat_unit = spat_unit,
+    res <- .image_feat_run(gobject, param, spat_unit = spat_unit,
         image_name = image_name, feat_type = feat_type, name = name,
         add_centroids = add_centroids, return_gobject = return_gobject,
         verbose = verbose)
-    if (!return_gobject) return(gobject)
-    update_giotto_params(gobject, description = "_image_intensity",
-        attachments = list(param = param))
+    if (!return_gobject) return(res)
+    update_giotto_params(res$gobject, description = "_image_intensity",
+        attachments = .image_feat_attachments(param, res))
 }
 
 #' @rdname calculateImageFeatures
@@ -140,12 +140,12 @@ calculateMorphology <- function(gobject, spat_unit = NULL, feat_type = NULL,
         name = "raw", add_centroids = TRUE, return_gobject = TRUE,
         verbose = NULL) {
     param <- imageFeatParam("morphology")
-    gobject <- .image_feat_run(gobject, param, spat_unit = spat_unit,
+    res <- .image_feat_run(gobject, param, spat_unit = spat_unit,
         feat_type = feat_type, name = name, add_centroids = add_centroids,
         return_gobject = return_gobject, verbose = verbose)
-    if (!return_gobject) return(gobject)
-    update_giotto_params(gobject, description = "_morphology",
-        attachments = list(param = param))
+    if (!return_gobject) return(res)
+    update_giotto_params(res$gobject, description = "_morphology",
+        attachments = .image_feat_attachments(param, res))
 }
 
 #' @rdname calculateImageFeatures
@@ -158,8 +158,10 @@ calculateMorphology <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #' @param tile_um numeric. side of the tile centred on each polygon, in the
 #'   polygons' units (microns)
 #' @param batch_size integer. tiles per call of the model
-#' @param python_env Python environment for `timm` models (incl.
-#'   `"uni2"`), as for [doStardistSegmentation()]
+#' @param python_env path of an own Python executable for `timm` models
+#'   (incl. `"uni2"`) with `torch`, `timm` and `pillow`. `NULL` (default):
+#'   option `giotto.py_python` (`list(timm = )`), else an environment built
+#'   on first use ([GiottoUtils::py_run()]).
 #' @export
 calculateImageEmbedding <- function(gobject, spat_unit = NULL, image_name,
         model = "uni2", channels = NULL, tile_um = 112, batch_size = 64L,
@@ -180,13 +182,13 @@ calculateImageEmbedding <- function(gobject, spat_unit = NULL, image_name,
         do.call(imageFeatParam, c(list("timm", model = model,
             python_env = python_env), tile, list(...)))
     }
-    gobject <- .image_feat_run(gobject, param, spat_unit = spat_unit,
+    res <- .image_feat_run(gobject, param, spat_unit = spat_unit,
         image_name = image_name, feat_type = feat_type, name = name,
         add_centroids = add_centroids, return_gobject = return_gobject,
         verbose = verbose)
-    if (!return_gobject) return(gobject)
-    update_giotto_params(gobject, description = "_image_embedding",
-        attachments = list(param = param))
+    if (!return_gobject) return(res)
+    update_giotto_params(res$gobject, description = "_image_embedding",
+        attachments = .image_feat_attachments(param, res))
 }
 
 
@@ -194,8 +196,8 @@ calculateImageEmbedding <- function(gobject, spat_unit = NULL, image_name,
 
 # Everything the wrappers share except the history entry, which each
 # exported function records for its own call: run the verb on the giotto
-# object and store the result as the expression of the spatial unit (or
-# return the matrix).
+# object and store the result as the expression of the spatial unit.
+# Returns list(gobject, py_versions), or the matrix (return_gobject = FALSE).
 .image_feat_run <- function(gobject, param, spat_unit = NULL,
         image_name = NULL, feat_type = NULL, name = "raw",
         add_centroids = TRUE, return_gobject = TRUE, verbose = NULL) {
@@ -229,5 +231,12 @@ calculateImageEmbedding <- function(gobject, spat_unit = NULL, image_name,
         gobject <- addSpatialCentroidLocations(gobject, poly_info = spat_unit,
             verbose = FALSE)
     }
-    gobject
+    list(gobject = gobject, py_versions = attr(res, "recipe")$py_versions)
+}
+
+# the history attachments: the param, and the Python versions a tool ran
+# with (shown by objHistory())
+.image_feat_attachments <- function(param, res) {
+    c(list(param = param),
+        if (length(res$py_versions)) list(py_versions = res$py_versions))
 }

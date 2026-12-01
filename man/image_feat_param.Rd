@@ -74,10 +74,13 @@ the polygon's mask, weighted by its area in each patch), \code{"model"}
 (the model's own pooled embedding, e.g. its class token) or \code{"mean"}
 (all tokens averaged). \code{input_px}, \code{mean}, \code{std}: input size and
 normalisation; \code{NULL} (default) uses the model's pretrained
-configuration. \code{python_env}: the Python to use, as for
-\code{\link[=doStardistSegmentation]{doStardistSegmentation()}}, with \code{torch}, \code{timm} and \code{Pillow}.
-\code{device} (\code{NULL}: CUDA, then MPS, then CPU) and \code{threads} (CPU
-threads, default 1). Gated hub models need a Hugging Face token with
+configuration. The model runs in a worker R session
+(\code{\link[GiottoUtils:py_run]{GiottoUtils::py_run()}}) whose Python environment (\code{torch}, \code{timm},
+\code{pillow}) is built on first use; \code{python_env} (or option
+\code{giotto.py_python = list(timm = "/path/to/python")}) uses an own
+Python with those packages instead. \code{device} (\code{NULL}: CUDA, then MPS,
+then CPU) and \code{threads} (torch CPU threads; \code{NULL}, the default, lets
+torch choose). Gated hub models need a Hugging Face token with
 access. Please cite the model you use.}
 \item{\code{"uni2"} (\code{uni2TileImageFeatParam})}{UNI2-h (Chen et al. 2024), a
 preset of \code{"timm"} with the model's architecture arguments, 224 px

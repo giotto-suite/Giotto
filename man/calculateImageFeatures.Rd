@@ -114,8 +114,10 @@ polygons' units (microns)}
 
 \item{batch_size}{integer. tiles per call of the model}
 
-\item{python_env}{Python environment for `timm` models (incl.
-`"uni2"`), as for [doStardistSegmentation()]}
+\item{python_env}{path of an own Python executable for `timm` models
+(incl. `"uni2"`) with `torch`, `timm` and `pillow`. `NULL` (default):
+option `giotto.py_python` (`list(timm = )`), else an environment built
+on first use ([GiottoUtils::py_run()]).}
 }
 \value{
 the giotto object with expression \code{name} of \code{spat_unit} and

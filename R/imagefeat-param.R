@@ -84,10 +84,13 @@
 #'     (the model's own pooled embedding, e.g. its class token) or `"mean"`
 #'     (all tokens averaged). `input_px`, `mean`, `std`: input size and
 #'     normalisation; `NULL` (default) uses the model's pretrained
-#'     configuration. `python_env`: the Python to use, as for
-#'     [doStardistSegmentation()], with `torch`, `timm` and `Pillow`.
-#'     `device` (`NULL`: CUDA, then MPS, then CPU) and `threads` (CPU
-#'     threads, default 1). Gated hub models need a Hugging Face token with
+#'     configuration. The model runs in a worker R session
+#'     ([GiottoUtils::py_run()]) whose Python environment (`torch`, `timm`,
+#'     `pillow`) is built on first use; `python_env` (or option
+#'     `giotto.py_python = list(timm = "/path/to/python")`) uses an own
+#'     Python with those packages instead. `device` (`NULL`: CUDA, then MPS,
+#'     then CPU) and `threads` (torch CPU threads; `NULL`, the default, lets
+#'     torch choose). Gated hub models need a Hugging Face token with
 #'     access. Please cite the model you use.}
 #'   \item{`"uni2"` (`uni2TileImageFeatParam`)}{UNI2-h (Chen et al. 2024), a
 #'     preset of `"timm"` with the model's architecture arguments, 224 px
@@ -199,8 +202,8 @@ imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
     checkmate::assert_int(p$input_px, lower = 1L, null.ok = TRUE)
     checkmate::assert_numeric(p$mean, len = 3L, null.ok = TRUE)
     checkmate::assert_numeric(p$std, len = 3L, lower = 0, null.ok = TRUE)
-    p$threads <- as.integer(p$threads %null% 1L)
-    checkmate::assert_int(p$threads, lower = 1L)
+    checkmate::assert_int(p$threads, lower = 1L, null.ok = TRUE)
+    if (!is.null(p$threads)) p$threads <- as.integer(p$threads)
     checkmate::assert_string(p$device, null.ok = TRUE)
     p$name <- p$name %null% .image_feat_model_name(p$model)
     .image_feat_param_tile(p)
@@ -396,6 +399,16 @@ setMethod("analyzeData",
         vmsg(.v = verbose, sprintf(paste(
             "[calculateImageFeatures] %d polygons, tiles of %d px",
             "(%.3g per px)"), length(ids), plan$tile_px, plan$um_per_px))
+        if (methods::is(param, "timmTileImageFeatParam")) {
+            # one Python worker cuts and embeds every tile (the model loads
+            # once); see .image_feat_timm_worker()
+            m <- .image_feat_timm_image(plan, param, verbose = verbose)
+            rownames(m) <- ids
+            return(.image_feat_check_contract(m, ids, recipe = c(
+                .image_feat_recipe(param, x),
+                list(tile_um = param$tile_um, tile_px = plan$tile_px,
+                    py_versions = attr(m, "py_versions")))))
+        }
         m <- NULL
         imageTileApply(plan, batch_size = param$batch_size,
             block = param$block_px, FUN = function(k, tiles, masks) {
@@ -472,55 +485,160 @@ setMethod("analyzeData",
 #' @export
 setMethod("analyzeData",
     signature(x = "array", param = "timmTileImageFeatParam"),
-    function(x, param, masks = NULL, ...) {
+    function(x, param, masks = NULL, verbose = NULL, ...) {
         if (length(dim(x)) != 4L || dim(x)[[4L]] != 3L) {
             stop("[calculateImageFeatures] '", .image_feat_method(param),
                 "' needs RGB tiles (3 channels).", call. = FALSE)
         }
-        mod <- .image_feat_timm_module(param)
-        key <- mod$load(param$model, .image_feat_timm_args(param$model_args),
-            device = param$device, threads = param$threads)
-        if (!is.integer(x)) {
-            x <- round(x)
-            storage.mode(x) <- "integer"
-        }
-        out <- mod$embed(key,
-            reticulate::r_to_py(x)$astype("uint8"),
-            if (is.null(masks)) NULL else reticulate::r_to_py(masks),
-            input_px = param$input_px,
-            mean = if (is.null(param$mean)) NULL else as.list(param$mean),
-            std = if (is.null(param$std)) NULL else as.list(param$std),
-            pooling = param$pooling)
-        out <- matrix(as.numeric(out), nrow = dim(x)[1L])
-        colnames(out) <- paste0("f", seq_len(ncol(out)))
-        out
+        .image_feat_timm_py(param, list(tiles = x, masks = masks),
+            verbose = verbose)
     }
 )
 
-# The Python module, imported once per session (Python caches it, and
-# the module keeps each loaded model).
-.image_feat_timm_module <- function(param) {
-    set_giotto_python_path(param$python_env)
-    package_check(c("torch", "timm", "PIL"),
-        repository = c("pip:torch", "pip:timm", "pip:Pillow"))
-    reticulate::import_from_path("image_features_timm",
-        path = system.file("python", package = "Giotto"))
+# timm in Python ####
+# timm models run in a worker R session through GiottoUtils::py_run(), with
+# an environment holding torch, timm and Pillow (built by uv on first use,
+# or the user's own Python: param `python_env` or option
+# giotto.py_python = list(timm = )). Each call starts one worker, so a whole
+# image is embedded in one call: the worker reopens the image and cuts the
+# tiles itself with tilework, block by block, and loads the model once.
+
+.image_feat_timm_requirements <- c("torch", "timm", "pillow")
+
+# embed every tile of an imageTilePlan in one worker
+.image_feat_timm_image <- function(plan, param, verbose = NULL) {
+    data <- list(
+        raster = .image_feat_raster_spec(plan$raster),
+        coords = plan$plan$coords,
+        tile_px = plan$tile_px,
+        polygons = if (!is.null(plan$polygons)) terra::wrap(plan$polygons),
+        lyr = plan$lyr, fill = plan$fill,
+        batch_size = param$batch_size, block = param$block_px)
+    .image_feat_timm_py(param, data, verbose = verbose)
 }
 
-# model_args for timm.create_model(): strings naming a Python object
-# ("timm.layers.SwiGLUPacked", "torch.nn.SiLU") become that object; whole
-# numbers stay integers
-.image_feat_timm_args <- function(args) {
-    lapply(args, function(v) {
-        if (is.character(v) && length(v) == 1L &&
-                grepl("^(timm|torch)(\\.[A-Za-z_][A-Za-z0-9_]*)+$", v)) {
-            parts <- strsplit(v, ".", fixed = TRUE)[[1L]]
-            obj <- reticulate::import(paste(utils::head(parts, -1L),
-                collapse = "."))
-            return(obj[[utils::tail(parts, 1L)]])
+.image_feat_timm_py <- function(param, data, verbose = NULL) {
+    args <- c(data, list(
+        module_dir = system.file("python", package = "Giotto"),
+        model = param$model, model_args = param$model_args,
+        device = param$device, threads = param$threads,
+        input_px = param$input_px, mean = param$mean, std = param$std,
+        pooling = param$pooling))
+    out <- GiottoUtils::py_run(.image_feat_timm_worker, args = args,
+        requirements = .image_feat_timm_requirements,
+        python_version = ">=3.10,<3.14", name = "timm",
+        python = param$python_env, verbose = isTRUE(verbose))
+    colnames(out) <- paste0("f", seq_len(ncol(out)))
+    out
+}
+
+# How a worker reopens `r` exactly as it is here: the files with the
+# orientation they were opened with (terra flips an image without
+# georeferencing unless noflip = TRUE), the layers in use and the extent.
+# In-memory rasters travel packed.
+.image_feat_raster_spec <- function(r) {
+    src <- terra::sources(r, bands = TRUE)
+    if (any(!nzchar(src$source))) return(list(packed = terra::wrap(r)))
+    files <- unique(src$source)
+    flip_sid <- terra::is.flipped(r)
+    flip_lyr <- if (length(flip_sid) == max(src$sid)) flip_sid[src$sid] else
+        rep(any(flip_sid), nrow(src))
+    noflip <- !vapply(files, function(f) any(flip_lyr[src$source == f]),
+        logical(1L), USE.NAMES = FALSE)
+    nl <- vapply(seq_along(files), function(k) {
+        terra::nlyr(terra::rast(files[[k]], noflip = noflip[[k]]))
+    }, numeric(1L))
+    offset <- cumsum(c(0, utils::head(nl, -1L)))
+    list(files = files, noflip = noflip,
+        lyr = as.integer(offset[match(src$source, files)] + src$bands),
+        ext = as.vector(terra::ext(r)))
+}
+
+# Runs in the worker. Self-contained (py_run(package = FALSE)): it uses only
+# terra, tilework and reticulate. Loading Giotto would load data.table,
+# whose OpenMP runtime crashes PyTorch. Two modes: `tiles` (+ `masks`) given,
+# or an image (`raster`, `coords`, ...) whose tiles are cut here with
+# tilework, as GiottoClass::imageTileApply() does.
+.image_feat_timm_worker <- function(module_dir, model, model_args, device,
+        threads, input_px, mean, std, pooling, tiles = NULL, masks = NULL,
+        raster = NULL, coords = NULL, tile_px = NULL, polygons = NULL,
+        lyr = NULL, fill = 255L, batch_size = 64L, block = 2048L) {
+    # model_args naming a Python object ("timm.layers.SwiGLUPacked",
+    # "torch.nn.SiLU") become that object
+    py_obj <- "^(timm|torch)(\\.[A-Za-z_][A-Za-z0-9_]*)+$"
+    model_args <- lapply(model_args, function(v) {
+        if (!(is.character(v) && length(v) == 1L && grepl(py_obj, v))) {
+            return(v)
         }
-        v
+        parts <- strsplit(v, ".", fixed = TRUE)[[1L]]
+        mod <- reticulate::import(paste(utils::head(parts, -1L),
+            collapse = "."))
+        mod[[utils::tail(parts, 1L)]]
     })
+    # torch's own OpenMP threads crash next to data.table's (only loaded
+    # when the tool runs in the calling session, giotto.py_isolate = FALSE)
+    if (is.null(threads) && "data.table" %in% loadedNamespaces()) {
+        threads <- 1L
+    }
+    py <- reticulate::import_from_path("image_features_timm",
+        path = module_dir)
+    key <- py$load(model, model_args, device = device,
+        threads = if (is.null(threads)) NULL else as.integer(threads))
+    embed <- function(t, m) {
+        # NA pixels inside the image get the fill (white for RGB)
+        if (anyNA(t)) t[is.na(t)] <- fill
+        if (!is.integer(t)) {
+            t <- round(t)
+            storage.mode(t) <- "integer"
+        }
+        out <- py$embed(key, reticulate::r_to_py(t)$astype("uint8"),
+            if (is.null(m)) NULL else reticulate::r_to_py(m),
+            input_px = input_px,
+            mean = if (is.null(mean)) NULL else as.list(mean),
+            std = if (is.null(std)) NULL else as.list(std),
+            pooling = pooling)
+        matrix(as.numeric(out), nrow = dim(t)[1L])
+    }
+    if (!is.null(tiles)) return(embed(tiles, masks))
+
+    r <- if (!is.null(raster$packed)) terra::unwrap(raster$packed) else {
+        rl <- lapply(seq_along(raster$files), function(k) {
+            terra::rast(raster$files[[k]], noflip = raster$noflip[[k]])
+        })
+        r <- if (length(rl) == 1L) rl[[1L]] else terra::rast(rl)
+        r <- r[[raster$lyr]]
+        terra::ext(r) <- raster$ext
+        r
+    }
+    plan <- tilework::pointTilePlan(input = "spatial", output = "pixel",
+        coords = coords, width = tile_px, height = tile_px)
+    plan$rast_dims <- dim(r)[1:2]
+    plan$extent <- terra::ext(r)
+    tg <- tilework::blockGroup(plan, block = block, raster = r)
+    token <- function(x) {
+        methods::new(methods::getClass("token",
+            where = asNamespace("tilework")), data = x)
+    }
+    out <- NULL
+    a <- list(token(r), tiles = tg, merge_read = TRUE,
+        batch_size = batch_size, get_params_x = list(lyr = lyr, fill = fill),
+        parallel_params = list(method = "sequential"))
+    keep <- function(f, k) {
+        if (is.null(out)) out <<- matrix(NA_real_, nrow(coords), ncol(f))
+        out[k, ] <<- f
+        NULL
+    }
+    if (is.null(polygons)) {
+        a$FUN <- function(tl, .I) keep(embed(tl, NULL), .I)
+    } else {
+        a$y <- token(terra::unwrap(polygons))
+        a$get_params_y <- list(field = ".idx", background = 0L)
+        # labels hold polygon indices; `.I` recycles over the first (tile)
+        # dimension, giving each tile its own polygon's mask
+        a$FUN <- function(tl, lab, .I) keep(embed(tl, lab == .I), .I)
+    }
+    do.call(tilework::tileApply, a)
+    out
 }
 
 

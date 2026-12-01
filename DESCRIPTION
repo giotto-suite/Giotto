@@ -108,6 +108,7 @@ Suggests:
     spdep,
     SummarizedExperiment,
     testthat (>= 3.0.0),
+    tilework (>= 1.0.0.9004),
     rmarkdown
 Remotes:
     giotto-suite/GiottoUtils@dev,
@@ -118,7 +119,8 @@ Remotes:
     drieslab/edgeicg,
     drieslab/smotif,
     drieslab/smotifrs,
-    drieslab/lrmap
+    drieslab/lrmap,
+    drieslab/tilework@dev
 Collate:
     'auxiliary_giotto.R'
     'block_pca.R'
