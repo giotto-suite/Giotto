@@ -86,6 +86,11 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- `filterParam("variance")` removes features without variance across cells
+  (or with variance up to `min_var`) and keeps every cell. `filterGiotto()`
+  takes it through a new `param` argument, which replaces the detection
+  thresholds. Use it on continuous features such as image embeddings before
+  `runPCA()`.
 - `plotMultiviewModel()` draws the results of `runMultiviewModel()`
   (`return_gobject = FALSE`), `analyzeData(<matrix>, multiviewModelParam())` or
   `GiottoConnect::runMisty()`: the gain in R2 of each target, each view's share
@@ -225,6 +230,10 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `runPCA()` and `reduceData(<matrix>, pcaParam())` with scaling leave out
+  features with zero variance, with a warning naming them. Scaling divided them
+  by 0, which filled the matrix with NaN and failed the PCA or later steps
+  (for example image embeddings with ReLU features that are 0 in every cell).
 - `runNMF()` works on disk-backed (GiottoDisk) expression: the selected
   features are read into memory before the factorization.
 - Giotto installs from source on Windows again. A leftover configure script
