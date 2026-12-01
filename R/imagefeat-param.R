@@ -23,6 +23,15 @@
 #               tile cutting)
 #   resolution  GiottoClass::pixelSize()
 #   shape       terra polygon geometry
+#
+# Tile models are engines in the same way: each is an analyzeData() method on
+# plain data, the batch of tiles (an array), for its own param class:
+#
+#   analyzeData(<array>, <timmTileImageFeatParam>, masks, ...)   any timm model
+#   analyzeData(<array>, <customTileImageFeatParam>, masks, ...) an R function
+#
+# uni2TileImageFeatParam is a timm preset. Another package adds a model by
+# defining a class that contains tileImageFeatParam and one such method.
 
 #' @title Image feature params
 #' @name image_feat_param
@@ -32,8 +41,8 @@
 #' ([calculateImageIntensity()], [calculateMorphology()],
 #' [calculateImageEmbedding()]), or pass one to [analyzeData()] with a
 #' `giotto` object, or with an image and polygons directly.
-#' @param method character. `"intensity"`, `"morphology"`, `"uni2"` or
-#'   `"custom"`.
+#' @param method character. `"intensity"`, `"morphology"`, `"uni2"`,
+#'   `"timm"` or `"custom"`.
 #' @param ... method-specific parameters; see Details.
 #' @details
 #' intensity (`intensityImageFeatParam`):
@@ -48,30 +57,62 @@
 #' circularity (\eqn{4 \pi A / P^2}) and elongation (square root of the ratio
 #' of the eigenvalues of the vertex covariance), in the polygons' units.
 #'
-#' tile models (`uni2TileImageFeatParam`, `customTileImageFeatParam`):
+#' tile models: a square tile centred on each polygon, with the polygon's
+#' mask, goes through a model. Shared parameters:
 #' \describe{
-#'   \item{`tile_um`}{side of the square tile centred on each polygon, in the
-#'     polygons' units (default 112).}
+#'   \item{`tile_um`}{side of the tile, in the polygons' units (default
+#'     112).}
 #'   \item{`channels`}{image layers; `NULL` (default) = the image as RGB (a
 #'     single channel is repeated, only the first three of more are used).}
 #'   \item{`batch_size`}{tiles per call of the model (default 64).}
 #'   \item{`block_px`}{tiles are cut from windows of about this many image
 #'     pixels square, read once each (default 2048).}
-#'   \item{`fun`}{custom only: `function(tiles, masks, um_per_px, polys)`
-#'     returning a polygons x features matrix. `tiles` is an array polygons
-#'     x pixels x pixels x channels (RGB 0-255, white outside the image, for
-#'     `channels = NULL`), `masks` a logical array polygons x pixels x
-#'     pixels, `polys` the batch's polygons (`SpatVector`).}
-#'   \item{`python_env`}{uni2 only: the Python to use, as for
-#'     [doStardistSegmentation()]. The model is UNI2-h
-#'     (`hf-hub:MahmoodLab/UNI2-h`, gated on Hugging Face), with `torch`,
-#'     `timm` and `Pillow`.}
+#'   \item{`name`}{short name of the model, used for the default feature
+#'     type `"image_<name>"`.}
 #' }
+#' Engines:
+#' \describe{
+#'   \item{`"timm"` (`timmTileImageFeatParam`)}{any model the Python package
+#'     `timm` can build: Hugging Face hub models such as
+#'     `"hf-hub:MahmoodLab/UNI2-h"`, `"hf-hub:bioptimus/H-optimus-0"`,
+#'     `"hf-hub:paige-ai/Virchow2"` or `"hf-hub:owkin/phikon-v2"`, and timm's
+#'     own architectures. `model` (required): the timm model name.
+#'     `model_args`: named list passed to `timm.create_model()` (some hub
+#'     models need extra arguments, see their model cards). `pooling`:
+#'     `"mask"` (default: output tokens or feature-map cells averaged over
+#'     the polygon's mask, weighted by its area in each patch), `"model"`
+#'     (the model's own pooled embedding, e.g. its class token) or `"mean"`
+#'     (all tokens averaged). `input_px`, `mean`, `std`: input size and
+#'     normalisation; `NULL` (default) uses the model's pretrained
+#'     configuration. `python_env`: the Python to use, as for
+#'     [doStardistSegmentation()], with `torch`, `timm` and `Pillow`.
+#'     `device` (`NULL`: CUDA, then MPS, then CPU) and `threads` (CPU
+#'     threads, default 1). Gated hub models need a Hugging Face token with
+#'     access. Please cite the model you use.}
+#'   \item{`"uni2"` (`uni2TileImageFeatParam`)}{UNI2-h (Chen et al. 2024), a
+#'     preset of `"timm"` with the model's architecture arguments, 224 px
+#'     input, ImageNet normalisation and mask pooling; the other `"timm"`
+#'     parameters apply.}
+#'   \item{`"custom"` (`customTileImageFeatParam`)}{`fun`: an R function
+#'     `function(tiles, masks, um_per_px, polys)` returning a polygons x
+#'     features matrix. `tiles` is an array polygons x pixels x pixels x
+#'     channels (RGB 0-255, white outside the image, for `channels = NULL`),
+#'     `masks` a logical array polygons x pixels x pixels, `polys` the
+#'     batch's polygons (`SpatVector`).}
+#' }
+#' A new engine is a class that contains `tileImageFeatParam` with an
+#' [analyzeData()] method for `x = "array"` (see [image_feat_methods]).
+#' @references
+#' Chen RJ, Ding T, Lu MY, et al. Towards a general-purpose foundation model
+#' for computational pathology. Nature Medicine 30, 850-862 (2024).
+#' \doi{10.1038/s41591-024-02857-3}
 #' @returns an `imageFeatParam`-inheriting object
 #' @examples
 #' p <- imageFeatParam("intensity", channels = c("DAPI", "CD3"))
 #' p$channels
 #' imageFeatParam("uni2", tile_um = 56)
+#' imageFeatParam("timm", model = "hf-hub:bioptimus/H-optimus-0",
+#'     model_args = list(init_values = 1e-5, dynamic_img_size = FALSE))
 #' @seealso [calculateImageFeatures()], [analyze_param]
 #' @md
 NULL
@@ -93,8 +134,12 @@ setClass("morphologyImageFeatParam", contains = "imageFeatParam")
 setClass("tileImageFeatParam", contains = c("VIRTUAL", "imageFeatParam"))
 
 #' @rdname image_feat_param
+#' @exportClass timmTileImageFeatParam
+setClass("timmTileImageFeatParam", contains = "tileImageFeatParam")
+
+#' @rdname image_feat_param
 #' @exportClass uni2TileImageFeatParam
-setClass("uni2TileImageFeatParam", contains = "tileImageFeatParam")
+setClass("uni2TileImageFeatParam", contains = "timmTileImageFeatParam")
 
 #' @rdname image_feat_param
 #' @exportClass customTileImageFeatParam
@@ -104,13 +149,14 @@ setClass("customTileImageFeatParam", contains = "tileImageFeatParam")
 #' @rdname image_feat_param
 #' @export
 imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
-        "custom"), ...) {
+        "timm", "custom"), ...) {
     method <- match.arg(tolower(method), c("intensity", "morphology", "uni2",
-        "custom"))
+        "timm", "custom"))
     switch(method,
         "intensity" = .image_feat_param_intensity(...),
         "morphology" = .image_feat_param_morphology(...),
         "uni2" = .image_feat_param_uni2(...),
+        "timm" = .image_feat_param_timm(...),
         "custom" = .image_feat_param_custom(...)
     )
 }
@@ -135,13 +181,47 @@ imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
     checkmate::assert_number(p$tile_um, lower = 0)
     checkmate::assert_int(p$batch_size, lower = 1L)
     checkmate::assert_int(p$block_px, lower = 1L)
+    if (!is.null(p$name)) {
+        checkmate::assert_string(p$name, pattern = "^[A-Za-z0-9_.-]+$")
+    }
     .image_feat_assert_channels(p$channels)
     p
 }
 
-.image_feat_param_uni2 <- function(...) {
-    p <- new("uni2TileImageFeatParam", param = list(...))
+# any timm model; `class` lets presets reuse the checks
+.image_feat_param_timm <- function(..., .class = "timmTileImageFeatParam") {
+    p <- new(.class, param = list(...))
+    checkmate::assert_string(p$model, min.chars = 1L)
+    p$model_args <- p$model_args %null% list()
+    checkmate::assert_list(p$model_args, names = "unique")
+    p$pooling <- match.arg(p$pooling %null% "mask", c("mask", "model",
+        "mean"))
+    checkmate::assert_int(p$input_px, lower = 1L, null.ok = TRUE)
+    checkmate::assert_numeric(p$mean, len = 3L, null.ok = TRUE)
+    checkmate::assert_numeric(p$std, len = 3L, lower = 0, null.ok = TRUE)
+    p$threads <- as.integer(p$threads %null% 1L)
+    checkmate::assert_int(p$threads, lower = 1L)
+    checkmate::assert_string(p$device, null.ok = TRUE)
+    p$name <- p$name %null% .image_feat_model_name(p$model)
     .image_feat_param_tile(p)
+}
+
+# UNI2-h as a timm preset (architecture from the model card)
+.image_feat_param_uni2 <- function(...) {
+    a <- list(...)
+    preset <- list(
+        model = "hf-hub:MahmoodLab/UNI2-h",
+        model_args = list(img_size = 224L, patch_size = 14L, depth = 24L,
+            num_heads = 24L, init_values = 1e-5, embed_dim = 1536L,
+            mlp_ratio = 2.66667 * 2, num_classes = 0L,
+            no_embed_class = TRUE, mlp_layer = "timm.layers.SwiGLUPacked",
+            act_layer = "torch.nn.SiLU", reg_tokens = 8L,
+            dynamic_img_size = TRUE),
+        input_px = 224L, mean = c(0.485, 0.456, 0.406),
+        std = c(0.229, 0.224, 0.225), pooling = "mask", name = "uni2")
+    for (nm in setdiff(names(preset), names(a))) a[[nm]] <- preset[[nm]]
+    do.call(.image_feat_param_timm, c(a, list(.class =
+        "uni2TileImageFeatParam")))
 }
 
 .image_feat_param_custom <- function(...) {
@@ -150,7 +230,15 @@ imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
         stop("[imageFeatParam] method 'custom' needs `fun`, a function of ",
             "(tiles, masks, um_per_px, polys).", call. = FALSE)
     }
+    p$name <- p$name %null% "custom"
     .image_feat_param_tile(p)
+}
+
+# "hf-hub:bioptimus/H-optimus-0" -> "h_optimus_0"
+.image_feat_model_name <- function(model) {
+    nm <- tolower(basename(sub("^[a-z-]+:", "", model)))
+    nm <- gsub("[^a-z0-9]+", "_", nm)
+    gsub("^_+|_+$", "", nm)
 }
 
 .image_feat_assert_channels <- function(channels) {
@@ -163,12 +251,14 @@ imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
     invisible()
 }
 
-# the method's name, used for feature types and recipes
+# the method's name, used for feature types and recipes; a tile model's is
+# its `name`
 .image_feat_method <- function(param) {
     if (methods::is(param, "intensityImageFeatParam")) return("intensity")
     if (methods::is(param, "morphologyImageFeatParam")) return("morphology")
-    if (methods::is(param, "uni2TileImageFeatParam")) return("uni2")
-    if (methods::is(param, "customTileImageFeatParam")) return("custom")
+    if (methods::is(param, "tileImageFeatParam") && !is.null(param$name)) {
+        return(param$name)
+    }
     class(param)[[1L]]
 }
 
@@ -198,9 +288,14 @@ setMethod("methodCitation", "uni2TileImageFeatParam", function(x, ...) {
 #' data they take an image (`giottoLargeImage` or `giottoAffineImage`) and
 #' polygons and return a polygons x features matrix (row names are polygon
 #' IDs; how it was made is in `attr(, "recipe")`). On a `giotto` object they
-#' read the polygons of `spat_unit` and the image `image_name` first.
+#' read the polygons of `spat_unit` and the image `image_name` first. Tile
+#' models are engines with a method on one batch of tiles (`x` an array),
+#' returning a tiles x features matrix; a new model is a param class
+#' containing `tileImageFeatParam` with such a method.
 #' @param x a `giottoLargeImage` (incl. `giottoAffineImage`), a
-#'   `giottoPolygon` or `SpatVector` (morphology), or a `giotto` object
+#'   `giottoPolygon` or `SpatVector` (morphology), a `giotto` object, or for
+#'   a tile model engine an array of tiles (tiles x pixels x pixels x
+#'   channels; see [image_feat_param])
 #' @param param an [image_feat_param] object
 #' @param polygons `giottoPolygon` (or polygon `SpatVector` with a
 #'   `poly_ID` column) in the object's frame
@@ -287,8 +382,8 @@ setMethod("analyzeData",
 
 # analyzeData(<image>, tileImageFeatParam) ####
 # Dispatches on the VIRTUAL tile class: tiles and masks come from
-# GiottoClass::imageTilePlan() and tilework; each engine only embeds them
-# (.image_feat_embed()).
+# GiottoClass::imageTilePlan() and tilework; each engine only embeds them,
+# through its own analyzeData(<array>, <engine param>) method.
 #' @rdname image_feat_methods
 #' @export
 setMethod("analyzeData",
@@ -301,11 +396,16 @@ setMethod("analyzeData",
         vmsg(.v = verbose, sprintf(paste(
             "[calculateImageFeatures] %d polygons, tiles of %d px",
             "(%.3g per px)"), length(ids), plan$tile_px, plan$um_per_px))
-        embed <- .image_feat_embedder(param)
         m <- NULL
         imageTileApply(plan, batch_size = param$batch_size,
             block = param$block_px, FUN = function(k, tiles, masks) {
-                f <- embed(tiles, masks, plan$um_per_px, polygons[][k])
+                f <- analyzeData(tiles, param, masks = masks,
+                    um_per_px = plan$um_per_px, polys = polygons[][k])
+                if (!is.matrix(f) || nrow(f) != length(k)) {
+                    stop("[calculateImageFeatures] a tile model must ",
+                        "return a polygons x features matrix with one row ",
+                        "per tile.", call. = FALSE)
+                }
                 if (is.null(m)) {
                     m <<- matrix(NA_real_, length(ids), ncol(f),
                         dimnames = list(ids, colnames(f) %null%
@@ -351,43 +451,76 @@ setMethod("analyzeData",
 
 
 # engines ####
+# analyzeData(<array>, <tile model param>): one batch of tiles in, a tiles x
+# features matrix out. Tiles and masks are as described in ?image_feat_param.
 
-# A function(tiles, masks, um_per_px, polys) -> polygons x features matrix.
-.image_feat_embedder <- function(param) {
-    if (methods::is(param, "customTileImageFeatParam")) return(param$fun)
-    if (methods::is(param, "uni2TileImageFeatParam")) {
-        return(.image_feat_embedder_uni2(param))
+#' @rdname image_feat_methods
+#' @param masks logical array tiles x pixels x pixels: each tile's own
+#'   polygon (tile model engines)
+#' @param um_per_px numeric. the tiles' pixel size, in the polygons' units
+#' @param polys `SpatVector` of the batch's polygons, in the object's frame
+#' @md
+#' @export
+setMethod("analyzeData",
+    signature(x = "array", param = "customTileImageFeatParam"),
+    function(x, param, masks = NULL, um_per_px = NULL, polys = NULL, ...) {
+        as.matrix(param$fun(x, masks, um_per_px, polys))
     }
-    stop("[calculateImageFeatures] no engine for ", class(param)[[1L]],
-        call. = FALSE)
+)
+
+#' @rdname image_feat_methods
+#' @export
+setMethod("analyzeData",
+    signature(x = "array", param = "timmTileImageFeatParam"),
+    function(x, param, masks = NULL, ...) {
+        if (length(dim(x)) != 4L || dim(x)[[4L]] != 3L) {
+            stop("[calculateImageFeatures] '", .image_feat_method(param),
+                "' needs RGB tiles (3 channels).", call. = FALSE)
+        }
+        mod <- .image_feat_timm_module(param)
+        key <- mod$load(param$model, .image_feat_timm_args(param$model_args),
+            device = param$device, threads = param$threads)
+        if (!is.integer(x)) {
+            x <- round(x)
+            storage.mode(x) <- "integer"
+        }
+        out <- mod$embed(key,
+            reticulate::r_to_py(x)$astype("uint8"),
+            if (is.null(masks)) NULL else reticulate::r_to_py(masks),
+            input_px = param$input_px,
+            mean = if (is.null(param$mean)) NULL else as.list(param$mean),
+            std = if (is.null(param$std)) NULL else as.list(param$std),
+            pooling = param$pooling)
+        out <- matrix(as.numeric(out), nrow = dim(x)[1L])
+        colnames(out) <- paste0("f", seq_len(ncol(out)))
+        out
+    }
+)
+
+# The Python module, imported once per session (Python caches it, and
+# the module keeps each loaded model).
+.image_feat_timm_module <- function(param) {
+    set_giotto_python_path(param$python_env)
+    package_check(c("torch", "timm", "PIL"),
+        repository = c("pip:torch", "pip:timm", "pip:Pillow"))
+    reticulate::import_from_path("image_features_timm",
+        path = system.file("python", package = "Giotto"))
 }
 
-# UNI2-h through reticulate. The model is loaded once, on the first batch.
-.image_feat_embedder_uni2 <- function(param) {
-    mod <- NULL
-    function(tiles, masks, um_per_px, polys) {
-        if (dim(tiles)[4L] != 3L) {
-            stop("[calculateImageFeatures] uni2 needs 3 (RGB) channels.",
-                call. = FALSE)
+# model_args for timm.create_model(): strings naming a Python object
+# ("timm.layers.SwiGLUPacked", "torch.nn.SiLU") become that object; whole
+# numbers stay integers
+.image_feat_timm_args <- function(args) {
+    lapply(args, function(v) {
+        if (is.character(v) && length(v) == 1L &&
+                grepl("^(timm|torch)(\\.[A-Za-z_][A-Za-z0-9_]*)+$", v)) {
+            parts <- strsplit(v, ".", fixed = TRUE)[[1L]]
+            obj <- reticulate::import(paste(utils::head(parts, -1L),
+                collapse = "."))
+            return(obj[[utils::tail(parts, 1L)]])
         }
-        if (is.null(mod)) {
-            set_giotto_python_path(param$python_env)
-            package_check(c("torch", "timm", "PIL"),
-                repository = c("pip:torch", "pip:timm", "pip:Pillow"))
-            mod <<- reticulate::import_from_path("image_features_uni2",
-                path = system.file("python", package = "Giotto"))
-            mod$load()
-        }
-        if (!is.integer(tiles)) {
-            tiles <- round(tiles)
-            storage.mode(tiles) <- "integer"
-        }
-        out <- mod$embed(
-            reticulate::r_to_py(tiles)$astype("uint8"),
-            reticulate::r_to_py(masks)
-        )
-        matrix(as.numeric(out), nrow = dim(tiles)[1L])
-    }
+        v
+    })
 }
 
 

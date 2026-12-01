@@ -7,6 +7,8 @@
 \alias{analyzeData,SpatVector,morphologyImageFeatParam-method}
 \alias{analyzeData,giottoLargeImage,tileImageFeatParam-method}
 \alias{analyzeData,giotto,imageFeatParam-method}
+\alias{analyzeData,array,customTileImageFeatParam-method}
+\alias{analyzeData,array,timmTileImageFeatParam-method}
 \title{Image features of polygons: the analyzeData methods}
 \usage{
 \S4method{analyzeData}{giottoLargeImage,intensityImageFeatParam}(x, param, polygons, verbose = NULL, ...)
@@ -18,10 +20,16 @@
 \S4method{analyzeData}{giottoLargeImage,tileImageFeatParam}(x, param, polygons, verbose = NULL, ...)
 
 \S4method{analyzeData}{giotto,imageFeatParam}(x, param, spat_unit = NULL, image_name = NULL, verbose = NULL, ...)
+
+\S4method{analyzeData}{array,customTileImageFeatParam}(x, param, masks = NULL, um_per_px = NULL, polys = NULL, ...)
+
+\S4method{analyzeData}{array,timmTileImageFeatParam}(x, param, masks = NULL, ...)
 }
 \arguments{
 \item{x}{a \code{giottoLargeImage} (incl. \code{giottoAffineImage}), a
-\code{giottoPolygon} or \code{SpatVector} (morphology), or a \code{giotto} object}
+\code{giottoPolygon} or \code{SpatVector} (morphology), a \code{giotto} object, or for
+a tile model engine an array of tiles (tiles x pixels x pixels x
+channels; see \link{image_feat_param})}
 
 \item{param}{an \link{image_feat_param} object}
 
@@ -35,6 +43,13 @@
 \item{spat_unit}{spatial unit whose polygons are featurised}
 
 \item{image_name}{name of the image (not needed for morphology)}
+
+\item{masks}{logical array tiles x pixels x pixels: each tile's own
+polygon (tile model engines)}
+
+\item{um_per_px}{numeric. the tiles' pixel size, in the polygons' units}
+
+\item{polys}{\code{SpatVector} of the batch's polygons, in the object's frame}
 }
 \value{
 numeric matrix, polygons x features
@@ -44,7 +59,10 @@ The \code{\link[=analyzeData]{analyzeData()}} methods behind \code{\link[=calcul
 data they take an image (\code{giottoLargeImage} or \code{giottoAffineImage}) and
 polygons and return a polygons x features matrix (row names are polygon
 IDs; how it was made is in \code{attr(, "recipe")}). On a \code{giotto} object they
-read the polygons of \code{spat_unit} and the image \code{image_name} first.
+read the polygons of \code{spat_unit} and the image \code{image_name} first. Tile
+models are engines with a method on one batch of tiles (\code{x} an array),
+returning a tiles x features matrix; a new model is a param class
+containing \code{tileImageFeatParam} with such a method.
 }
 \examples{
 r <- terra::rast(nrows = 50, ncols = 50, nlyrs = 2, vals = runif(5000),

@@ -89,6 +89,39 @@ test_that("imageFeatParam builds one class per method with defaults", {
     expect_error(imageFeatParam("nope"), "should be one of")
 })
 
+test_that("tile models: timm params, the uni2 preset and model names", {
+    p <- imageFeatParam("timm", model = "hf-hub:bioptimus/H-optimus-0")
+    expect_s4_class(p, "timmTileImageFeatParam")
+    expect_identical(p$name, "h_optimus_0")
+    expect_identical(p$pooling, "mask")
+    expect_identical(p$model_args, list())
+    expect_null(p$input_px) # from the model's pretrained configuration
+    expect_identical(Giotto:::.image_feat_method(p), "h_optimus_0")
+    expect_error(imageFeatParam("timm"), "model")
+    expect_error(imageFeatParam("timm", model = "x", pooling = "max"),
+        "should be one of")
+    expect_error(imageFeatParam("timm", model = "x", name = "a b"))
+    u <- imageFeatParam("uni2", pooling = "model", python_env = "py")
+    expect_s4_class(u, "timmTileImageFeatParam")
+    expect_s4_class(u, "uni2TileImageFeatParam")
+    expect_identical(u$model, "hf-hub:MahmoodLab/UNI2-h")
+    expect_identical(u$pooling, "model") # preset values can be overridden
+    expect_identical(u$input_px, 224L)
+    expect_identical(u$name, "uni2")
+    expect_identical(imageFeatParam("custom", fun = .centre_model)$name,
+        "custom")
+})
+
+# an engine defined outside Giotto: a class and one analyzeData() method
+setClass("meanTestTileParam", contains = "tileImageFeatParam")
+setMethod("analyzeData", signature(x = "array",
+    param = "meanTestTileParam"), function(x, param, masks = NULL, ...) {
+        n <- dim(x)[1L]
+        cbind(mean_in_mask = vapply(seq_len(n), function(k) {
+            mean(x[k, , , 1L][masks[k, , ]])
+        }, numeric(1L)))
+    })
+
 # plain-data methods ####
 
 test_that("analyzeData works on a bare image and polygons", {
@@ -115,6 +148,16 @@ test_that("a method must return the polygons x features contract", {
     bad <- function(tiles, masks, um_per_px, polys) cbind(a = 1, a = 2)
     expect_error(analyzeData(f$img, imageFeatParam("custom", fun = bad,
         tile_um = 10), polygons = f$polys), "polygons x features")
+})
+
+test_that("a tile model from another package plugs in", {
+    f <- .img_fixture()
+    p <- new("meanTestTileParam", param = list(tile_um = 20,
+        batch_size = 2L, block_px = 2048L, name = "meantest"))
+    m <- analyzeData(f$img, p, polygons = f$polys)
+    expect_identical(rownames(m), paste0("n", 1:4))
+    expect_equal(unname(m[, 1]), f$cols[, 1])
+    expect_identical(attr(m, "recipe")$method, "meantest")
 })
 
 # tiles ####

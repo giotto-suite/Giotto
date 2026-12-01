@@ -26,8 +26,11 @@
 #' * `calculateMorphology()`: shape of each polygon (area, perimeter,
 #'   circularity, elongation) in the object's units; no image needed.
 #' * `calculateImageEmbedding()`: a model on a square tile of the image
-#'   centred on each polygon: `"uni2"` (the UNI2-h pathology foundation
-#'   model, Chen et al. 2024) or your own function of the tiles and masks.
+#'   centred on each polygon, pooled over the polygon's mask: `"uni2"` (the
+#'   UNI2-h pathology foundation model, Chen et al. 2024), any other model
+#'   the Python package `timm` can build (e.g.
+#'   `"hf-hub:bioptimus/H-optimus-0"`), your own R function of the tiles and
+#'   masks, or a tile model param from another package.
 #'
 #' Works on `giottoLargeImage` and `giottoAffineImage`. An affine image is
 #' read through its transform: the polygons are mapped into the image's own
@@ -37,13 +40,15 @@
 #' @param spat_unit spatial unit whose polygons are featurised
 #' @param image_name name of the image (`giottoLargeImage` or
 #'   `giottoAffineImage`). Not needed for morphology.
-#' @param method `"intensity"` (default), `"morphology"`, `"uni2"`, or a
-#'   function of tiles and masks (see [image_feat_param]). Ignored when
-#'   `param` is given.
+#' @param method `"intensity"` (default), `"morphology"`, `"uni2"`,
+#'   `"timm"` (with `model = `), or a function of tiles and masks (see
+#'   [image_feat_param]). Ignored when `param` is given.
 #' @param param an [image_feat_param] object; built from `method` and `...`
 #'   when `NULL`.
 #' @param feat_type feature type to store the features under. `NULL`
-#'   (default) uses `"image_<method>"` (`"image_custom"` for a function), so
+#'   (default) uses `"image_<method>"` (for a tile model, `"image_<name>"`:
+#'   `"image_uni2"`, `"image_h_optimus_0"` for
+#'   `"hf-hub:bioptimus/H-optimus-0"`, `"image_custom"` for a function), so
 #'   features of different methods do not mix.
 #' @param name name of the expression values (default `"raw"`)
 #' @param add_centroids logical. Add the polygons' centroids as spatial
@@ -68,7 +73,7 @@
 #' Chen RJ, Ding T, Lu MY, et al. Towards a general-purpose foundation model
 #' for computational pathology. Nat Med 30, 850-862 (2024).
 #' \doi{10.1038/s41591-024-02857-3}. Please cite it when you use
-#' `"uni2"`.
+#' `"uni2"`, and the paper of any other model you use.
 #' @seealso [image_feat_param], [image_feat_methods], [calculateOverlap()],
 #'   [imageTilePlan()]
 #' @examples
@@ -86,7 +91,7 @@
 calculateImageFeatures <- function(gobject,
         spat_unit = NULL,
         image_name = NULL,
-        method = c("intensity", "morphology", "uni2"),
+        method = c("intensity", "morphology", "uni2", "timm"),
         param = NULL,
         feat_type = NULL,
         name = "raw",
@@ -144,25 +149,36 @@ calculateMorphology <- function(gobject, spat_unit = NULL, feat_type = NULL,
 }
 
 #' @rdname calculateImageFeatures
-#' @param model `"uni2"` or a function `function(tiles, masks, um_per_px,
-#'   polys)` returning a polygons x features matrix (see [image_feat_param])
+#' @param model the tile model: `"uni2"`; any other character is a `timm`
+#'   model name (e.g. `"hf-hub:bioptimus/H-optimus-0"`; pass `model_args`,
+#'   `pooling` and the like through `...`); a function `function(tiles,
+#'   masks, um_per_px, polys)` returning a polygons x features matrix; or a
+#'   tile model param (`tileImageFeatParam`, e.g. from another package),
+#'   used as is. See [image_feat_param].
 #' @param tile_um numeric. side of the tile centred on each polygon, in the
 #'   polygons' units (microns)
 #' @param batch_size integer. tiles per call of the model
-#' @param python_env Python environment for `"uni2"`, as for
-#'   [doStardistSegmentation()]
+#' @param python_env Python environment for `timm` models (incl.
+#'   `"uni2"`), as for [doStardistSegmentation()]
 #' @export
 calculateImageEmbedding <- function(gobject, spat_unit = NULL, image_name,
         model = "uni2", channels = NULL, tile_um = 112, batch_size = 64L,
         python_env = NULL, feat_type = NULL, name = "raw",
         add_centroids = TRUE, return_gobject = TRUE, verbose = NULL, ...) {
-    param <- if (is.function(model)) {
-        imageFeatParam("custom", fun = model, channels = channels,
-            tile_um = tile_um, batch_size = batch_size, ...)
+    tile <- list(channels = channels, tile_um = tile_um,
+        batch_size = batch_size)
+    param <- if (methods::is(model, "tileImageFeatParam")) {
+        model
+    } else if (is.function(model)) {
+        do.call(imageFeatParam, c(list("custom", fun = model), tile,
+            list(...)))
+    } else if (identical(model, "uni2")) {
+        do.call(imageFeatParam, c(list("uni2", python_env = python_env),
+            tile, list(...)))
     } else {
-        imageFeatParam(match.arg(model, "uni2"), channels = channels,
-            tile_um = tile_um, batch_size = batch_size,
-            python_env = python_env, ...)
+        checkmate::assert_string(model, min.chars = 1L)
+        do.call(imageFeatParam, c(list("timm", model = model,
+            python_env = python_env), tile, list(...)))
     }
     gobject <- .image_feat_run(gobject, param, spat_unit = spat_unit,
         image_name = image_name, feat_type = feat_type, name = name,

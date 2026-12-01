@@ -11,7 +11,7 @@ calculateImageFeatures(
   gobject,
   spat_unit = NULL,
   image_name = NULL,
-  method = c("intensity", "morphology", "uni2"),
+  method = c("intensity", "morphology", "uni2", "timm"),
   param = NULL,
   feat_type = NULL,
   name = "raw",
@@ -69,15 +69,17 @@ calculateImageEmbedding(
 \item{image_name}{name of the image (\code{giottoLargeImage} or
 \code{giottoAffineImage}). Not needed for morphology.}
 
-\item{method}{\code{"intensity"} (default), \code{"morphology"}, \code{"uni2"}, or a
-function of tiles and masks (see \link{image_feat_param}). Ignored when
-\code{param} is given.}
+\item{method}{\code{"intensity"} (default), \code{"morphology"}, \code{"uni2"},
+\code{"timm"} (with \verb{model = }), or a function of tiles and masks (see
+\link{image_feat_param}). Ignored when \code{param} is given.}
 
 \item{param}{an \link{image_feat_param} object; built from \code{method} and \code{...}
 when \code{NULL}.}
 
 \item{feat_type}{feature type to store the features under. \code{NULL}
-(default) uses \code{"image_<method>"} (\code{"image_custom"} for a function), so
+(default) uses \code{"image_<method>"} (for a tile model, \code{"image_<name>"}:
+\code{"image_uni2"}, \code{"image_h_optimus_0"} for
+\code{"hf-hub:bioptimus/H-optimus-0"}, \code{"image_custom"} for a function), so
 features of different methods do not mix.}
 
 \item{name}{name of the expression values (default \code{"raw"})}
@@ -100,16 +102,20 @@ channels for intensity; the image as RGB for embeddings.}
 \item{fun}{statistic per polygon and channel (default `"mean"`), as for
 `exactextractr::exact_extract()`}
 
-\item{model}{`"uni2"` or a function `function(tiles, masks, um_per_px,
-polys)` returning a polygons x features matrix (see [image_feat_param])}
+\item{model}{the tile model: `"uni2"`; any other character is a `timm`
+model name (e.g. `"hf-hub:bioptimus/H-optimus-0"`; pass `model_args`,
+`pooling` and the like through `...`); a function `function(tiles,
+masks, um_per_px, polys)` returning a polygons x features matrix; or a
+tile model param (`tileImageFeatParam`, e.g. from another package),
+used as is. See [image_feat_param].}
 
 \item{tile_um}{numeric. side of the tile centred on each polygon, in the
 polygons' units (microns)}
 
 \item{batch_size}{integer. tiles per call of the model}
 
-\item{python_env}{Python environment for `"uni2"`, as for
-[doStardistSegmentation()]}
+\item{python_env}{Python environment for `timm` models (incl.
+`"uni2"`), as for [doStardistSegmentation()]}
 }
 \value{
 the giotto object with expression \code{name} of \code{spat_unit} and
@@ -136,8 +142,11 @@ H&E.
 \item \code{calculateMorphology()}: shape of each polygon (area, perimeter,
 circularity, elongation) in the object's units; no image needed.
 \item \code{calculateImageEmbedding()}: a model on a square tile of the image
-centred on each polygon: \code{"uni2"} (the UNI2-h pathology foundation
-model, Chen et al. 2024) or your own function of the tiles and masks.
+centred on each polygon, pooled over the polygon's mask: \code{"uni2"} (the
+UNI2-h pathology foundation model, Chen et al. 2024), any other model
+the Python package \code{timm} can build (e.g.
+\code{"hf-hub:bioptimus/H-optimus-0"}), your own R function of the tiles and
+masks, or a tile model param from another package.
 }
 
 Works on \code{giottoLargeImage} and \code{giottoAffineImage}. An affine image is
@@ -166,7 +175,7 @@ g <- calculateImageFeatures(g, spat_unit = "cell", image_name = "mif",
 Chen RJ, Ding T, Lu MY, et al. Towards a general-purpose foundation model
 for computational pathology. Nat Med 30, 850-862 (2024).
 \doi{10.1038/s41591-024-02857-3}. Please cite it when you use
-\code{"uni2"}.
+\code{"uni2"}, and the paper of any other model you use.
 }
 \seealso{
 \link{image_feat_param}, \link{image_feat_methods}, \code{\link[=calculateOverlap]{calculateOverlap()}},

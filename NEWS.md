@@ -112,9 +112,12 @@ Requires GiottoClass 0.8.0.
   `calculateImageIntensity()` (coverage-weighted statistic per channel
   through `calculateOverlap()`, any number of channels),
   `calculateMorphology()` (area, perimeter, circularity, elongation in
-  microns) and `calculateImageEmbedding()` (`"uni2"`, the UNI2-h pathology
-  model through Python, or any function of tiles centred on each polygon
-  and their masks), with `calculateImageFeatures()` as the umbrella.
+  microns) and `calculateImageEmbedding()` (a model on tiles centred on
+  each polygon, pooled over its mask: any model the Python package `timm`
+  builds, such as Hugging Face pathology models, with `"uni2"` (UNI2-h) as
+  a preset; an R function of the tiles and masks; or a tile param from
+  another package, since each engine is an `analyzeData()` method on the
+  tile array), with `calculateImageFeatures()` as the umbrella.
   Each method is an `imageFeatParam()` with `analyzeData()` methods on
   plain images and polygons (no giotto object needed) and on a giotto
   object. Tiles come from `GiottoClass::imageTilePlan()` (tilework); affine

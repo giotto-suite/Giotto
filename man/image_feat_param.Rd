@@ -7,16 +7,20 @@
 \alias{intensityImageFeatParam-class}
 \alias{morphologyImageFeatParam-class}
 \alias{tileImageFeatParam-class}
+\alias{timmTileImageFeatParam-class}
 \alias{uni2TileImageFeatParam-class}
 \alias{customTileImageFeatParam-class}
 \alias{imageFeatParam}
 \title{Image feature params}
 \usage{
-imageFeatParam(method = c("intensity", "morphology", "uni2", "custom"), ...)
+imageFeatParam(
+  method = c("intensity", "morphology", "uni2", "timm", "custom"),
+  ...
+)
 }
 \arguments{
-\item{method}{character. \code{"intensity"}, \code{"morphology"}, \code{"uni2"} or
-\code{"custom"}.}
+\item{method}{character. \code{"intensity"}, \code{"morphology"}, \code{"uni2"},
+\code{"timm"} or \code{"custom"}.}
 
 \item{...}{method-specific parameters; see Details.}
 }
@@ -43,30 +47,63 @@ morphology (\code{morphologyImageFeatParam}): no parameters. Area, perimeter,
 circularity (\eqn{4 \pi A / P^2}) and elongation (square root of the ratio
 of the eigenvalues of the vertex covariance), in the polygons' units.
 
-tile models (\code{uni2TileImageFeatParam}, \code{customTileImageFeatParam}):
+tile models: a square tile centred on each polygon, with the polygon's
+mask, goes through a model. Shared parameters:
 \describe{
-\item{\code{tile_um}}{side of the square tile centred on each polygon, in the
-polygons' units (default 112).}
+\item{\code{tile_um}}{side of the tile, in the polygons' units (default
+112).}
 \item{\code{channels}}{image layers; \code{NULL} (default) = the image as RGB (a
 single channel is repeated, only the first three of more are used).}
 \item{\code{batch_size}}{tiles per call of the model (default 64).}
 \item{\code{block_px}}{tiles are cut from windows of about this many image
 pixels square, read once each (default 2048).}
-\item{\code{fun}}{custom only: \verb{function(tiles, masks, um_per_px, polys)}
-returning a polygons x features matrix. \code{tiles} is an array polygons
-x pixels x pixels x channels (RGB 0-255, white outside the image, for
-\code{channels = NULL}), \code{masks} a logical array polygons x pixels x
-pixels, \code{polys} the batch's polygons (\code{SpatVector}).}
-\item{\code{python_env}}{uni2 only: the Python to use, as for
-\code{\link[=doStardistSegmentation]{doStardistSegmentation()}}. The model is UNI2-h
-(\code{hf-hub:MahmoodLab/UNI2-h}, gated on Hugging Face), with \code{torch},
-\code{timm} and \code{Pillow}.}
+\item{\code{name}}{short name of the model, used for the default feature
+type \code{"image_<name>"}.}
 }
+Engines:
+\describe{
+\item{\code{"timm"} (\code{timmTileImageFeatParam})}{any model the Python package
+\code{timm} can build: Hugging Face hub models such as
+\code{"hf-hub:MahmoodLab/UNI2-h"}, \code{"hf-hub:bioptimus/H-optimus-0"},
+\code{"hf-hub:paige-ai/Virchow2"} or \code{"hf-hub:owkin/phikon-v2"}, and timm's
+own architectures. \code{model} (required): the timm model name.
+\code{model_args}: named list passed to \code{timm.create_model()} (some hub
+models need extra arguments, see their model cards). \code{pooling}:
+\code{"mask"} (default: output tokens or feature-map cells averaged over
+the polygon's mask, weighted by its area in each patch), \code{"model"}
+(the model's own pooled embedding, e.g. its class token) or \code{"mean"}
+(all tokens averaged). \code{input_px}, \code{mean}, \code{std}: input size and
+normalisation; \code{NULL} (default) uses the model's pretrained
+configuration. \code{python_env}: the Python to use, as for
+\code{\link[=doStardistSegmentation]{doStardistSegmentation()}}, with \code{torch}, \code{timm} and \code{Pillow}.
+\code{device} (\code{NULL}: CUDA, then MPS, then CPU) and \code{threads} (CPU
+threads, default 1). Gated hub models need a Hugging Face token with
+access. Please cite the model you use.}
+\item{\code{"uni2"} (\code{uni2TileImageFeatParam})}{UNI2-h (Chen et al. 2024), a
+preset of \code{"timm"} with the model's architecture arguments, 224 px
+input, ImageNet normalisation and mask pooling; the other \code{"timm"}
+parameters apply.}
+\item{\code{"custom"} (\code{customTileImageFeatParam})}{\code{fun}: an R function
+\verb{function(tiles, masks, um_per_px, polys)} returning a polygons x
+features matrix. \code{tiles} is an array polygons x pixels x pixels x
+channels (RGB 0-255, white outside the image, for \code{channels = NULL}),
+\code{masks} a logical array polygons x pixels x pixels, \code{polys} the
+batch's polygons (\code{SpatVector}).}
+}
+A new engine is a class that contains \code{tileImageFeatParam} with an
+\code{\link[=analyzeData]{analyzeData()}} method for \code{x = "array"} (see \link{image_feat_methods}).
 }
 \examples{
 p <- imageFeatParam("intensity", channels = c("DAPI", "CD3"))
 p$channels
 imageFeatParam("uni2", tile_um = 56)
+imageFeatParam("timm", model = "hf-hub:bioptimus/H-optimus-0",
+    model_args = list(init_values = 1e-5, dynamic_img_size = FALSE))
+}
+\references{
+Chen RJ, Ding T, Lu MY, et al. Towards a general-purpose foundation model
+for computational pathology. Nature Medicine 30, 850-862 (2024).
+\doi{10.1038/s41591-024-02857-3}
 }
 \seealso{
 \code{\link[=calculateImageFeatures]{calculateImageFeatures()}}, \link{analyze_param}
