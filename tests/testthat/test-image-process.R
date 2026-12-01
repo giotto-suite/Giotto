@@ -78,6 +78,20 @@ test_that("af_subtract subtracts, clips at 0 and can drop the AF layers", {
         pmax(v[, "CD3"] - 2 * v[, "AF1"], 0))
 })
 
+test_that("a leading select reads only its layers and stays in the history", {
+    img <- .mif_img()
+    out <- processData(img, list(imageProcessParam("select",
+        channels = c("CD3", "AF1")), imageProcessParam("gamma", gamma = 1,
+        max = 4000)), datatype = "FLT4S")
+    expect_equal(names(out), c("CD3", "AF1"))
+    expect_equal(unname(.vals(out)), unname(.vals(img)[, c("CD3", "AF1")]),
+        tolerance = 1e-5)
+    expect_equal(imageMetadata(out)$history[[1L]]$op, c("select", "gamma"))
+    expect_error(processData(img, list(imageProcessParam("select",
+        channels = "nope"), imageProcessParam("gamma", gamma = 1))),
+        "not found")
+})
+
 test_that("select keeps, orders and renames layers", {
     img <- .mif_img()
     out <- processData(img, imageProcessParam("select",

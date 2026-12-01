@@ -962,6 +962,20 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
     package_check("tilework", repository = "github:drieslab/tilework")
     route <- match.arg(route)
     r <- x@raster_object
+    params_in <- params
+    # a leading select is a read: only those layers are read from disk
+    layers <- NULL
+    if (inherits(params[[1L]], "selectImageProcessParam")) {
+        layers <- params[[1L]]$channels
+        miss <- setdiff(layers, names(r))
+        if (length(miss)) {
+            stop("[select] layers not found: ", toString(miss),
+                call. = FALSE)
+        }
+        if (is.null(params[[1L]]$names) && length(params) > 1L) {
+            params <- params[-1L]
+        }
+    }
     ops <- lapply(params, asPixelOp, x = x)
     name <- name %null% objName(x)
     if (is.null(filename)) {
@@ -974,6 +988,7 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
     vmsg(.v = verbose, sprintf("processing image '%s' -> %s",
         objName(x), filename))
     res <- tilework::rasterApply(r, ops, filename = filename,
+        layers = layers,
         route = route, datatype = datatype, tile_size = tile_size,
         memory_gb = memory_gb, parallel_params = parallel_params,
         stats = stats)
@@ -991,8 +1006,9 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
             data.frame(name = new_names)
     }
     record <- list(
-        op = vapply(ops, function(o) o@name, character(1L)),
-        params = lapply(params, function(p) {
+        op = c(if (length(params_in) > length(params)) "select",
+            vapply(ops, function(o) o@name, character(1L))),
+        params = lapply(params_in, function(p) {
             pl <- p@param
             pl[!vapply(pl, function(e) is.function(e) ||
                 inherits(e, c("giottoLargeImage", "SpatRaster")),
