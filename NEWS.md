@@ -200,6 +200,10 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `runPCA()` and `reduceData(<matrix>, pcaParam())` with scaling leave out
+  features with zero variance, with a warning naming them. Scaling divided them
+  by 0, which filled the matrix with NaN and failed the PCA or later steps
+  (for example image embeddings with ReLU features that are 0 in every cell).
 - `runNMF()` works on disk-backed (GiottoDisk) expression: the selected
   features are read into memory before the factorization.
 - Giotto installs from source on Windows again. A leftover configure script

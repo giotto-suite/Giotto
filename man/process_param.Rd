@@ -87,7 +87,8 @@ two-stage convention). Default `100`.}
 
 \item{center}{logical. Center columns. Default `TRUE`.}
 
-\item{scale}{logical. Scale columns by SD. Default `TRUE`. Streaming
+\item{scale}{logical. Scale features by SD. Default `TRUE`. Features
+with zero variance are left out with a warning. Streaming
 backends (parquetExprStore) ignore this — scaling densifies the
 matrix and is incompatible with O(N*k) streaming.}
 

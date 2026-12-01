@@ -45,7 +45,8 @@ runPCA(
 
 \item{center}{center data first (default = TRUE)}
 
-\item{scale_unit}{scale features before PCA (default = TRUE)}
+\item{scale_unit}{scale features before PCA (default = TRUE). Features
+with zero variance cannot be scaled; they are left out with a warning.}
 
 \item{ncp}{number of principal components to calculate (see details)}
 
