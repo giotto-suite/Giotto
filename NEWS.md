@@ -86,6 +86,11 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- `filterParam("variance")` removes features without variance across cells
+  (or with variance up to `min_var`) and keeps every cell. `filterGiotto()`
+  takes it through a new `param` argument, which replaces the detection
+  thresholds. Use it on continuous features such as image embeddings before
+  `runPCA()`.
 - `runHMRF()` and `runNeighborhoodPCA()` declare their papers
   (`methodCitation()`; Zhu et al. 2018 and BANKSY, Singhal et al. 2024): the
   citation is shown once per session and `objCitations()` lists it.

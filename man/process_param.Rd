@@ -24,6 +24,7 @@
 \alias{adjustParam}
 \alias{thresholdParam}
 \alias{defaultFilterParam-class}
+\alias{varianceFilterParam-class}
 \alias{filterParam}
 \alias{pcaParam-class}
 \alias{irlbaPcaParam-class}
@@ -46,6 +47,7 @@ filterParam(
   expression_threshold = 1,
   feat_det_in_min_cells = 100,
   min_det_feats_per_cell = 100,
+  min_var = 0,
   ...
 )
 
@@ -73,15 +75,18 @@ heuristics.}
 \item{\dots}{(optional) Additional named parameters relevant to the param
 class.}
 
-\item{expression_threshold}{numeric. A value `>= expression_threshold`
-counts as detected. Default `1`.}
+\item{expression_threshold}{numeric. A value \verb{>= expression_threshold}
+counts as detected. Default \code{1}. \code{method = "default"} only.}
 
 \item{feat_det_in_min_cells}{integer. Keep features detected in at least
-this many cells. Default `100`.}
+this many cells. Default \code{100}. \code{method = "default"} only.}
 
 \item{min_det_feats_per_cell}{integer. Keep cells with at least this many
 detected features (counted only over kept features — Giotto's
-two-stage convention). Default `100`.}
+two-stage convention). Default \code{100}. \code{method = "default"} only.}
+
+\item{min_var}{numeric. Keep features with a variance above this value.
+Default \code{0} keeps every feature that varies at all. \code{method = "variance"} only.}
 
 \item{ncp}{number of components. Default `50`.}
 
@@ -113,7 +118,7 @@ or testing the substrate's method selection. Default `FALSE`.}
 \item{...}{reserved.}
 }
 \value{
-A `defaultFilterParam` object.
+A \code{defaultFilterParam} or \code{varianceFilterParam} object.
 
 Concrete `pcaParam` subclass object.
 }
@@ -126,12 +131,19 @@ respectively.
 Requested operations are generated as method-specific param classes that
 contain all the parameters needed to perform them, editable through \verb{$<-}.
 
-Construct a `filterParam` carrying the cell + feature filter thresholds
-used by [filterGiotto()]. `filterGiotto` builds this internally; direct
+Construct a \code{filterParam} carrying the cell + feature filter thresholds
+used by \code{\link[=filterGiotto]{filterGiotto()}}. \code{filterGiotto} builds this internally; direct
 use is only needed when computing masks on a standalone matrix.
 
-Returns a `list(feats_keep, cells_keep)` of character ID vectors when
-passed to [filterData()].
+Returns a \code{list(feats_keep, cells_keep)} of character ID vectors when
+passed to \code{\link[GiottoClass:filterData]{filterData()}}.
+
+\code{filterParam(method = "default")} is Giotto's two-stage detection filter
+(\code{expression_threshold}, \code{feat_det_in_min_cells},
+\code{min_det_feats_per_cell}). \code{filterParam(method = "variance")} removes
+features whose variance across cells is at most \code{min_var} (or undefined)
+and keeps every cell; use it for continuous features such as image
+embeddings, where detection thresholds do not apply.
 
 Construct a `pcaParam` for use with [reduceData()]. `runPCA()` builds
 these internally; direct use is only needed when computing PCA on a
@@ -196,6 +208,11 @@ and rasters)
 p <- filterParam(expression_threshold = 1,
                   feat_det_in_min_cells = 5,
                   min_det_feats_per_cell = 3)
+
+# drop features that are constant across cells
+m <- rbind(a = 1:3, b = c(2, 2, 2), c = c(0, 1, 0))
+colnames(m) <- c("cell1", "cell2", "cell3")
+filterData(m, filterParam("variance"))
 p <- pcaParam("random", ncp = 30)
 p_auto <- pcaParam("auto", ncp = 30)  # substrate picks the flavor
 # Inspect the substrate's choice without running PCA:
