@@ -21,7 +21,8 @@ filterGiotto(
   tag_cell_name = "tag",
   tag_feats = FALSE,
   tag_feats_name = "tag",
-  verbose = TRUE
+  verbose = TRUE,
+  param = NULL
 )
 }
 \arguments{
@@ -66,6 +67,12 @@ remove results to selected feat_types}
 \item{tag_feats_name}{column name for tagged features in metadata}
 
 \item{verbose}{verbose}
+
+\item{param}{optional \code{\link[=filterParam]{filterParam()}} that replaces the
+\code{expression_threshold}, \code{feat_det_in_min_cells} and
+\code{min_det_feats_per_cell} arguments. For example \code{filterParam("variance")}
+removes features that are constant across cells (and keeps all cells),
+which suits continuous features such as image embeddings.}
 }
 \value{
 giotto object
@@ -88,4 +95,7 @@ feat_det_in_min_cells. This behavior is explained in detail here:
 g <- GiottoData::loadGiottoMini("visium")
 
 filterGiotto(g)
+
+# remove features without variance, keep all cells
+filterGiotto(g, param = filterParam("variance"))
 }

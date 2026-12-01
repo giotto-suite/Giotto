@@ -58,6 +58,66 @@ reduceDims <- function(gobject,
 ## * PCA  ####
 # ---------- #
 
+# Variance of each row (margin = 1) or column (margin = 2) of a matrix-like
+# object, with one pass per backend.
+.vars_flex <- function(x, margin) {
+    if (inherits(x, "IterableMatrix")) {
+        if (margin == 2L) x <- t(x)
+        return(BPCells::matrix_stats(
+            x, row_stats = "variance"
+        )$row_stats["variance", ])
+    }
+    if (inherits(x, "DelayedArray")) {
+        package_check("DelayedMatrixStats", repository = "Bioc")
+        f <- if (margin == 1L) {
+            DelayedMatrixStats::rowVars
+        } else {
+            DelayedMatrixStats::colVars
+        }
+        return(f(x))
+    }
+    if (inherits(x, "sparseMatrix")) {
+        x <- methods::as(x, "CsparseMatrix")
+        if (!inherits(x, "dgCMatrix")) x <- methods::as(x, "generalMatrix")
+        f <- if (margin == 1L) {
+            sparseMatrixStats::rowVars
+        } else {
+            sparseMatrixStats::colVars
+        }
+        return(f(x))
+    }
+    x <- as.matrix(x)
+    if (margin == 1L) matrixStats::rowVars(x) else matrixStats::colVars(x)
+}
+
+# PCA variables with zero or non-finite variance cannot be scaled to unit
+# variance: the division by 0 fills the matrix with NaN and the
+# decomposition fails. Returns the variables to keep (logical), warning
+# about the others. `margin` holds the variables: 1 = rows, 2 = columns.
+# `v` takes precomputed variances.
+.pca_keep_variable <- function(x, margin, v = .vars_flex(x, margin)) {
+    keep <- is.finite(v) & v > 0
+    if (all(keep)) return(keep)
+    ids <- dimnames(x)[[margin]]
+    drop_ids <- if (is.null(ids)) which(!keep) else ids[!keep]
+    if (!any(keep)) {
+        stop(wrap_txt(
+            "[runPCA] none of the", length(keep), "features vary, so",
+            "they cannot be scaled. Use scale_unit = FALSE or other",
+            "features."
+        ), call. = FALSE)
+    }
+    warning(wrap_txt(
+        "[runPCA]", sum(!keep), "feature(s) with zero or undefined (NA)",
+        "variance cannot be scaled and were left out:",
+        paste(utils::head(drop_ids, 5L), collapse = ", "),
+        if (sum(!keep) > 5L) "...",
+        "\nFilter them out beforehand, or use scale_unit = FALSE to keep",
+        "them."
+    ), call. = FALSE)
+    keep
+}
+
 
 
 #' @title Run PCA - factominer
@@ -83,6 +143,15 @@ reduceDims <- function(gobject,
 
     if (!methods::is(x, "matrix")) {
         x <- as.matrix(x)
+    }
+
+    # variables are columns, or rows when rev transposes below
+    if (isTRUE(scale)) {
+        if (isTRUE(rev)) {
+            x <- x[.pca_keep_variable(x, 1L), , drop = FALSE]
+        } else {
+            x <- x[, .pca_keep_variable(x, 2L), drop = FALSE]
+        }
     }
 
     if (isTRUE(rev)) {
@@ -198,6 +267,31 @@ reduceDims <- function(gobject,
         BSPARAM <- match.arg(BSPARAM, choices = c("irlba", "exact", "random"))
     }
 
+    # Drop variables that cannot be scaled. IterableMatrix is standardised by
+    # row (below) and reuses these stats; the dense path scales columns, or
+    # rows when rev transposes.
+    bp_stats <- NULL
+    if (inherits(x, "IterableMatrix")) {
+        if (isTRUE(center) || isTRUE(scale)) {
+            bp_stats <- BPCells::matrix_stats(
+                x, row_stats = "variance"
+            )$row_stats
+        }
+        if (isTRUE(scale)) {
+            keep <- .pca_keep_variable(x, 1L, v = bp_stats["variance", ])
+            if (!all(keep)) {
+                x <- x[keep, , drop = FALSE]
+                bp_stats <- bp_stats[, keep, drop = FALSE]
+            }
+        }
+    } else if (isTRUE(scale)) {
+        if (isTRUE(rev)) {
+            x <- x[.pca_keep_variable(x, 1L), , drop = FALSE]
+        } else {
+            x <- x[, .pca_keep_variable(x, 2L), drop = FALSE]
+        }
+    }
+
     min_ncp <- min(dim(x))
 
     if (ncp >= min_ncp) {
@@ -207,7 +301,10 @@ reduceDims <- function(gobject,
     }
 
     if (inherits(x, "IterableMatrix")) {
-        x <- standardise_flex(x, center = center, scale = scale)
+        x <- standardise_flex(x,
+            center = if (isTRUE(center)) bp_stats["mean", ] else FALSE,
+            scale = if (isTRUE(scale)) sqrt(bp_stats["variance", ]) else FALSE
+        )
         if (set_seed) {
             gwith_seed(
                 seed = seed_number,
@@ -387,7 +484,8 @@ reduceDims <- function(gobject,
 #' @param feats_to_use subset of features to use for PCA
 #' @param return_gobject boolean: return giotto object (default = TRUE)
 #' @param center center data first (default = TRUE)
-#' @param scale_unit scale features before PCA (default = TRUE)
+#' @param scale_unit scale features before PCA (default = TRUE). Features
+#'   with zero variance cannot be scaled; they are left out with a warning.
 #' @param ncp number of principal components to calculate (see details)
 #' @param method which implementation to use
 #' @param method_params BiocParallelParam object

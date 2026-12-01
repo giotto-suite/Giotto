@@ -426,6 +426,7 @@ filterCombinations <- function(gobject,
 
 
 #' @title filterGiotto
+#' @md
 #' @name filterGiotto
 #' @description filter Giotto object based on expression threshold
 #' @param gobject giotto object
@@ -453,6 +454,11 @@ filterCombinations <- function(gobject,
 #' @param tag_feats tag features in metadata vs. remove features
 #' @param tag_feats_name column name for tagged features in metadata
 #' @param verbose verbose
+#' @param param optional [filterParam()] that replaces the
+#' `expression_threshold`, `feat_det_in_min_cells` and
+#' `min_det_feats_per_cell` arguments. For example `filterParam("variance")`
+#' removes features that are constant across cells (and keeps all cells),
+#' which suits continuous features such as image embeddings.
 #'
 #' @returns giotto object
 #' @details The function \code{\link{filterCombinations}} can be used to
@@ -468,6 +474,9 @@ filterCombinations <- function(gobject,
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
 #' filterGiotto(g)
+#'
+#' # remove features without variance, keep all cells
+#' filterGiotto(g, param = filterParam("variance"))
 #' @export
 filterGiotto <- function(gobject,
     spat_unit = NULL,
@@ -485,7 +494,8 @@ filterGiotto <- function(gobject,
     tag_cell_name = "tag",
     tag_feats = FALSE,
     tag_feats_name = "tag",
-    verbose = TRUE) {
+    verbose = TRUE,
+    param = NULL) {
     # data.table vars
     cell_ID <- feat_ID <- NULL
 
@@ -579,14 +589,18 @@ filterGiotto <- function(gobject,
     ## (feature mask first, then cell mask using only kept features).
     ## Streaming backends (parquetExprStore in GiottoDisk) provide their
     ## own setMethod for the same generic.
-    .filter_masks <- filterData(
-        expr_values,
-        filterParam(
+    if (is.null(param)) {
+        param <- filterParam(
             expression_threshold   = expression_threshold,
             feat_det_in_min_cells  = feat_det_in_min_cells,
             min_det_feats_per_cell = min_det_feats_per_cell
         )
-    )
+    } else if (!methods::is(param, "filterParam")) {
+        stop(wrap_txt(
+            "filterGiotto: param must be a filterParam, see ?filterParam"
+        ), call. = FALSE)
+    }
+    .filter_masks <- filterData(expr_values, param)
     selected_feat_ids <- .filter_masks$feats_keep
     selected_cell_ids <- .filter_masks$cells_keep
     ## logical-vector forms still used by the tag_cells / tag_feats branches

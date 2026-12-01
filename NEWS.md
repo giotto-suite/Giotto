@@ -86,6 +86,11 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- `filterParam("variance")` removes features without variance across cells
+  (or with variance up to `min_var`) and keeps every cell. `filterGiotto()`
+  takes it through a new `param` argument, which replaces the detection
+  thresholds. Use it on continuous features such as image embeddings before
+  `runPCA()`.
 - `runHMRF()` and `runNeighborhoodPCA()` declare their papers
   (`methodCitation()`; Zhu et al. 2018 and BANKSY, Singhal et al. 2024): the
   citation is shown once per session and `objCitations()` lists it.
@@ -200,6 +205,10 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `runPCA()` and `reduceData(<matrix>, pcaParam())` with scaling leave out
+  features with zero variance, with a warning naming them. Scaling divided them
+  by 0, which filled the matrix with NaN and failed the PCA or later steps
+  (for example image embeddings with ReLU features that are 0 in every cell).
 - `createGiottoCosMxObject()` with RNA read only as transcripts
   (`load_expression = FALSE, load_transcripts = TRUE`) and no protein kept
   every polygon, including cells with no row in the RNA metadata. It now
