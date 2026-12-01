@@ -86,6 +86,14 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- `exportImageTiles()` writes training data for image models: a tile
+  centred on each polygon, its mask, centroids and labels (cell metadata
+  columns, or data.frames and matrices such as cell type proportions) to one
+  HDF5 file laid out for Python readers (`tiles` is `(n, h, w, c)`, `uint8`
+  or `uint16` for integer images), with the image, tile size, pixel size and
+  package versions as attributes. The tiles are the ones
+  `calculateImageEmbedding()` embeds, cut in batches with one image read per
+  block of tiles.
 - `filterParam("variance")` removes features without variance across cells
   (or with variance up to `min_var`) and keeps every cell. `filterGiotto()`
   takes it through a new `param` argument, which replaces the detection

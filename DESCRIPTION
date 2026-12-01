@@ -157,6 +157,7 @@ Collate:
     'suite_reexports.R'
     'imagefeat-param.R'
     'image-process-param.R'
+    'image-tiles-export.R'
     'image-features.R'
     'image_registration.R'
     'interactivity.R'
