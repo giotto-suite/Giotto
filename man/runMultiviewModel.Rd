@@ -135,8 +135,9 @@ not targets), and the \code{multiviewModelParam} kept with the step in the
 object history. Otherwise a list shaped as \code{mistyR::collect_results()}
 returns it (data.frames \code{improvements}, \code{contributions}, \code{importances},
 \code{improvements.stats}, \code{contributions.stats}, \code{importances.aggregated}),
-which mistyR's \code{plot_improvement_stats()}, \code{plot_view_contributions()},
-\code{plot_interaction_heatmap()} and \code{plot_interaction_communities()} take.
+which \code{\link[=plotMultiviewModel]{plotMultiviewModel()}} draws, as do mistyR's
+\code{plot_improvement_stats()}, \code{plot_view_contributions()},
+\code{plot_interaction_heatmap()} and \code{plot_interaction_communities()}.
 Its \code{sample} column is the value of \code{sample_by}; for a whole-slide model,
 the absolute path of \code{results_folder}, or \code{name}. The list keeps the
 \code{multiviewModelParam} as \code{attr(, "param")}.
@@ -241,5 +242,6 @@ choice of the ridge parameter. \emph{Genetic Epidemiology} 37, 704–714
 (2013). \doi{10.1002/gepi.21750}
 }
 \seealso{
-\code{\link[=multiviewModelParam]{multiviewModelParam()}}, \code{GiottoConnect::runMisty()}
+\code{\link[=multiviewModelParam]{multiviewModelParam()}}, \code{\link[=plotMultiviewModel]{plotMultiviewModel()}},
+\code{GiottoConnect::runMisty()}
 }

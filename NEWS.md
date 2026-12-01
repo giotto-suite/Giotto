@@ -86,6 +86,11 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- `plotMultiviewModel()` draws the results of `runMultiviewModel()`
+  (`return_gobject = FALSE`), `analyzeData(<matrix>, multiviewModelParam())` or
+  `GiottoConnect::runMisty()`: the gain in R2 of each target, each view's share
+  of the meta-model, or the predictor x target importances per view, so the
+  results can be drawn without installing mistyR.
 - `runHMRF()` and `runNeighborhoodPCA()` declare their papers
   (`methodCitation()`; Zhu et al. 2018 and BANKSY, Singhal et al. 2024): the
   citation is shown once per session and `objCitations()` lists it.

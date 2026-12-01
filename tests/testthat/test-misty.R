@@ -337,6 +337,33 @@ test_that("a whole-transcriptome panel needs a feature selection", {
     expect_error(runMultiviewModel(g, verbose = FALSE), "10,001 features")
 })
 
+test_that("plotMultiviewModel draws the gain, contributions and importances", {
+    g <- .misty_sim(n = 200L)
+    res <- runMultiviewModel(g, feat_type = "prot",
+        targets = c("jx", "px", "inn"), model = "linear",
+        return_gobject = FALSE, verbose = FALSE)
+    out <- list(show_plot = FALSE, return_plot = TRUE, save_plot = FALSE)
+    draw <- function(...) do.call(plotMultiviewModel, c(list(g, res, ...), out))
+
+    gain <- draw(what = "gain")
+    expect_s3_class(gain, "ggplot")
+    st <- res$improvements.stats[res$improvements.stats$measure == "gain.R2", ]
+    expect_identical(levels(gain$data$target)[1L], st$target[which.max(st$mean)])
+    expect_true(all(gain$data$measure == "gain.R2"))
+
+    con <- draw(what = "contributions")
+    expect_equal(sum(con$data$fraction), 3)
+
+    imp <- draw(what = "importances", view = "intra")
+    expect_identical(unique(imp$data$view), "intra")
+    expect_setequal(unique(draw(what = "importances")$data$view),
+        unique(res$importances.aggregated$view))
+
+    expect_error(draw(what = "importances", view = "nope"), "no view")
+    expect_error(plotMultiviewModel(g, list(), what = "gain"),
+        "improvements.stats")
+})
+
 test_that("targets run in parallel on a future plan with the same results", {
     skip_on_cran()
     skip_if_not_installed("ranger")

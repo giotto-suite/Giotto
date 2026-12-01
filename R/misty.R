@@ -401,8 +401,9 @@ setMethod("analyzeData",
 #' object history. Otherwise a list shaped as `mistyR::collect_results()`
 #' returns it (data.frames `improvements`, `contributions`, `importances`,
 #' `improvements.stats`, `contributions.stats`, `importances.aggregated`),
-#' which mistyR's `plot_improvement_stats()`, `plot_view_contributions()`,
-#' `plot_interaction_heatmap()` and `plot_interaction_communities()` take.
+#' which [plotMultiviewModel()] draws, as do mistyR's
+#' `plot_improvement_stats()`, `plot_view_contributions()`,
+#' `plot_interaction_heatmap()` and `plot_interaction_communities()`.
 #' Its `sample` column is the value of `sample_by`; for a whole-slide model,
 #' the absolute path of `results_folder`, or `name`. The list keeps the
 #' `multiviewModelParam` as `attr(, "param")`.
@@ -463,7 +464,8 @@ setMethod("analyzeData",
 #'   Cule E, De Iorio M. Ridge regression in prediction problems: automatic
 #'   choice of the ridge parameter. *Genetic Epidemiology* 37, 704–714
 #'   (2013). \doi{10.1002/gepi.21750}
-#' @seealso [multiviewModelParam()], `GiottoConnect::runMisty()`
+#' @seealso [multiviewModelParam()], [plotMultiviewModel()],
+#'   `GiottoConnect::runMisty()`
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #' feats <- head(fDataDT(g)[order(-perc_cells), feat_ID], 10)
@@ -636,6 +638,116 @@ runMultiviewModel <- function(gobject,
     gobject <- .misty_set_feat_meta(gobject, spat_unit, feat_type, new_meta)
     GiottoClass::update_giotto_params(gobject, description = "_multiview",
         attachments = list(param = param))
+}
+
+
+# plotMultiviewModel ####
+
+#' @title Plot multiview model results (MISTy)
+#' @name plotMultiviewModel
+#' @description
+#' Draws the result list of [runMultiviewModel()] (`return_gobject = FALSE`),
+#' of `analyzeData(<matrix>, multiviewModelParam())` or of
+#' `GiottoConnect::runMisty()`: how much the views around each cell add to
+#' the explained variation of each target, what share of the meta-model each
+#' view has, or how important each predictor is for each target.
+#' @param gobject giotto object
+#' @param result the list returned with `return_gobject = FALSE`
+#' @param what `"gain"`: gain.R2 of each target (in %, the mean and standard
+#'   deviation over the samples), ordered from the largest; `"contributions"`:
+#'   each view's share of the meta-model per target; `"importances"`: the
+#'   importance of each predictor for each target, one panel per view.
+#' @param view `NULL` (all) or the views to draw with `what = "importances"`
+#' @inheritParams plot_output_params
+#' @returns A ggplot object, with `return_plot = TRUE`.
+#' @seealso [runMultiviewModel()]
+#' @examples
+#' g <- GiottoData::loadGiottoMini("visium")
+#' feats <- head(fDataDT(g)[order(-perc_cells), feat_ID], 10)
+#'
+#' res <- runMultiviewModel(g, targets = feats[1:4], feats_to_use = feats,
+#'     juxta_radius = 300, para_l = 300, model = "linear",
+#'     return_gobject = FALSE)
+#' plotMultiviewModel(g, res, what = "gain")
+#' plotMultiviewModel(g, res, what = "importances", view = "intra")
+#' @md
+#' @export
+plotMultiviewModel <- function(gobject,
+    result,
+    what = c("gain", "contributions", "importances"),
+    view = NULL,
+    show_plot = NULL,
+    return_plot = NULL,
+    save_plot = NULL,
+    save_param = list(),
+    default_save_name = "plotMultiviewModel") {
+    fname <- "[plotMultiviewModel]"
+    target <- fraction <- Predictor <- Target <- Importance <- NULL
+    checkmate::assert_class(gobject, "giotto")
+    checkmate::assert_list(result)
+    what <- match.arg(what)
+    checkmate::assert_character(view, min.len = 1L, any.missing = FALSE,
+        null.ok = TRUE)
+    tab <- c(gain = "improvements.stats",
+        contributions = "contributions.stats",
+        importances = "importances.aggregated")[[what]]
+    if (!is.data.frame(result[[tab]])) {
+        stop(GiottoUtils::wrap_txt(fname, "`result` has no", sQuote(tab),
+            "table: pass the list returned with `return_gobject = FALSE`"),
+            call. = FALSE)
+    }
+    d <- data.table::as.data.table(result[[tab]])
+    x_text <- ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5)
+
+    if (what == "importances") {
+        if (!is.null(view)) {
+            keep <- view
+            miss <- setdiff(keep, d$view)
+            if (length(miss)) {
+                stop(GiottoUtils::wrap_txt(fname, "no view",
+                    paste(sQuote(miss), collapse = ", "), "in `result`"),
+                    call. = FALSE)
+            }
+            d <- d[d$view %in% keep, ]
+        }
+        d <- d[!is.na(d$Importance), ]
+        pl <- ggplot2::ggplot(d, ggplot2::aes(x = Predictor, y = Target,
+            fill = Importance)) +
+            ggplot2::geom_tile() +
+            ggplot2::scale_fill_gradient2(low = "#4575B4", mid = "white",
+                high = "#D73027", midpoint = 0) +
+            ggplot2::facet_wrap(~view, scales = "free_x") +
+            ggplot2::labs(x = "predictor", y = "target") +
+            ggplot2::theme_classic() +
+            ggplot2::theme(axis.text.x = x_text)
+    } else {
+        st <- data.table::as.data.table(result$improvements.stats)
+        gain <- st[st$measure == "gain.R2", ]
+        d$target <- factor(d$target, levels = union(
+            gain$target[order(-gain$mean)], unique(d$target)))
+        pl <- if (what == "gain") {
+            ggplot2::ggplot(d[d$measure == "gain.R2", ],
+                ggplot2::aes(x = target, y = mean)) +
+                ggplot2::geom_col() +
+                ggplot2::geom_errorbar(ggplot2::aes(ymin = mean - sd,
+                    ymax = mean + sd), width = 0.3, na.rm = TRUE) +
+                ggplot2::labs(x = NULL, y = "gain R2 (%)")
+        } else {
+            ggplot2::ggplot(d, ggplot2::aes(x = target, y = fraction,
+                fill = view)) +
+                ggplot2::geom_col() +
+                ggplot2::labs(x = NULL, y = "share of the meta-model")
+        }
+        pl <- pl + ggplot2::theme_classic() +
+            ggplot2::theme(axis.text.x = x_text)
+    }
+
+    GiottoVisuals::plot_output_handler(
+        gobject = gobject, plot_object = pl,
+        save_plot = save_plot, return_plot = return_plot,
+        show_plot = show_plot,
+        default_save_name = default_save_name,
+        save_param = save_param, else_return = NULL)
 }
 
 # internals ####
