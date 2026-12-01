@@ -153,6 +153,7 @@ Collate:
     'icf-param.R'
     'icf-visuals.R'
     'suite_reexports.R'
+    'imagefeat-param.R'
     'image-features.R'
     'image_registration.R'
     'interactivity.R'

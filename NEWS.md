@@ -105,6 +105,24 @@ Requires GiottoClass 0.8.0.
   the recipe (method, image, channels, microns per pixel, tile size) is
   kept with the features. Adds the polygons' centroids as spatial locations
   when the unit has none.
+- Image features of polygons (cells, nuclei, `tessellate()` tiles) from a
+  `giottoLargeImage` or `giottoAffineImage`, stored as the expression of
+  the spatial unit (`feat_type = "image_<method>"`), ready for `runPCA()`,
+  clustering, `runWNN()` or `runNucleusDeconv()`:
+  `calculateImageIntensity()` (coverage-weighted statistic per channel
+  through `calculateOverlap()`, any number of channels),
+  `calculateMorphology()` (area, perimeter, circularity, elongation in
+  microns) and `calculateImageEmbedding()` (`"uni2"`, the UNI2-h pathology
+  model through Python, or any function of tiles centred on each polygon
+  and their masks), with `calculateImageFeatures()` as the umbrella.
+  Each method is an `imageFeatParam()` with `analyzeData()` methods on
+  plain images and polygons (no giotto object needed) and on a giotto
+  object. Tiles come from `GiottoClass::imageTilePlan()` (tilework); affine
+  images are read through their transform without resampling, and the
+  pixel size comes from the image (`GiottoClass::pixelSize()`). The recipe
+  (method, parameters, image, channels, pixel size, transform) is kept with
+  the features and the param in the object's history. Adds the polygons'
+  centroids as spatial locations when the unit has none.
 - `runHMRF()` and `runNeighborhoodPCA()` declare their papers
   (`methodCitation()`; Zhu et al. 2018 and BANKSY, Singhal et al. 2024): the
   citation is shown once per session and `objCitations()` lists it.

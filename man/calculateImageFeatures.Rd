@@ -2,58 +2,79 @@
 % Please edit documentation in R/image-features.R
 \name{calculateImageFeatures}
 \alias{calculateImageFeatures}
+\alias{calculateImageIntensity}
+\alias{calculateMorphology}
+\alias{calculateImageEmbedding}
 \title{Image features of polygons}
 \usage{
 calculateImageFeatures(
   gobject,
-  spat_unit,
+  spat_unit = NULL,
   image_name = NULL,
   method = c("intensity", "morphology", "uni2"),
-  channels = NULL,
-  tile_um = 112,
+  param = NULL,
   feat_type = NULL,
   name = "raw",
   add_centroids = TRUE,
-  python_env = NULL,
-  block_px = 2048L,
-  batch_size = 64L,
+  return_gobject = TRUE,
+  verbose = NULL,
+  ...
+)
+
+calculateImageIntensity(
+  gobject,
+  spat_unit = NULL,
+  image_name,
+  channels = NULL,
+  fun = "mean",
+  feat_type = NULL,
+  name = "raw",
+  add_centroids = TRUE,
+  return_gobject = TRUE,
   verbose = NULL
+)
+
+calculateMorphology(
+  gobject,
+  spat_unit = NULL,
+  feat_type = NULL,
+  name = "raw",
+  add_centroids = TRUE,
+  return_gobject = TRUE,
+  verbose = NULL
+)
+
+calculateImageEmbedding(
+  gobject,
+  spat_unit = NULL,
+  image_name,
+  model = "uni2",
+  channels = NULL,
+  tile_um = 112,
+  batch_size = 64L,
+  python_env = NULL,
+  feat_type = NULL,
+  name = "raw",
+  add_centroids = TRUE,
+  return_gobject = TRUE,
+  verbose = NULL,
+  ...
 )
 }
 \arguments{
 \item{gobject}{giotto object}
 
-\item{spat_unit}{spatial unit (e.g. "cell"); its polygons are featurised}
+\item{spat_unit}{spatial unit whose polygons are featurised}
 
 \item{image_name}{name of the image (\code{giottoLargeImage} or
-\code{giottoAffineImage}). Not needed for \code{method = "morphology"}.}
+\code{giottoAffineImage}). Not needed for morphology.}
 
-\item{method}{the feature provider:
-\itemize{
-\item \code{"intensity"} (default): mean intensity of each channel within each
-polygon, weighted by the fraction of each pixel the polygon covers
-(\code{\link[=calculateOverlap]{calculateOverlap()}} with \code{fun = "mean"}). Any number of channels,
-e.g. multiplex immunofluorescence or H&E.
-\item \code{"morphology"}: shape of each polygon in the object's units: area,
-perimeter, circularity (\eqn{4 \pi A / P^2}) and elongation (square
-root of the ratio of the eigenvalues of the vertex covariance).
-\item \code{"uni2"}: UNI2-h, a pathology foundation model (Chen et al. 2024),
-through Python. Each tile is resized to 224 px (bicubic), and the
-model's last-layer patch tokens are averaged over the polygon's mask,
-weighted by the mask's area in each patch. 1536 features. Needs an
-RGB image, \code{torch}, \code{timm} and \code{Pillow}, and access to the gated
-\code{MahmoodLab/UNI2-h} model on Hugging Face.
-\item a function \verb{function(tiles, masks, um_per_px, polys)} returning a
-polygons by features matrix (see Details).
-}}
+\item{method}{\code{"intensity"} (default), \code{"morphology"}, \code{"uni2"}, or a
+function of tiles and masks (see \link{image_feat_param}). Ignored when
+\code{param} is given.}
 
-\item{channels}{image channels (layer names or indices) to use. \code{NULL}
-(default) uses all channels for \code{"intensity"} and, for tile providers,
-the image as RGB (a single channel is repeated, only the first three of
-more are used).}
-
-\item{tile_um}{numeric. side of the tile for tile providers, in the
-polygons' units (microns)}
+\item{param}{an \link{image_feat_param} object; built from \code{method} and \code{...}
+when \code{NULL}.}
 
 \item{feat_type}{feature type to store the features under. \code{NULL}
 (default) uses \code{"image_<method>"} (\code{"image_custom"} for a function), so
@@ -63,60 +84,91 @@ features of different methods do not mix.}
 
 \item{add_centroids}{logical. Add the polygons' centroids as spatial
 locations of \code{spat_unit} when it has none, so spatial functions and
-\code{\link[=runNucleusDeconv]{runNucleusDeconv()}} can use the features right away.}
+\code{runNucleusDeconv()} can use the features right away.}
 
-\item{python_env}{Python environment for \code{"uni2"}, as for
-\code{\link[=doStardistSegmentation]{doStardistSegmentation()}}}
-
-\item{block_px}{integer. tiles are cut from blocks of about this many
-image pixels square, so the image is never read whole.}
-
-\item{batch_size}{integer. tiles per call of the provider}
+\item{return_gobject}{logical. Return the giotto object (default) or the
+polygons x features matrix.}
 
 \item{verbose}{be verbose}
+
+\item{...}{method parameters passed to \code{\link[=imageFeatParam]{imageFeatParam()}} (e.g.
+\code{channels}, \code{tile_um})}
+
+\item{channels}{image layers (names or indices). `NULL` (default): all
+channels for intensity; the image as RGB for embeddings.}
+
+\item{fun}{statistic per polygon and channel (default `"mean"`), as for
+`exactextractr::exact_extract()`}
+
+\item{model}{`"uni2"` or a function `function(tiles, masks, um_per_px,
+polys)` returning a polygons x features matrix (see [image_feat_param])}
+
+\item{tile_um}{numeric. side of the tile centred on each polygon, in the
+polygons' units (microns)}
+
+\item{batch_size}{integer. tiles per call of the model}
+
+\item{python_env}{Python environment for `"uni2"`, as for
+[doStardistSegmentation()]}
 }
 \value{
 the giotto object with expression \code{name} of \code{spat_unit} and
-\code{feat_type}. Its \code{misc} slot holds how it was made (method, image,
-channels, resolution, tile size, provider parameters), and the call is
-recorded in the object's parameters.
+\code{feat_type}, or the polygons x features matrix with
+\code{return_gobject = FALSE}. The expression's \code{misc} slot holds how it was
+made (method, parameters, image, channels, pixel size, transform), and
+the call and param are recorded in the object's parameters.
 }
 \description{
 Compute features for every polygon of a spatial unit (cells, nuclei, or
 tiles from \code{\link[=tessellate]{tessellate()}}) from a Giotto image, and store them as the
 expression of that spatial unit (features by polygons). Downstream they
 are used like any other expression: \code{\link[=runPCA]{runPCA()}}, clustering, \code{\link[=runWNN]{runWNN()}}
-together with RNA, or \code{\link[=runNucleusDeconv]{runNucleusDeconv()}}.
+together with RNA, or \code{runNucleusDeconv()}.
+
+\code{calculateImageFeatures()} takes any method by name or as an
+\link{image_feat_param} object; the specific wrappers expose each method's own
+arguments:
+\itemize{
+\item \code{calculateImageIntensity()}: statistic of each channel within each
+polygon, weighted by the fraction of each pixel the polygon covers
+(default mean). Any number of channels: multiplex immunofluorescence,
+H&E.
+\item \code{calculateMorphology()}: shape of each polygon (area, perimeter,
+circularity, elongation) in the object's units; no image needed.
+\item \code{calculateImageEmbedding()}: a model on a square tile of the image
+centred on each polygon: \code{"uni2"} (the UNI2-h pathology foundation
+model, Chen et al. 2024) or your own function of the tiles and masks.
+}
 
 Works on \code{giottoLargeImage} and \code{giottoAffineImage}. An affine image is
 read through its transform: the polygons are mapped into the image's own
-pixel frame, so pixels are never resampled.
+pixel frame, so pixels are never resampled. The pixel size comes from the
+image (\code{\link[GiottoClass:pixelSize]{pixelSize()}}).
 }
 \details{
-\strong{Resolution.} Microns per pixel come from the image: the raster's
-resolution for a \code{giottoLargeImage} (whose extent is in the object's
-units), times the scale of the transform for a \code{giottoAffineImage}. Tile
-providers need square pixels in the object's frame, so an affine with
-shear or unequal x and y scale (more than 1\%) is an error for them.
-
-\strong{Tile providers.} A function given as \code{method} is called for each batch
-of polygons with \code{tiles} (numeric array, polygons x pixels x pixels x
-channels; with \code{channels = NULL}, RGB 0-255, white outside the image),
-\code{masks} (logical array, polygons x pixels x pixels), \code{um_per_px} (the
-image's resolution) and \code{polys} (the polygons, a \code{SpatVector}). Tiles are
-at the image's own resolution, centred on the pixel that holds the
-polygon's centroid, with an odd side so that pixel is the centre.
-
 Polygons outside the image get \code{NA} intensities (with a warning) and
-white tiles.
+white tiles. Tile methods need square pixels in the object's frame: an
+affine with shear or unequal x and y scale (more than 1\%) is an error for
+them.
 }
 \examples{
 \dontrun{
-g <- calculateImageFeatures(g, spat_unit = "cell", image_name = "dapi")
+g <- calculateImageIntensity(g, spat_unit = "cell", image_name = "mif")
+g <- calculateMorphology(g, spat_unit = "cell")
 g <- runPCA(g, spat_unit = "cell", feat_type = "image_intensity",
-    expression_values = "raw", feats_to_use = NULL, center = TRUE)
+    expression_values = "raw", feats_to_use = NULL)
+# the same through the umbrella and a param
+g <- calculateImageFeatures(g, spat_unit = "cell", image_name = "mif",
+    param = imageFeatParam("intensity", channels = c("CD3", "CD20")))
 }
+}
+\references{
+Chen RJ, Ding T, Lu MY, et al. Towards a general-purpose foundation model
+for computational pathology. Nat Med 30, 850-862 (2024).
+\doi{10.1038/s41591-024-02857-3}. Please cite it when you use
+\code{"uni2"}.
 }
 \seealso{
-\code{\link[=runNucleusDeconv]{runNucleusDeconv()}}, \code{\link[=calculateOverlap]{calculateOverlap()}}
+\link{image_feat_param}, \link{image_feat_methods}, \code{\link[=calculateOverlap]{calculateOverlap()}},
+\code{\link[GiottoClass:imageTilePlan]{imageTilePlan()}}
 }
