@@ -439,6 +439,13 @@ test_that("an HDF5-backed embedding is stored and used downstream", {
     pca <- getDimReduction(g, feat_type = "image_stub", output = "matrix")
     ref <- prcomp(m, center = TRUE, scale. = FALSE)$x[, 1:3]
     expect_equal(abs(unname(pca)), abs(unname(ref)), tolerance = 1e-6)
+    # with GiottoDisk, auto PCA reads the on-disk matrix with gram-eigen
+    skip_if_not_installed("GiottoDisk")
+    a <- t(res)
+    expect_s4_class(reduceData(a, pcaParam("auto", dry_run = TRUE)),
+        "gramEigenPcaParam")
+    expect_s4_class(reduceData(as.matrix(a), pcaParam("auto",
+        dry_run = TRUE)), "irlbaPcaParam")
 })
 
 test_that("timm params take weights and an HDF5 output", {
