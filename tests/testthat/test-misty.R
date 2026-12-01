@@ -269,8 +269,77 @@ test_that("bypass_intra, extra views, nn paraviews and stored networks", {
         c("intra", "juxta.15", "para.10", "para.30"))
 })
 
+test_that("the stored Delaunay_network is the default juxtaview", {
+    g <- .misty_sim(n = 250L)
+    base <- list(feat_type = "prot", targets = c("jx", "px"),
+        feats_to_use = c("a", "b", "jx", "px"), model = "linear",
+        para_l = NULL, return_gobject = FALSE, verbose = FALSE)
+    gd <- createSpatialNetwork(g, method = "Delaunay",
+        delaunay_method = "deldir", maximum_distance_delaunay = 10,
+        name = "Delaunay_network", verbose = FALSE)
+    def <- do.call(runMultiviewModel, c(list(gd), base))
+    st <- do.call(runMultiviewModel, c(list(gd,
+        juxta_network = "Delaunay_network"), base))
+    new <- do.call(runMultiviewModel, c(list(g), base))
+    expect_equal(def$improvements.stats, st$improvements.stats)
+    expect_false(isTRUE(all.equal(def$improvements.stats,
+        new$improvements.stats)))
+})
+
+test_that("a stored kNN network is used as directed", {
+    g <- createSpatialNetwork(.misty_sim(n = 250L), method = "kNN", k = 4L,
+        name = "knn", verbose = FALSE)
+    feats <- c("a", "b", "jx", "px")
+    res <- runMultiviewModel(g, feat_type = "prot", targets = c("jx", "px"),
+        feats_to_use = feats, model = "linear", juxta_radius = NULL,
+        para_network = "knn", return_gobject = FALSE, verbose = FALSE)
+    x <- getExpression(g, feat_type = "prot", values = "normalized",
+        output = "matrix")[feats, ]
+    sl <- getSpatialLocations(g, output = "data.table")
+    locs <- as.matrix(sl[, c("sdimx", "sdimy")])
+    rownames(locs) <- sl$cell_ID
+    ig <- getSpatialNetwork(g, name = "knn", output = "igraph",
+        verbose = FALSE)
+    p <- multiviewModelParam(juxta_radius = NULL, model = "linear")
+    run <- function(net) {
+        analyzeData(x, p, spatial_locs = locs, targets = c("jx", "px"),
+            para_network = net, verbose = FALSE)
+    }
+    expect_true(igraph::is_directed(ig))
+    expect_equal(res$improvements.stats, run(ig)$improvements.stats)
+    expect_false(isTRUE(all.equal(res$improvements.stats,
+        run(igraph::as_undirected(ig, mode = "each"))$improvements.stats)))
+})
+
+test_that("a multiviewModelParam can be given instead of the settings", {
+    g <- .misty_sim(n = 200L)
+    base <- list(feat_type = "prot", targets = c("jx", "px"),
+        feats_to_use = c("a", "b", "jx", "px"), return_gobject = FALSE,
+        verbose = FALSE)
+    p <- multiviewModelParam(model = "linear", para_l = 30)
+    by_args <- do.call(runMultiviewModel, c(list(g, model = "linear",
+        para_l = 30), base))
+    expect_equal(do.call(runMultiviewModel, c(list(g, param = p), base)),
+        by_args)
+    expect_warning(do.call(runMultiviewModel, c(list(g, param = p,
+        num_trees = 5L), base)), "num_trees")
+})
+
+test_that("a whole-transcriptome panel needs a feature selection", {
+    ids <- sprintf("c%02d", 1:20)
+    m <- matrix(1, 10001L, 20L,
+        dimnames = list(sprintf("g%05d", seq_len(10001L)), ids))
+    g <- createGiottoObject(
+        expression = list(cell = list(rna = list(normalized = m))),
+        spatial_locs = data.table::data.table(sdimx = seq_len(20),
+            sdimy = rev(seq_len(20)), cell_ID = ids),
+        verbose = FALSE)
+    expect_error(runMultiviewModel(g, verbose = FALSE), "10,001 features")
+})
+
 test_that("targets run in parallel on a future plan with the same results", {
     skip_on_cran()
+    skip_if_not_installed("ranger")
     skip_if_not_installed("future")
     skip_if_not_installed("future.apply")
     g <- .misty_sim(n = 200L)

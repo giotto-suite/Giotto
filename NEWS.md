@@ -189,9 +189,13 @@ Requires GiottoClass 0.8.0.
   features x cells matrix and the cell positions, without a giotto object.
   `runMultiviewModel()` keeps the param with its history step, and the param
   declares the MISTy paper (Tanevski et al. 2022) with `methodCitation()`.
-  With `sample_by` it reports each sample's fit as it finishes, and it says
-  when it triangulates the slide for the juxtaview (a stored Delaunay network,
-  `juxta_network`, skips that step and gives the same neighbours).
+  With `sample_by` it reports each sample's fit as it finishes. The
+  juxtaview uses the stored `"Delaunay_network"` when there is one (another
+  stored network with `juxta_network`) and triangulates the slide only
+  otherwise; a stored kNN network is used as directed. `param =` takes a
+  `multiviewModelParam()`, e.g. one kept in an object's history. Without
+  `targets` or `feats_to_use`, every feature is modelled up to 10,000; a
+  whole-transcriptome panel stops and asks for a selection.
 - `findSpatialDomains()` defaults to `method = "hmrf"`, and its BANKSY
   method is now called `"banksy"` (was `"neighborhood"`). BANKSY uses the
   HVFs by default, or all features when there is no `"hvf"` feature

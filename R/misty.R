@@ -337,7 +337,9 @@ setMethod("analyzeData",
 #'   paraview
 #' @param expression_values expression values of `feat_type` to model
 #' @param targets features of `feat_type` to model. `NULL` (default): all of
-#'   `feats_to_use`, or all features when both are `NULL`.
+#'   `feats_to_use`, or all features when both are `NULL` and there are at
+#'   most 10,000 (a targeted panel); a whole-transcriptome panel needs a
+#'   selection, e.g. the highly variable genes.
 #' @param feats_to_use features of `feat_type` in the intraview, juxtaview and
 #'   paraview, i.e. the predictors. Must include `targets`. `NULL` (default):
 #'   `targets`.
@@ -347,9 +349,13 @@ setMethod("analyzeData",
 #' @param para_nn,model,bypass_intra,cv_folds,num_trees,mtry,sample_fraction
 #'   see [multiviewModelParam()]
 #' @param min_cells,seed see [multiviewModelParam()]
-#' @param juxta_network name of a stored spatial network of `spat_unit` to use
-#'   for the juxtaview instead of a Delaunay network; its edges no longer than
-#'   `juxta_radius` are kept.
+#' @param param `NULL` or a [multiviewModelParam()], e.g. one kept in an
+#'   object's history. Given, it is used and the arguments from `coord_scale`
+#'   to `seed` are ignored.
+#' @param juxta_network name of a stored spatial network of `spat_unit` for
+#'   the juxtaview; its edges no longer than `juxta_radius` are kept. `NULL`
+#'   (default): the stored `"Delaunay_network"`, or a new Delaunay
+#'   triangulation (`deldir`, as mistyR) when there is none.
 #' @param para_network name of a stored spatial network of `spat_unit` to use
 #'   for the paraview neighbours instead of building one. Weights come from the
 #'   distances; a kNN network is used as directed.
@@ -496,6 +502,7 @@ runMultiviewModel <- function(gobject,
     sample_fraction = NULL,
     cores = NA,
     seed = 42L,
+    param = NULL,
     results_folder = NULL,
     name = "multiview",
     view = NULL,
@@ -503,13 +510,25 @@ runMultiviewModel <- function(gobject,
     verbose = NULL) {
     fname <- "[runMultiviewModel]"
     checkmate::assert_class(gobject, "giotto")
-    param <- multiviewModelParam(coord_scale = coord_scale,
-        juxta_radius = juxta_radius, para_l = para_l,
-        para_family = para_family, para_cutoff = para_cutoff,
-        para_zoi = para_zoi, para_nn = para_nn, model = model,
-        bypass_intra = bypass_intra, cv_folds = cv_folds,
-        num_trees = num_trees, mtry = mtry, sample_fraction = sample_fraction,
-        min_cells = min_cells, seed = seed)
+    checkmate::assert_class(param, "multiviewModelParam", null.ok = TRUE)
+    if (is.null(param)) {
+        param <- multiviewModelParam(coord_scale = coord_scale,
+            juxta_radius = juxta_radius, para_l = para_l,
+            para_family = para_family, para_cutoff = para_cutoff,
+            para_zoi = para_zoi, para_nn = para_nn, model = model,
+            bypass_intra = bypass_intra, cv_folds = cv_folds,
+            num_trees = num_trees, mtry = mtry,
+            sample_fraction = sample_fraction, min_cells = min_cells,
+            seed = seed)
+    } else {
+        ignored <- intersect(names(match.call()),
+            names(formals(multiviewModelParam)))
+        if (length(ignored)) {
+            warning(GiottoUtils::wrap_txt(fname, "`param` is given, so",
+                paste0("`", ignored, "`", collapse = ", "), "are ignored"),
+                call. = FALSE)
+        }
+    }
     checkmate::assert_character(targets, min.len = 1L, any.missing = FALSE,
         unique = TRUE, null.ok = TRUE)
     checkmate::assert_character(feats_to_use, min.len = 1L,
@@ -543,6 +562,13 @@ runMultiviewModel <- function(gobject,
     ex <- GiottoClass::getExpression(gobj, values = values,
         spat_unit = spat_unit, feat_type = feat_type, output = "exprObj")
     all_feats <- rownames(ex[])
+    if (is.null(targets) && is.null(feats_to_use) &&
+        length(all_feats) > 10000L) {
+        stop(GiottoUtils::wrap_txt(fname,
+            format(length(all_feats), big.mark = ","), "features: choose",
+            "`targets` or `feats_to_use`, e.g. the highly variable genes",
+            "(all features are used by default up to 10,000)"), call. = FALSE)
+    }
     if (is.null(targets)) targets <- feats_to_use %null% all_feats
     if (is.null(feats_to_use)) feats_to_use <- targets
     miss <- setdiff(c(feats_to_use, targets), all_feats)
@@ -559,11 +585,20 @@ runMultiviewModel <- function(gobject,
         name = spat_loc_name, output = "data.table")
     locs <- as.matrix(sl[, c("sdimx", "sdimy")])
     rownames(locs) <- sl$cell_ID
+    if (is.null(juxta_network) && !is.null(param$juxta_radius) &&
+        "Delaunay_network" %in% GiottoClass::list_spatial_networks_names(gobj,
+            spat_unit = spat_unit)) {
+        juxta_network <- "Delaunay_network"
+        GiottoUtils::vmsg(.v = verbose, fname,
+            "juxtaview: stored spatial network", juxta_network)
+    }
     juxta_net <- if (!is.null(juxta_network)) {
-        .misty_stored_network(gobj, spat_unit, juxta_network, fname)
+        GiottoClass::getSpatialNetwork(gobj, spat_unit = spat_unit,
+            name = juxta_network, output = "igraph", verbose = FALSE)
     }
     para_net <- if (!is.null(para_network)) {
-        .misty_stored_network(gobj, spat_unit, para_network, fname)
+        GiottoClass::getSpatialNetwork(gobj, spat_unit = spat_unit,
+            name = para_network, output = "igraph", verbose = FALSE)
     }
     comp <- if (!is.null(composition)) {
         .misty_cell_column(gobj, spat_unit, feat_type, composition, cells,
@@ -660,21 +695,6 @@ runMultiviewModel <- function(gobject,
     pos <- cbind(locs[i, 1L], locs[i, 2L]) * coord_scale
     dimnames(pos) <- list(cells, c("sdimx", "sdimy"))
     pos
-}
-
-# a stored spatial network as igraph, directed when it is a kNN network
-.misty_stored_network <- function(gobject, spat_unit, net_name, fname) {
-    sn <- GiottoClass::getSpatialNetwork(gobject, spat_unit = spat_unit,
-        name = net_name, output = "spatialNetworkObj")
-    dt <- GiottoClass::getSpatialNetwork(gobject, spat_unit = spat_unit,
-        name = net_name, output = "networkDT")
-    if (!all(c("from", "to") %in% colnames(dt))) {
-        stop(fname, " spatial network ", sQuote(net_name),
-            " has no from/to columns", call. = FALSE)
-    }
-    igraph::graph_from_data_frame(
-        data.frame(from = as.character(dt$from), to = as.character(dt$to)),
-        directed = identical(tolower(methods::slot(sn, "method")), "knn"))
 }
 
 .misty_net_edges <- function(network, cells, fname) {

@@ -33,6 +33,7 @@ runMultiviewModel(
   sample_fraction = NULL,
   cores = NA,
   seed = 42L,
+  param = NULL,
   results_folder = NULL,
   name = "multiview",
   view = NULL,
@@ -51,7 +52,9 @@ paraview}
 \item{expression_values}{expression values of \code{feat_type} to model}
 
 \item{targets}{features of \code{feat_type} to model. \code{NULL} (default): all of
-\code{feats_to_use}, or all features when both are \code{NULL}.}
+\code{feats_to_use}, or all features when both are \code{NULL} and there are at
+most 10,000 (a targeted panel); a whole-transcriptome panel needs a
+selection, e.g. the highly variable genes.}
 
 \item{feats_to_use}{features of \code{feat_type} in the intraview, juxtaview and
 paraview, i.e. the predictors. Must include \code{targets}. \code{NULL} (default):
@@ -61,9 +64,10 @@ paraview, i.e. the predictors. Must include \code{targets}. \code{NULL} (default
 
 \item{coord_scale, juxta_radius, para_l, para_family, para_cutoff, para_zoi}{see \code{\link[=multiviewModelParam]{multiviewModelParam()}}}
 
-\item{juxta_network}{name of a stored spatial network of \code{spat_unit} to use
-for the juxtaview instead of a Delaunay network; its edges no longer than
-\code{juxta_radius} are kept.}
+\item{juxta_network}{name of a stored spatial network of \code{spat_unit} for
+the juxtaview; its edges no longer than \code{juxta_radius} are kept. \code{NULL}
+(default): the stored \code{"Delaunay_network"}, or a new Delaunay
+triangulation (\code{deldir}, as mistyR) when there is none.}
 
 \item{para_nn, model, bypass_intra, cv_folds, num_trees, mtry, sample_fraction}{see \code{\link[=multiviewModelParam]{multiviewModelParam()}}}
 
@@ -100,6 +104,10 @@ each; every worker loads the packages, so on one machine the threads
 usually match the workers' speed with less memory (per FOV on 146,000
 cells: 7.8 min and 6.2 GB with 4 threads, 8.5 min and 11.7 GB with 4
 workers).}
+
+\item{param}{\code{NULL} or a \code{\link[=multiviewModelParam]{multiviewModelParam()}}, e.g. one kept in an
+object's history. Given, it is used and the arguments from \code{coord_scale}
+to \code{seed} are ignored.}
 
 \item{results_folder}{\code{NULL} or a folder to write mistyR's result files
 to (\code{coefficients.txt}, \code{performance.txt}, \code{importances_*.txt}), which
