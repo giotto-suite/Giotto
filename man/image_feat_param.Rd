@@ -59,6 +59,13 @@ single channel is repeated, only the first three of more are used).}
 pixels square, read once each (default 2048).}
 \item{\code{name}}{short name of the model, used for the default feature
 type \code{"image_<name>"}.}
+\item{\code{h5_file}}{\code{"timm"} engines: write the embeddings to this HDF5
+file (dataset \code{"embedding"}, float32, polygons x features, plus
+\code{"cell_ids"}) as they are computed, instead of returning them in
+memory. The result is an HDF5-backed \code{DelayedMatrix}: the
+expression of a million cells by 1536 features never enters R's
+memory and is read in blocks by \code{runPCA()} and other functions.
+Needs the HDF5Array package.}
 }
 Engines:
 \describe{
@@ -81,7 +88,14 @@ configuration. The model runs in a worker R session
 Python with those packages instead. \code{device} (\code{NULL}: CUDA, then MPS,
 then CPU) and \code{threads} (torch CPU threads; \code{NULL}, the default, lets
 torch choose). Gated hub models need a Hugging Face token with
-access. Please cite the model you use.}
+access. \code{revision}: pin a hub model to a commit, branch or tag.
+\code{checkpoint}: path to a local weights file (\code{.safetensors}, \code{.pth},
+\code{.bin}; a state dict) loaded into the architecture instead of the
+pretrained weights, e.g. a fine-tuned model; \code{checkpoint_strict}
+(default \code{TRUE}) requires its keys to match the model. The weights
+used are recorded in the recipe and the object history: the hub
+commit, the checkpoint's sha256 and the number of parameters.
+Please cite the model you use.}
 \item{\code{"uni2"} (\code{uni2TileImageFeatParam})}{UNI2-h (Chen et al. 2024), a
 preset of \code{"timm"} with the model's architecture arguments, 224 px
 input, ImageNet normalisation and mask pooling; the other \code{"timm"}

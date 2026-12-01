@@ -349,17 +349,25 @@ test_that("the timm worker cuts the same tiles and masks as imageTileApply", {
     dir <- tempfile("timm_stub")
     dir.create(dir)
     on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+    # the real module's HDF5 writer, around the stub's embed()
+    real <- readLines(system.file("python", "image_features_timm.py",
+        package = "Giotto"))
+    h5_src <- real[seq(grep("^_H5 = \\{\\}", real), length(real))]
     writeLines(c(
         "import numpy as np",
-        "def load(model, kwargs=None, device=None, threads=None):",
+        "def load(model, kwargs=None, device=None, threads=None,",
+        "         checkpoint=None, strict=True, revision=None):",
         "    return 'stub'",
+        "def weights_info(key):",
+        "    return {'model': 'stub', 'hub_commit': 'abc', 'n_params': 3}",
         "def embed(key, tiles, masks=None, input_px=None, mean=None,",
         "          std=None, pooling='mask', batch_size=32):",
         "    t = np.asarray(tiles, dtype=np.float64)",
         "    m = np.asarray(masks, dtype=bool)",
         "    h = t.shape[1] // 2",
         "    inmask = (t[..., 0] * m).sum(axis=(1, 2)) / m.sum(axis=(1, 2))",
-        "    return np.stack([t[:, h, h, 0], m.sum(axis=(1, 2)), inmask], 1)"
+        "    return np.stack([t[:, h, h, 0], m.sum(axis=(1, 2)), inmask], 1)",
+        h5_src
     ), file.path(dir, "image_features_timm.py"))
     f <- .img_fixture()
     p <- imageFeatParam("timm", model = "stub", tile_um = 40,
@@ -386,4 +394,73 @@ test_that("the timm worker cuts the same tiles and masks as imageTileApply", {
         }), polygons = f$polys)
     expect_equal(unname(got[, 1:3]), unname(ref[, 1:3]), ignore_attr = TRUE)
     expect_true(all(got[, 2] > 0))
+    expect_equal(attr(got, "weights")$hub_commit, "abc")
+
+    # h5_file: the embeddings go from Python to the file, rows in polygon
+    # order, and read back as features x polygons
+    skip_if_not_installed("HDF5Array")
+    h5 <- file.path(dir, "emb.h5")
+    ids <- f$polys[]$poly_ID
+    got5 <- tryCatch(GiottoUtils::py_run(Giotto:::.image_feat_timm_worker,
+        args = c(args, list(h5_file = h5, ids = ids)),
+        requirements = c("numpy", "h5py")), error = function(e) {
+            skip(paste("no h5py worker:", conditionMessage(e)))
+        })
+    expect_equal(got5$h5_file, h5)
+    expect_equal(attr(got5, "weights")$n_params, 3L)
+    a <- HDF5Array::HDF5Array(h5, "embedding")
+    expect_equal(dim(a), c(3L, length(ids)))
+    expect_equal(t(as.matrix(a)), unname(got[, 1:3]), tolerance = 1e-6,
+        ignore_attr = TRUE)
+    expect_equal(as.vector(HDF5Array::HDF5Array(h5, "cell_ids")), ids)
+})
+
+test_that("an HDF5-backed embedding is stored and used downstream", {
+    skip_if_not_installed("HDF5Array")
+    set.seed(3)
+    n <- 60L
+    ids <- sprintf("cell_%02d", seq_len(n))
+    m <- matrix(rnorm(n * 8L), n, 8L)
+    h5 <- tempfile(fileext = ".h5")
+    # as h5py writes it: (polygons, features) row-major = features x polygons
+    HDF5Array::writeHDF5Array(t(m), h5, "embedding")
+    d <- t(HDF5Array::HDF5Array(h5, "embedding"))
+    dimnames(d) <- list(ids, paste0("f", 1:8))
+    rec <- list(method = "stub")
+    res <- Giotto:::.image_feat_check_contract(d, ids, recipe = rec)
+    expect_s4_class(res, "DelayedMatrix")
+    ex <- createExprObj(t(res), name = "raw", spat_unit = "cell",
+        feat_type = "image_stub", provenance = "cell")
+    expect_s4_class(ex[], "DelayedMatrix")
+    g <- createGiottoObject(expression = list(cell = list(image_stub =
+        list(raw = ex[]))), verbose = FALSE)
+    g <- runPCA(g, feat_type = "image_stub", expression_values = "raw",
+        feats_to_use = NULL, ncp = 3L, scale_unit = FALSE, verbose = FALSE)
+    pca <- getDimReduction(g, feat_type = "image_stub", output = "matrix")
+    ref <- prcomp(m, center = TRUE, scale. = FALSE)$x[, 1:3]
+    expect_equal(abs(unname(pca)), abs(unname(ref)), tolerance = 1e-6)
+})
+
+test_that("timm params take weights and an HDF5 output", {
+    ck <- tempfile(fileext = ".safetensors")
+    writeLines("x", ck)
+    p <- imageFeatParam("timm", model = "resnet18", checkpoint = ck,
+        revision = "main", h5_file = file.path(tempdir(), "e.h5"))
+    expect_equal(p$checkpoint, normalizePath(ck))
+    expect_true(p$checkpoint_strict)
+    expect_equal(p$revision, "main")
+    expect_match(p$h5_file, "e\\.h5$")
+    expect_error(imageFeatParam("timm", model = "x",
+        checkpoint = tempfile()), "does not exist")
+    expect_error(imageFeatParam("timm", model = "x",
+        h5_file = tempfile(fileext = ".csv")))
+    expect_error(imageFeatParam("timm", model = "x",
+        h5_file = "/no/such/dir/e.h5"))
+    # h5_file is for the timm engines
+    f <- .img_fixture()
+    expect_error(analyzeData(f$img, imageFeatParam("custom", tile_um = 40,
+        fun = function(tiles, masks, um_per_px, polys) {
+            matrix(1, dim(tiles)[1], 1)
+        }, h5_file = file.path(tempdir(), "c.h5")), polygons = f$polys),
+        "for timm engines")
 })

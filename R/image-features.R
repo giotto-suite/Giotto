@@ -158,6 +158,10 @@ calculateMorphology <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #' @param tile_um numeric. side of the tile centred on each polygon, in the
 #'   polygons' units (microns)
 #' @param batch_size integer. tiles per call of the model
+#' @param h5_file character. For `timm` models: path of an HDF5 file
+#'   (`.h5`) the embeddings are written to as they are computed (float32).
+#'   The expression is then HDF5-backed instead of held in memory, for
+#'   large numbers of cells. Needs the HDF5Array package.
 #' @param python_env path of an own Python executable for `timm` models
 #'   (incl. `"uni2"`) with `torch`, `timm` and `pillow`. `NULL` (default):
 #'   option `giotto.py_python` (`list(timm = )`), else an environment built
@@ -166,9 +170,10 @@ calculateMorphology <- function(gobject, spat_unit = NULL, feat_type = NULL,
 calculateImageEmbedding <- function(gobject, spat_unit = NULL, image_name,
         model = "uni2", channels = NULL, tile_um = 112, batch_size = 64L,
         python_env = NULL, feat_type = NULL, name = "raw",
-        add_centroids = TRUE, return_gobject = TRUE, verbose = NULL, ...) {
+        add_centroids = TRUE, return_gobject = TRUE, verbose = NULL,
+        h5_file = NULL, ...) {
     tile <- list(channels = channels, tile_um = tile_um,
-        batch_size = batch_size)
+        batch_size = batch_size, h5_file = h5_file)
     param <- if (methods::is(model, "tileImageFeatParam")) {
         model
     } else if (is.function(model)) {
@@ -231,12 +236,14 @@ calculateImageEmbedding <- function(gobject, spat_unit = NULL, image_name,
         gobject <- addSpatialCentroidLocations(gobject, poly_info = spat_unit,
             verbose = FALSE)
     }
-    list(gobject = gobject, py_versions = attr(res, "recipe")$py_versions)
+    list(gobject = gobject, py_versions = attr(res, "recipe")$py_versions,
+        weights = attr(res, "recipe")$weights)
 }
 
 # the history attachments: the param, and the Python versions a tool ran
 # with (shown by objHistory())
 .image_feat_attachments <- function(param, res) {
     c(list(param = param),
+        if (length(res$weights)) list(weights = res$weights),
         if (length(res$py_versions)) list(py_versions = res$py_versions))
 }

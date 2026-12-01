@@ -69,6 +69,13 @@
 #'     pixels square, read once each (default 2048).}
 #'   \item{`name`}{short name of the model, used for the default feature
 #'     type `"image_<name>"`.}
+#'   \item{`h5_file`}{`"timm"` engines: write the embeddings to this HDF5
+#'     file (dataset `"embedding"`, float32, polygons x features, plus
+#'     `"cell_ids"`) as they are computed, instead of returning them in
+#'     memory. The result is an HDF5-backed `DelayedMatrix`: the
+#'     expression of a million cells by 1536 features never enters R's
+#'     memory and is read in blocks by `runPCA()` and other functions.
+#'     Needs the HDF5Array package.}
 #' }
 #' Engines:
 #' \describe{
@@ -91,7 +98,14 @@
 #'     Python with those packages instead. `device` (`NULL`: CUDA, then MPS,
 #'     then CPU) and `threads` (torch CPU threads; `NULL`, the default, lets
 #'     torch choose). Gated hub models need a Hugging Face token with
-#'     access. Please cite the model you use.}
+#'     access. `revision`: pin a hub model to a commit, branch or tag.
+#'     `checkpoint`: path to a local weights file (`.safetensors`, `.pth`,
+#'     `.bin`; a state dict) loaded into the architecture instead of the
+#'     pretrained weights, e.g. a fine-tuned model; `checkpoint_strict`
+#'     (default `TRUE`) requires its keys to match the model. The weights
+#'     used are recorded in the recipe and the object history: the hub
+#'     commit, the checkpoint's sha256 and the number of parameters.
+#'     Please cite the model you use.}
 #'   \item{`"uni2"` (`uni2TileImageFeatParam`)}{UNI2-h (Chen et al. 2024), a
 #'     preset of `"timm"` with the model's architecture arguments, 224 px
 #'     input, ImageNet normalisation and mask pooling; the other `"timm"`
@@ -184,6 +198,11 @@ imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
     checkmate::assert_number(p$tile_um, lower = 0)
     checkmate::assert_int(p$batch_size, lower = 1L)
     checkmate::assert_int(p$block_px, lower = 1L)
+    if (!is.null(p$h5_file)) {
+        checkmate::assert_string(p$h5_file, pattern = "\\.(h5|hdf5)$")
+        checkmate::assert_directory_exists(dirname(p$h5_file))
+        p$h5_file <- normalizePath(p$h5_file, mustWork = FALSE)
+    }
     if (!is.null(p$name)) {
         checkmate::assert_string(p$name, pattern = "^[A-Za-z0-9_.-]+$")
     }
@@ -205,6 +224,13 @@ imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
     checkmate::assert_int(p$threads, lower = 1L, null.ok = TRUE)
     if (!is.null(p$threads)) p$threads <- as.integer(p$threads)
     checkmate::assert_string(p$device, null.ok = TRUE)
+    checkmate::assert_string(p$revision, min.chars = 1L, null.ok = TRUE)
+    if (!is.null(p$checkpoint)) {
+        checkmate::assert_file_exists(p$checkpoint)
+        p$checkpoint <- normalizePath(p$checkpoint)
+    }
+    p$checkpoint_strict <- p$checkpoint_strict %null% TRUE
+    checkmate::assert_flag(p$checkpoint_strict)
     p$name <- p$name %null% .image_feat_model_name(p$model)
     .image_feat_param_tile(p)
 }
@@ -402,12 +428,18 @@ setMethod("analyzeData",
         if (methods::is(param, "timmTileImageFeatParam")) {
             # one Python worker cuts and embeds every tile (the model loads
             # once); see .image_feat_timm_worker()
-            m <- .image_feat_timm_image(plan, param, verbose = verbose)
+            m <- .image_feat_timm_image(plan, param, ids = ids,
+                verbose = verbose)
             rownames(m) <- ids
             return(.image_feat_check_contract(m, ids, recipe = c(
                 .image_feat_recipe(param, x),
                 list(tile_um = param$tile_um, tile_px = plan$tile_px,
+                    weights = attr(m, "weights"),
                     py_versions = attr(m, "py_versions")))))
+        }
+        if (!is.null(param$h5_file)) {
+            stop("[calculateImageFeatures] `h5_file` is for timm engines",
+                call. = FALSE)
         }
         m <- NULL
         imageTileApply(plan, batch_size = param$batch_size,
@@ -510,8 +542,10 @@ setMethod("analyzeData",
     "timm", "pillow")
 
 # embed every tile of an imageTilePlan in one worker
-.image_feat_timm_image <- function(plan, param, verbose = NULL) {
+.image_feat_timm_image <- function(plan, param, ids = NULL,
+    verbose = NULL) {
     data <- list(
+        h5_file = param$h5_file, ids = if (!is.null(param$h5_file)) ids,
         raster = .image_feat_raster_spec(plan$raster),
         coords = plan$plan$coords,
         tile_px = plan$tile_px,
@@ -526,13 +560,24 @@ setMethod("analyzeData",
         module_dir = system.file("python", package = "Giotto"),
         model = param$model, model_args = param$model_args,
         device = param$device, threads = param$threads,
+        checkpoint = param$checkpoint, strict = param$checkpoint_strict,
+        revision = param$revision,
         input_px = param$input_px, mean = param$mean, std = param$std,
         pooling = param$pooling))
+    h5 <- !is.null(data$h5_file)
+    if (h5) package_check("HDF5Array", repository = "Bioc")
     out <- GiottoUtils::py_run(.image_feat_timm_worker, args = args,
-        requirements = .image_feat_timm_requirements,
+        requirements = c(.image_feat_timm_requirements, if (h5) "h5py"),
         python_version = ">=3.10,<3.14", name = "timm",
         python = param$python_env, verbose = isTRUE(verbose))
+    keep <- attributes(out)[c("weights", "py_versions")]
+    if (h5) {
+        # h5py writes (polygons, features) row-major, which R reads as
+        # features x polygons: transposing is a delayed op, no copy
+        out <- t(HDF5Array::HDF5Array(out$h5_file, "embedding"))
+    }
     colnames(out) <- paste0("f", seq_len(ncol(out)))
+    for (a in names(keep)) attr(out, a) <- keep[[a]]
     out
 }
 
@@ -566,7 +611,9 @@ setMethod("analyzeData",
 .image_feat_timm_worker <- function(module_dir, model, model_args, device,
         threads, input_px, mean, std, pooling, tiles = NULL, masks = NULL,
         raster = NULL, coords = NULL, tile_px = NULL, polygons = NULL,
-        lyr = NULL, fill = 255L, batch_size = 64L, block = 2048L) {
+        lyr = NULL, fill = 255L, batch_size = 64L, block = 2048L,
+        checkpoint = NULL, strict = TRUE, revision = NULL, h5_file = NULL,
+        ids = NULL) {
     # model_args naming a Python object ("timm.layers.SwiGLUPacked",
     # "torch.nn.SiLU") become that object
     py_obj <- "^(timm|torch)(\\.[A-Za-z_][A-Za-z0-9_]*)+$"
@@ -587,23 +634,33 @@ setMethod("analyzeData",
     py <- reticulate::import_from_path("image_features_timm",
         path = module_dir)
     key <- py$load(model, model_args, device = device,
-        threads = if (is.null(threads)) NULL else as.integer(threads))
-    embed <- function(t, m) {
+        threads = if (is.null(threads)) NULL else as.integer(threads),
+        checkpoint = checkpoint, strict = strict, revision = revision)
+    weights <- reticulate::py_to_r(py$weights_info(key))
+    # tiles as the model's uint8 input
+    as_input <- function(t) {
         # NA pixels inside the image get the fill (white for RGB)
         if (anyNA(t)) t[is.na(t)] <- fill
         if (!is.integer(t)) {
             t <- round(t)
             storage.mode(t) <- "integer"
         }
-        out <- py$embed(key, reticulate::r_to_py(t)$astype("uint8"),
-            if (is.null(m)) NULL else reticulate::r_to_py(m),
-            input_px = input_px,
-            mean = if (is.null(mean)) NULL else as.list(mean),
-            std = if (is.null(std)) NULL else as.list(std),
-            pooling = pooling)
+        reticulate::r_to_py(t)$astype("uint8")
+    }
+    kw <- list(input_px = input_px,
+        mean = if (is.null(mean)) NULL else as.list(mean),
+        std = if (is.null(std)) NULL else as.list(std),
+        pooling = pooling)
+    embed <- function(t, m) {
+        out <- do.call(py$embed, c(list(key, as_input(t),
+            if (is.null(m)) NULL else reticulate::r_to_py(m)), kw))
         matrix(as.numeric(out), nrow = dim(t)[1L])
     }
-    if (!is.null(tiles)) return(embed(tiles, masks))
+    if (!is.null(tiles)) {
+        out <- embed(tiles, masks)
+        attr(out, "weights") <- weights
+        return(out)
+    }
 
     r <- if (!is.null(raster$packed)) terra::unwrap(raster$packed) else {
         rl <- lapply(seq_along(raster$files), function(k) {
@@ -627,10 +684,23 @@ setMethod("analyzeData",
     a <- list(token(r), tiles = tg, merge_read = TRUE,
         batch_size = batch_size, get_params_x = list(lyr = lyr, fill = fill),
         parallel_params = list(method = "sequential"))
-    keep <- function(f, k) {
-        if (is.null(out)) out <<- matrix(NA_real_, nrow(coords), ncol(f))
-        out[k, ] <<- f
-        NULL
+    if (is.null(h5_file)) {
+        keep <- function(f, k) {
+            if (is.null(out)) out <<- matrix(NA_real_, nrow(coords), ncol(f))
+            out[k, ] <<- f
+            NULL
+        }
+    } else {
+        # embeddings go from Python straight to the file, never through R
+        py$h5_open(h5_file, nrow(coords), ids = ids)
+        on.exit(py$h5_close(h5_file), add = TRUE)
+        embed <- function(t, m) list(t = t, m = m)
+        keep <- function(f, k) {
+            do.call(py$embed_to_h5, c(list(key, h5_file,
+                as.integer(k - 1L), as_input(f$t),
+                if (is.null(f$m)) NULL else reticulate::r_to_py(f$m)), kw))
+            NULL
+        }
     }
     if (is.null(polygons)) {
         a$FUN <- function(tl, .I) keep(embed(tl, NULL), .I)
@@ -642,6 +712,11 @@ setMethod("analyzeData",
         a$FUN <- function(tl, lab, .I) keep(embed(tl, lab == .I), .I)
     }
     do.call(tilework::tileApply, a)
+    if (!is.null(h5_file)) {
+        py$h5_close(h5_file)
+        out <- list(h5_file = h5_file)
+    }
+    attr(out, "weights") <- weights
     out
 }
 
@@ -703,7 +778,11 @@ setMethod("analyzeData",
 # The contract every plain-data method returns: a numeric polygons x
 # features matrix, rows named by polygon ID in order, unique feature names.
 .image_feat_check_contract <- function(m, ids, recipe = NULL) {
-    if (!is.matrix(m) || !is.numeric(m) || nrow(m) != length(ids) ||
+    # in memory, or on disk (an HDF5-backed DelayedMatrix, h5_file)
+    on_disk <- inherits(m, "DelayedMatrix") && DelayedArray::type(m) %in%
+        c("double", "integer")
+    if (!(on_disk || (is.matrix(m) && is.numeric(m))) ||
+            nrow(m) != length(ids) ||
             !identical(rownames(m), as.character(ids)) ||
             is.null(colnames(m)) || anyDuplicated(colnames(m))) {
         stop("[calculateImageFeatures] a method must return a numeric ",

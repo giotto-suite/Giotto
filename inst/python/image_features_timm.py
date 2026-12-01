@@ -5,7 +5,10 @@ Any model timm can build works: Hugging Face hub models
 timm's own architectures. Gated hub models need a Hugging Face token with
 access.
 
-load(model, kwargs) builds a model once per (model, kwargs) and keeps it.
+load(model, kwargs) builds a model once per (model, kwargs) and keeps it:
+pretrained weights from the hub (optionally pinned to a `revision`) or from
+a local `checkpoint` file (fine-tuned weights). weights_info(key) describes
+the weights used (hub commit, checkpoint sha256, parameter count).
 embed(key, tiles, masks, ...) takes tiles at the image's own resolution,
 resizes each to the model's input size (bicubic; the mask nearest) and
 pools the model's output per tile:
@@ -17,6 +20,9 @@ pools the model's output per tile:
          for convolutional models).
   mean   all output tokens / cells averaged.
 """
+import hashlib
+import os
+
 import numpy as np
 import torch
 import timm
@@ -52,30 +58,94 @@ def _device(device=None):
     return "cpu"
 
 
-def load(model, kwargs=None, device=None, threads=1):
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _hub_commit(repo, revision=None):
+    """commit of a hub model's files in the local cache (no network)."""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+    except ImportError:
+        return None
+    for fn in ("model.safetensors", "pytorch_model.bin",
+               "open_clip_pytorch_model.bin", "config.json"):
+        p = try_to_load_from_cache(repo, fn, revision=revision)
+        if isinstance(p, str):
+            # .../models--org--name/snapshots/<commit>/<file>
+            return os.path.basename(os.path.dirname(p))
+    return None
+
+
+def load(model, kwargs=None, device=None, threads=1, checkpoint=None,
+         strict=True, revision=None):
     """Build `model` once and return its key.
 
+    checkpoint: path to a local weights file (.safetensors, .pth, .bin;
+    a state dict, optionally under 'state_dict' or 'model') loaded into
+    the architecture instead of the pretrained weights.
+    revision: hub revision (commit, branch or tag) of an hf-hub model.
     threads: torch CPU threads. 1 by default: inside an R session whose
     data.table already runs OpenMP threads, torch's own OpenMP pool crashes
     the process (segfault) when it starts more than one thread."""
     global _DEV
     kwargs = dict(kwargs or {})
-    key = model + repr(sorted(kwargs.items(), key=lambda kv: kv[0]))
+    hub = model.startswith("hf-hub:")
+    if revision and hub and "@" not in model:
+        model = model + "@" + revision
+    elif revision and not hub and "pretrained_cfg_overlay" not in kwargs:
+        # a timm name whose weights live on the hub: pin them there
+        cfg = timm.models.get_pretrained_cfg(model)
+        hub_id = getattr(cfg, "hf_hub_id", None) if cfg else None
+        if not hub_id:
+            raise ValueError("`revision` needs a model whose weights are "
+                             "on the Hugging Face hub")
+        kwargs["pretrained_cfg_overlay"] = {
+            "hf_hub_id": hub_id.split("@")[0] + "@" + revision}
+    key = (model + repr(sorted(kwargs.items(), key=lambda kv: kv[0])) +
+           repr((checkpoint, bool(strict))))
     if key not in _MODELS:
         if threads is not None:
             torch.set_num_threads(int(threads))
         dev = _device(device)
         pretrained = kwargs.pop("pretrained", True)
-        m = timm.create_model(model, pretrained=pretrained,
-                              **kwargs).eval().to(dev)
+        info = {"model": model, "revision": revision,
+                "checkpoint": checkpoint, "checkpoint_sha256": None,
+                "hub_commit": None}
+        if checkpoint:
+            m = timm.create_model(model, pretrained=False, **kwargs)
+            timm.models.load_checkpoint(m, checkpoint, strict=bool(strict))
+            info["checkpoint_sha256"] = _sha256(checkpoint)
+        else:
+            m = timm.create_model(model, pretrained=pretrained, **kwargs)
+            # timm fetches its own pretrained weights from the hub too
+            hub_id = (model[len("hf-hub:"):] if hub else
+                      (getattr(m, "pretrained_cfg", None) or {}).get(
+                          "hf_hub_id"))
+            hub_id = hub_id.split("@")[0] if hub_id else None
+            if pretrained and hub_id:
+                repo, _, rev = hub_id.partition("@")
+                info["hub_commit"] = _hub_commit(repo, rev or revision)
+        m = m.eval().to(dev)
+        info["n_params"] = int(sum(p.numel() for p in m.parameters()))
+        info["timm"] = timm.__version__
         cfg = timm.data.resolve_data_config({}, model=m)
-        _MODELS[key] = (m, dev, cfg)
+        _MODELS[key] = (m, dev, cfg, info)
     return key
+
+
+def weights_info(key):
+    """the weights a loaded model uses."""
+    return dict(_MODELS[key][3])
 
 
 def model_config(key):
     """input size, mean and std the model was trained with."""
-    _, _, cfg = _MODELS[key]
+    _, _, cfg, _ = _MODELS[key]
     return {"input_px": int(cfg["input_size"][-1]),
             "mean": [float(v) for v in cfg["mean"]],
             "std": [float(v) for v in cfg["std"]]}
@@ -112,7 +182,7 @@ def _centre_weights(gh, gw):
 def embed(key, tiles, masks=None, input_px=None, mean=None, std=None,
           pooling="mask", batch_size=32):
     """tiles (n, h, w, 3) uint8, masks (n, h, w) bool -> (n, dim) float32."""
-    m, dev, cfg = _MODELS[key]
+    m, dev, cfg, _ = _MODELS[key]
     input_px = int(input_px or cfg["input_size"][-1])
     mu = torch.tensor(mean or cfg["mean"], dtype=torch.float32).view(1, 3, 1, 1)
     sd = torch.tensor(std or cfg["std"], dtype=torch.float32).view(1, 3, 1, 1)
@@ -152,3 +222,45 @@ def embed(key, tiles, masks=None, input_px=None, mean=None, std=None,
             out = np.zeros((n, emb.shape[1]), np.float32)
         out[list(idx)] = emb
     return out
+
+
+_H5 = {}
+
+
+def h5_open(path, n, ids=None):
+    """create `path` for n embeddings; rows are written by embed_to_h5()."""
+    import h5py
+    if path in _H5:
+        _H5[path].close()
+    f = h5py.File(path, "w")
+    f.attrs["n"] = int(n)
+    if ids is not None:
+        f.create_dataset("cell_ids", data=[str(i) for i in ids],
+                         dtype=h5py.string_dtype())
+    _H5[path] = f
+    return path
+
+
+def embed_to_h5(key, path, rows, tiles, masks=None, **kw):
+    """embed tiles and write them to rows (0-based) of `path`'s
+    'embedding' dataset (n, dim) float32, created on the first batch."""
+    f = _H5[path]
+    emb = embed(key, tiles, masks, **kw)
+    if "embedding" not in f:
+        n = int(f.attrs["n"])
+        f.create_dataset("embedding", shape=(n, emb.shape[1]),
+                         dtype="float32",
+                         chunks=(min(n, 1024), emb.shape[1]))
+    rows = np.atleast_1d(np.asarray(rows, dtype=np.int64))
+    o = np.argsort(rows)
+    f["embedding"][rows[o]] = emb[o]
+    return int(emb.shape[1])
+
+
+def h5_close(path):
+    f = _H5.pop(path, None)
+    if f is None:
+        return None
+    dim = int(f["embedding"].shape[1]) if "embedding" in f else 0
+    f.close()
+    return dim

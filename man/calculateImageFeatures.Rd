@@ -58,6 +58,7 @@ calculateImageEmbedding(
   add_centroids = TRUE,
   return_gobject = TRUE,
   verbose = NULL,
+  h5_file = NULL,
   ...
 )
 }
@@ -118,6 +119,11 @@ polygons' units (microns)}
 (incl. `"uni2"`) with `torch`, `timm` and `pillow`. `NULL` (default):
 option `giotto.py_python` (`list(timm = )`), else an environment built
 on first use ([GiottoUtils::py_run()]).}
+
+\item{h5_file}{character. For `timm` models: path of an HDF5 file
+(`.h5`) the embeddings are written to as they are computed (float32).
+The expression is then HDF5-backed instead of held in memory, for
+large numbers of cells. Needs the HDF5Array package.}
 }
 \value{
 the giotto object with expression \code{name} of \code{spat_unit} and
