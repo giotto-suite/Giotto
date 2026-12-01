@@ -200,6 +200,10 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `createGiottoCosMxObject()` with RNA read only as transcripts
+  (`load_expression = FALSE, load_transcripts = TRUE`) and no protein kept
+  every polygon, including cells with no row in the RNA metadata. It now
+  keeps the RNA metadata's cells, as it does with protein.
 - `runNMF()` works on disk-backed (GiottoDisk) expression: the selected
   features are read into memory before the factorization.
 - Giotto installs from source on Windows again. A leftover configure script
