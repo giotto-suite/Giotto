@@ -59,7 +59,8 @@ setClass("autoPcaParam", contains = "pcaParam")
 #'   heuristics.
 #' @param ncp number of components. Default `50`.
 #' @param center logical. Center columns. Default `TRUE`.
-#' @param scale logical. Scale columns by SD. Default `TRUE`. Streaming
+#' @param scale logical. Scale features by SD. Default `TRUE`. Features
+#'   with zero variance are left out with a warning. Streaming
 #'   backends (parquetExprStore) ignore this — scaling densifies the
 #'   matrix and is incompatible with O(N*k) streaming.
 #' @param feats_to_use character vector of feature IDs to subset to before
