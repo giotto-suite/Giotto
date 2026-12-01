@@ -105,6 +105,23 @@ Requires GiottoClass 0.8.0.
   the recipe (method, image, channels, microns per pixel, tile size) is
   kept with the features. Adds the polygons' centroids as spatial locations
   when the unit has none.
+- Image processing out of core: `processImages()` (and `processData()` on a
+  `giottoLargeImage`) runs pixel operations as one fused pass through
+  tilework's `rasterApply()` (each block read and written once, halos with
+  replicated edges, global statistics passes, so results do not depend on
+  the tiling) and stores a new file-backed image in the same frame, with
+  the steps recorded in its `imageMetadata()` history. `imageProcessParam()`
+  methods: `"af_subtract"` (autofluorescence subtraction, ratios given or
+  from channel exposure times), `"select"`, `"percentile_stretch"` (exact
+  global percentiles), `"gamma"`, `"gaussian"`, `"median"`, `"tophat"`
+  (background subtraction, cost independent of the radius), `"clahe"`
+  (seamless), `"reinhard"` (H&E stain normalisation to a reference image)
+  and `"deconvolve"` (H&E/DAB colour deconvolution), plus `"custom"`
+  kernels. The kernels are ported from the mifr multiplex IF prototype.
+  `asPixelOp()` turns a param into its pixel operation, so other packages
+  can add methods. The pixel params `normParam("arcsinh")`,
+  `thresholdParam("binarize")` and `thresholdParam("minmax")` stream the
+  same way (they ran in memory before). Requires tilework >= 1.0.0.9005.
 - Image features of polygons (cells, nuclei, `tessellate()` tiles) from a
   `giottoLargeImage` or `giottoAffineImage`, stored as the expression of
   the spatial unit (`feat_type = "image_<method>"`), ready for `runPCA()`,

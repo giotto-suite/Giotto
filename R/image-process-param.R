@@ -1,0 +1,1107 @@
+#' @include normalize.R
+NULL
+
+# Image processing ####
+#
+# Pixel operations on images, as processParam methods (Giotto rules 1-2):
+#
+#   imageProcessParam(method, ...)      param factory, one class per method
+#   asPixelOp(param, x)                 param -> tilework::pixelOp (the kernel)
+#   processData(giottoLargeImage, p)    streams the op chain through
+#                                       tilework::rasterApply() into a new
+#                                       file-backed image (history recorded)
+#   processImages(gobject, ...)         wrapper: read, process, store
+#
+# Existing pixel params (arcsinhNormParam, binarizeThreshParam,
+# minmaxThreshParam) get asPixelOp() methods, so they stream too. A third
+# party adds a method by defining a class that contains imageProcessParam and
+# an asPixelOp() method for it.
+#
+# The kernels for af_subtract, select, percentile_stretch, gamma, gaussian,
+# median, tophat and clahe are ported from the mifr prototype (drieslab),
+# where they were validated against its Python reference pipeline; reinhard
+# and deconvolve follow the nucleus-typing prototype.
+
+# classes ####
+
+#' @rdname image_process_param
+#' @exportClass imageProcessParam
+setClass("imageProcessParam", contains = c("VIRTUAL", "processParam"))
+
+#' @rdname image_process_param
+#' @exportClass afSubtractImageProcessParam
+setClass("afSubtractImageProcessParam", contains = "imageProcessParam")
+#' @rdname image_process_param
+#' @exportClass selectImageProcessParam
+setClass("selectImageProcessParam", contains = "imageProcessParam")
+#' @rdname image_process_param
+#' @exportClass percentileStretchImageProcessParam
+setClass("percentileStretchImageProcessParam", contains = "imageProcessParam")
+#' @rdname image_process_param
+#' @exportClass gammaImageProcessParam
+setClass("gammaImageProcessParam", contains = "imageProcessParam")
+#' @rdname image_process_param
+#' @exportClass gaussianImageProcessParam
+setClass("gaussianImageProcessParam", contains = "imageProcessParam")
+#' @rdname image_process_param
+#' @exportClass medianImageProcessParam
+setClass("medianImageProcessParam", contains = "imageProcessParam")
+#' @rdname image_process_param
+#' @exportClass tophatImageProcessParam
+setClass("tophatImageProcessParam", contains = "imageProcessParam")
+#' @rdname image_process_param
+#' @exportClass claheImageProcessParam
+setClass("claheImageProcessParam", contains = "imageProcessParam")
+#' @rdname image_process_param
+#' @exportClass reinhardImageProcessParam
+setClass("reinhardImageProcessParam", contains = "imageProcessParam")
+#' @rdname image_process_param
+#' @exportClass deconvolveImageProcessParam
+setClass("deconvolveImageProcessParam", contains = "imageProcessParam")
+#' @rdname image_process_param
+#' @exportClass customImageProcessParam
+setClass("customImageProcessParam", contains = "imageProcessParam")
+
+
+# factory ####
+
+#' @title Image processing parameters
+#' @md
+#' @name image_process_param
+#' @description
+#' Parameters for pixel operations on images, for use with
+#' [processData()] on a `giottoLargeImage` or with [processImages()]. Each
+#' method is a class; a list of params is applied in order as one fused pass
+#' over the image (see [tilework::rasterApply()]): pixels are read once and
+#' written once, in blocks, so memory does not depend on the image size and
+#' results do not depend on the block size.
+#'
+#' Methods for multiplex immunofluorescence:
+#' * `"af_subtract"`: autofluorescence subtraction,
+#'   `marker - af * ratio`, clipped at 0. `af` names, per marker layer, the
+#'   autofluorescence layer to subtract (`c(CD3 = "AF_TRITC")`); `ratio` is
+#'   one number, a named number per marker, or `"exposure"` (the ratio of
+#'   the `ExposureTime` columns of the image's channel table, see
+#'   [GiottoClass::imageMetadata()]). `drop_af = TRUE` leaves the
+#'   autofluorescence layers out of the output.
+#' * `"select"`: keep (and order, and optionally rename) layers: `channels`,
+#'   `names`.
+#' * `"percentile_stretch"`: map each layer's `lower` percentile to 0 and its
+#'   `upper` percentile to `out_max`, linearly, clipped. The percentiles are
+#'   exact and global (one histogram pass over integer values `0..max`).
+#' * `"gamma"`: `max * (v / max)^gamma`.
+#' * `"gaussian"`: separable gaussian blur, `sigma` in pixels.
+#' * `"median"`: median filter of half-width `radius`.
+#' * `"tophat"`: background subtraction `v - opening(v)` with a square window
+#'   of half-width `radius` (larger than the largest structure to keep). Cost
+#'   does not depend on `radius`.
+#' * `"clahe"`: contrast-limited adaptive histogram equalisation over a
+#'   `tiles` grid, `clip_limit`, `nbins`; seamless (global region
+#'   histograms, bilinear interpolation).
+#'
+#' Methods for brightfield (H&E) RGB images:
+#' * `"reinhard"`: stain normalisation to a `target`: the CIE Lab mean and
+#'   standard deviation of the tissue pixels (`min(R, G, B) < tissue_max`)
+#'   are matched to those of a reference image (a `giottoLargeImage`,
+#'   `SpatRaster` or file) or to `list(mean = , sd = )` in Lab units. Glass
+#'   is left as it is.
+#' * `"deconvolve"`: colour deconvolution (Ruifrok and Johnston 2001) into
+#'   stain concentrations (optical density units). `stains` is `"HED"`
+#'   (hematoxylin, eosin, DAB), `"HE"` (hematoxylin, eosin, residual) or a
+#'   3 x 3 matrix with one stain's RGB optical density per row.
+#'
+#' Any method:
+#' * `"custom"`: your own kernel `fun(v, ctx)` on a `pixels x layers` block
+#'   (see [tilework::pixelOp()]), with `pad` and `stats` as there.
+#' * `channels`: for `percentile_stretch`, `gamma`, `gaussian`, `median`,
+#'   `tophat`, `clahe` and `custom`, the layer names to apply the op to;
+#'   other layers pass through unchanged.
+#'
+#' `max`, where used, is the top of the value range; by default the image's
+#' bit depth range (`255` for 8-bit, `65535` for 16-bit images).
+#'
+#' The existing pixel params [normParam()] `("arcsinh")` and
+#' [thresholdParam()] `("binarize", "minmax")` stream the same way.
+#' @param method character. The operation, see Description.
+#' @param ... parameters of the operation, see Description.
+#' @returns An `imageProcessParam` of the method's class.
+#' @seealso [processImages()], [asPixelOp()]
+#' @examples
+#' # mIF: remove autofluorescence, then stretch contrast
+#' p <- list(
+#'     imageProcessParam("af_subtract",
+#'         af = c(CD3 = "AF_TRITC", CD8 = "AF_Cy5"), drop_af = TRUE),
+#'     imageProcessParam("percentile_stretch", lower = 1, upper = 99.8)
+#' )
+#'
+#' # H&E: hematoxylin channel for nucleus segmentation
+#' imageProcessParam("deconvolve", stains = "HED")
+#' @export
+imageProcessParam <- function(method = c("af_subtract", "select",
+    "percentile_stretch", "gamma", "gaussian", "median", "tophat", "clahe",
+    "reinhard", "deconvolve", "custom"), ...) {
+    method <- match.arg(method)
+    switch(method,
+        "af_subtract" = .image_process_param_af_subtract(...),
+        "select" = .image_process_param_select(...),
+        "percentile_stretch" = .image_process_param_percentile_stretch(...),
+        "gamma" = .image_process_param_gamma(...),
+        "gaussian" = .image_process_param_gaussian(...),
+        "median" = .image_process_param_median(...),
+        "tophat" = .image_process_param_tophat(...),
+        "clahe" = .image_process_param_clahe(...),
+        "reinhard" = .image_process_param_reinhard(...),
+        "deconvolve" = .image_process_param_deconvolve(...),
+        "custom" = .image_process_param_custom(...)
+    )
+}
+
+.image_process_param_af_subtract <- function(...) {
+    p <- new("afSubtractImageProcessParam", param = list(...))
+    checkmate::assert_character(p$af, min.len = 1L, any.missing = FALSE,
+        names = "unique")
+    p$ratio <- p$ratio %null% 1
+    if (is.character(p$ratio)) {
+        p$ratio <- match.arg(p$ratio, "exposure")
+    } else {
+        checkmate::assert_numeric(p$ratio, lower = 0, any.missing = FALSE,
+            min.len = 1L)
+        if (length(p$ratio) > 1L) {
+            checkmate::assert_names(names(p$ratio),
+                permutation.of = names(p$af))
+        }
+    }
+    p$drop_af <- p$drop_af %null% FALSE
+    checkmate::assert_flag(p$drop_af)
+    p
+}
+
+.image_process_param_select <- function(...) {
+    p <- new("selectImageProcessParam", param = list(...))
+    checkmate::assert_character(p$channels, min.len = 1L, any.missing = FALSE)
+    checkmate::assert_character(p$names, len = length(p$channels),
+        null.ok = TRUE)
+    p
+}
+
+.image_process_param_percentile_stretch <- function(...) {
+    p <- new("percentileStretchImageProcessParam", param = list(...))
+    p$lower <- p$lower %null% 1
+    p$upper <- p$upper %null% 99.8
+    checkmate::assert_number(p$lower, lower = 0, upper = 100)
+    checkmate::assert_number(p$upper, lower = 0, upper = 100)
+    if (p$lower >= p$upper) {
+        stop("[imageProcessParam] percentile_stretch needs lower < upper",
+            call. = FALSE)
+    }
+    checkmate::assert_number(p$max, lower = 1, null.ok = TRUE)
+    checkmate::assert_number(p$out_max, lower = 0, null.ok = TRUE)
+    .image_process_assert_channels(p)
+}
+
+.image_process_param_gamma <- function(...) {
+    p <- new("gammaImageProcessParam", param = list(...))
+    checkmate::assert_number(p$gamma, lower = 0, finite = TRUE)
+    if (p$gamma <= 0) stop("[imageProcessParam] gamma must be > 0",
+        call. = FALSE)
+    checkmate::assert_number(p$max, lower = 1, null.ok = TRUE)
+    .image_process_assert_channels(p)
+}
+
+.image_process_param_gaussian <- function(...) {
+    p <- new("gaussianImageProcessParam", param = list(...))
+    checkmate::assert_number(p$sigma, lower = 0, finite = TRUE)
+    if (p$sigma <= 0) stop("[imageProcessParam] sigma must be > 0",
+        call. = FALSE)
+    p$truncate <- p$truncate %null% 3
+    checkmate::assert_number(p$truncate, lower = 0.5)
+    .image_process_assert_channels(p)
+}
+
+.image_process_param_median <- function(...) {
+    p <- new("medianImageProcessParam", param = list(...))
+    p$radius <- p$radius %null% 1L
+    checkmate::assert_int(p$radius, lower = 1L)
+    .image_process_assert_channels(p)
+}
+
+.image_process_param_tophat <- function(...) {
+    p <- new("tophatImageProcessParam", param = list(...))
+    checkmate::assert_int(p$radius, lower = 1L)
+    .image_process_assert_channels(p)
+}
+
+.image_process_param_clahe <- function(...) {
+    p <- new("claheImageProcessParam", param = list(...))
+    p$tiles <- p$tiles %null% 8L
+    p$clip_limit <- p$clip_limit %null% 0.01
+    p$nbins <- p$nbins %null% 256L
+    checkmate::assert_integerish(p$tiles, lower = 1L, min.len = 1L,
+        max.len = 2L, any.missing = FALSE)
+    checkmate::assert_number(p$clip_limit, lower = 0)
+    checkmate::assert_int(p$nbins, lower = 2L)
+    checkmate::assert_number(p$max, lower = 1, null.ok = TRUE)
+    checkmate::assert_number(p$out_max, lower = 0, null.ok = TRUE)
+    .image_process_assert_channels(p)
+}
+
+.image_process_param_reinhard <- function(...) {
+    p <- new("reinhardImageProcessParam", param = list(...))
+    if (is.null(p$target)) {
+        stop("[imageProcessParam] reinhard needs a `target`: a reference ",
+            "image or list(mean = , sd = ) in Lab units", call. = FALSE)
+    }
+    if (!inherits(p$target, c("giottoLargeImage", "SpatRaster")) &&
+            !is.character(p$target)) {
+        checkmate::assert_list(p$target)
+        checkmate::assert_numeric(p$target$mean, len = 3L,
+            any.missing = FALSE)
+        checkmate::assert_numeric(p$target$sd, len = 3L, lower = 0,
+            any.missing = FALSE)
+    }
+    p$tissue_max <- p$tissue_max %null% 220
+    checkmate::assert_number(p$tissue_max, lower = 0, upper = 256)
+    p
+}
+
+.image_process_param_deconvolve <- function(...) {
+    p <- new("deconvolveImageProcessParam", param = list(...))
+    p$stains <- p$stains %null% "HED"
+    if (is.character(p$stains)) {
+        p$stains <- match.arg(p$stains, c("HED", "HE"))
+    } else {
+        checkmate::assert_matrix(p$stains, nrows = 3L, ncols = 3L,
+            mode = "numeric", any.missing = FALSE)
+    }
+    checkmate::assert_number(p$max, lower = 1, null.ok = TRUE)
+    p
+}
+
+.image_process_param_custom <- function(...) {
+    p <- new("customImageProcessParam", param = list(...))
+    checkmate::assert_function(p$fun, args = c("v", "ctx"))
+    p$pad <- p$pad %null% 0L
+    checkmate::assert_int(p$pad, lower = 0L)
+    if (!is.null(p$stats)) {
+        checkmate::assert_list(p$stats)
+        checkmate::assert_function(p$stats$map)
+        checkmate::assert_function(p$stats$reduce)
+    }
+    p$name <- p$name %null% "custom"
+    checkmate::assert_string(p$name)
+    .image_process_assert_channels(p)
+}
+
+.image_process_assert_channels <- function(p) {
+    checkmate::assert_character(p$channels, min.len = 1L, any.missing = FALSE,
+        null.ok = TRUE)
+    p
+}
+
+
+# asPixelOp ####
+
+#' @title Pixel operation of an image param
+#' @md
+#' @name asPixelOp
+#' @description
+#' The [tilework::pixelOp()] that carries out an image processing param.
+#' [processData()] on a `giottoLargeImage` calls it for each param and runs
+#' the ops as one fused pass with [tilework::rasterApply()]. Methods exist
+#' for the [imageProcessParam()] classes and for the pixel params
+#' `arcsinhNormParam`, `binarizeThreshParam` and `minmaxThreshParam`. To add
+#' a method of your own, define a class containing `imageProcessParam` and
+#' an `asPixelOp()` method for it.
+#' @param param a processing param
+#' @param x the image to be processed (`giottoLargeImage` or `SpatRaster`),
+#'   for ops whose setup depends on it (value range, channel table, a
+#'   threshold from its histogram).
+#' @param ... additional params to pass
+#' @returns A [tilework::pixelOp()].
+#' @examples
+#' asPixelOp(imageProcessParam("gaussian", sigma = 2))
+#' @export
+setGeneric("asPixelOp", function(param, x = NULL, ...) {
+    standardGeneric("asPixelOp")
+})
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("ANY"), function(param, x = NULL, ...) {
+    stop(wrap_txtf("No pixel operation for a param of class '%s'",
+        class(param)[[1L]]), call. = FALSE)
+})
+
+.pixel_op <- function(...) {
+    package_check("tilework", repository = "github:drieslab/tilework")
+    tilework::pixelOp(...)
+}
+
+# restrict an op to `channels` when the param names some
+.pixel_op_channels <- function(op, param) {
+    if (is.null(param$channels)) return(op)
+    tilework::pixelOpLayers(op, param$channels)
+}
+
+# top of the value range: the param's `max`, else the image's bit depth range
+.image_value_max <- function(param, x) {
+    if (!is.null(param$max)) return(param$max)
+    if (inherits(x, "giottoLargeImage") && length(x@max_window) &&
+            is.finite(x@max_window)) {
+        return(x@max_window)
+    }
+    65535
+}
+
+# image layer names of `x`
+.image_layer_names <- function(x) {
+    if (inherits(x, "giottoLargeImage")) return(names(x@raster_object))
+    if (inherits(x, "SpatRaster")) return(names(x))
+    NULL
+}
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("afSubtractImageProcessParam"),
+    function(param, x = NULL, ...) {
+        af <- param$af
+        ratio <- param$ratio
+        if (identical(ratio, "exposure")) {
+            if (!inherits(x, "giottoLargeImage")) {
+                stop("[af_subtract] ratio = \"exposure\" needs the image",
+                    call. = FALSE)
+            }
+            ch <- imageMetadata(x)$channels
+            if (!"ExposureTime" %in% names(ch)) {
+                stop(wrap_txt("[af_subtract] ratio = \"exposure\" needs an",
+                    "ExposureTime column in the image's channel table",
+                    "(imageMetadata())"), call. = FALSE)
+            }
+            e <- stats::setNames(as.numeric(ch$ExposureTime), ch$name)
+            ratio <- e[names(af)] / e[unname(af)]
+            names(ratio) <- names(af)
+            if (anyNA(ratio)) {
+                stop("[af_subtract] missing exposure time for ",
+                    toString(names(af)[is.na(ratio)]), call. = FALSE)
+            }
+        } else {
+            ratio <- if (length(ratio) == 1L) {
+                stats::setNames(rep(ratio, length(af)), names(af))
+            } else {
+                ratio[names(af)]
+            }
+        }
+        .pixel_op("af_subtract",
+            params = list(af = af, ratio = ratio, drop_af = param$drop_af),
+            kernel = function(v, ctx) {
+                p <- ctx$params
+                nm <- ctx$names
+                mi <- match(names(p$af), nm)
+                ai <- match(unname(p$af), nm)
+                if (anyNA(mi) || anyNA(ai)) {
+                    stop("[af_subtract] layers not found: ",
+                        toString(c(names(p$af)[is.na(mi)],
+                            unname(p$af)[is.na(ai)])), call. = FALSE)
+                }
+                if (is.integer(v)) storage.mode(v) <- "double"
+                for (k in seq_along(mi)) {
+                    v[, mi[k]] <- pmax(v[, mi[k]] - v[, ai[k]] * p$ratio[[k]],
+                        0)
+                }
+                if (isTRUE(p$drop_af)) {
+                    keep <- setdiff(seq_along(nm), unique(ai))
+                    v <- v[, keep, drop = FALSE]
+                    colnames(v) <- nm[keep]
+                } else {
+                    colnames(v) <- nm
+                }
+                v
+            })
+    }
+)
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("selectImageProcessParam"),
+    function(param, x = NULL, ...) {
+        .pixel_op("select",
+            params = list(channels = param$channels, names = param$names),
+            kernel = function(v, ctx) {
+                p <- ctx$params
+                i <- match(p$channels, ctx$names)
+                if (anyNA(i)) {
+                    stop("[select] layers not found: ",
+                        toString(p$channels[is.na(i)]), call. = FALSE)
+                }
+                out <- v[, i, drop = FALSE]
+                colnames(out) <- p$names %null% p$channels
+                out
+            })
+    }
+)
+
+# Exact per-layer histogram over the integers 0..max: the stats pass behind
+# percentile ops. Mergeable by addition and exact for integer data whatever
+# the tiling. Other values are rounded; values outside land in the end bins.
+.hist_stats <- function(max) {
+    force(max)
+    list(
+        map = function(v, ctx) {
+            vapply(seq_len(ncol(v)), function(k) {
+                b <- as.integer(round(pmin(pmax(v[, k], 0), max)))
+                tabulate(b + 1L, nbins = max + 1L)
+            }, numeric(max + 1L))
+        },
+        reduce = function(parts) Reduce(`+`, parts)
+    )
+}
+
+# value at percentile `p` (0-100) of each layer of a histogram matrix
+# (bins x layers): quantile(x, p / 100, type = 1)
+.hist_percentile <- function(h, p) {
+    vapply(seq_len(ncol(h)), function(k) {
+        cs <- cumsum(h[, k])
+        target <- max(1, ceiling(p / 100 * cs[length(cs)]))
+        which(cs >= target)[1L] - 1
+    }, numeric(1L))
+}
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("percentileStretchImageProcessParam"),
+    function(param, x = NULL, ...) {
+        mx <- as.integer(.image_value_max(param, x))
+        op <- .pixel_op("percentile_stretch", stats = .hist_stats(mx),
+            params = list(lower = param$lower, upper = param$upper,
+                out_max = param$out_max %null% mx),
+            kernel = function(v, ctx) {
+                p <- ctx$params
+                lo <- .hist_percentile(ctx$stats, p$lower)
+                hi <- .hist_percentile(ctx$stats, p$upper)
+                span <- pmax(hi - lo, 1)
+                out <- sweep(sweep(v, 2L, lo), 2L, span, "/")
+                pmin(pmax(out, 0), 1) * p$out_max
+            })
+        .pixel_op_channels(op, param)
+    }
+)
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("gammaImageProcessParam"),
+    function(param, x = NULL, ...) {
+        op <- .pixel_op("gamma",
+            params = list(gamma = param$gamma,
+                max = .image_value_max(param, x)),
+            kernel = function(v, ctx) {
+                p <- ctx$params
+                p$max * (pmin(pmax(v, 0), p$max) / p$max)^p$gamma
+            })
+        .pixel_op_channels(op, param)
+    }
+)
+
+# A block as a throwaway in-memory raster for terra's focal filters. Cells
+# the window finds outside the block are skipped (na.rm): that only happens
+# in the halo, as the op's pad is at least the window radius.
+.focal_block <- function(v, ctx, ...) {
+    r <- terra::rast(nrows = ctx$nrow, ncols = ctx$ncol, nlyrs = ncol(v),
+        crs = "", extent = terra::ext(0, ctx$ncol, 0, ctx$nrow))
+    terra::values(r) <- v
+    for (args in list(...)) r <- do.call(terra::focal, c(list(r), args))
+    out <- terra::values(r, mat = TRUE)
+    colnames(out) <- colnames(v)
+    out
+}
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("gaussianImageProcessParam"),
+    function(param, x = NULL, ...) {
+        r <- as.integer(ceiling(param$truncate * param$sigma))
+        w <- stats::dnorm(-r:r, sd = param$sigma)
+        w <- w / sum(w)
+        op <- .pixel_op("gaussian", shape = "neighbourhood", pad = r,
+            params = list(sigma = param$sigma, weights = w),
+            kernel = function(v, ctx) {
+                # separable: a row pass then a column pass
+                w <- ctx$params$weights
+                .focal_block(v, ctx,
+                    list(w = matrix(w, nrow = 1L), fun = "sum", na.rm = TRUE),
+                    list(w = matrix(w, ncol = 1L), fun = "sum", na.rm = TRUE))
+            })
+        .pixel_op_channels(op, param)
+    }
+)
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("medianImageProcessParam"),
+    function(param, x = NULL, ...) {
+        r <- as.integer(param$radius)
+        op <- .pixel_op("median", shape = "neighbourhood", pad = r,
+            params = list(radius = r),
+            kernel = function(v, ctx) {
+                .focal_block(v, ctx, list(w = 2L * ctx$params$radius + 1L,
+                    fun = "median", na.rm = TRUE))
+            })
+        .pixel_op_channels(op, param)
+    }
+)
+
+# Running minimum (or maximum) of half-width `r` down the columns of `m`
+# (van Herk / Gil-Werman): prefix and suffix extremes within blocks of the
+# window length, so the cost does not depend on `r`. Cells beyond the ends
+# are ignored.
+.run_min <- function(m, r, max = FALSE) {
+    n <- nrow(m)
+    k <- ncol(m)
+    w <- 2L * r + 1L
+    L <- ceiling((n + 2L * r) / w) * w
+    cum <- if (max) MatrixGenerics::colCummaxs else MatrixGenerics::colCummins
+    p <- matrix(if (max) -Inf else Inf, L, k)
+    p[r + seq_len(n), ] <- m
+    dim(p) <- c(w, L / w * k)
+    g <- cum(p, useNames = FALSE)
+    h <- cum(p, rows = w:1L, useNames = FALSE) # suffix extremes, reversed
+    rm(p)
+    dim(g) <- dim(h) <- c(L, k)
+    i <- seq_len(n)
+    hs <- h[(i - 1L) %/% w * w + w - (i - 1L) %% w, , drop = FALSE]
+    rm(h)
+    out <- g[i + w - 1L, , drop = FALSE]
+    rm(g)
+    if (max) pmax(out, hs) else pmin(out, hs)
+}
+
+# square-window opening (erosion, then dilation) of one layer held as a
+# matrix whose columns are image rows
+.opening <- function(x, r) {
+    x <- .run_min(x, r)
+    x <- t(x)
+    x <- .run_min(x, r)
+    x <- .run_min(x, r, max = TRUE)
+    x <- t(x)
+    .run_min(x, r, max = TRUE)
+}
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("tophatImageProcessParam"),
+    function(param, x = NULL, ...) {
+        r <- as.integer(param$radius)
+        # erosion then dilation: each needs `radius` of context
+        op <- .pixel_op("tophat", shape = "neighbourhood", pad = 2L * r,
+            params = list(radius = r), mem = 3,
+            kernel = function(v, ctx) {
+                out <- matrix(0, nrow(v), ncol(v),
+                    dimnames = list(NULL, colnames(v)))
+                for (k in seq_len(ncol(v))) {
+                    m <- matrix(as.double(v[, k]), ctx$ncol, ctx$nrow)
+                    out[, k] <- v[, k] -
+                        as.vector(.opening(m, ctx$params$radius))
+                }
+                out
+            })
+        .pixel_op_channels(op, param)
+    }
+)
+
+# CLAHE region grid along one axis: region of each index and interpolation
+# between the two nearest region centres. Fixed in image coordinates, so
+# every block sees the same grid.
+.clahe_axis <- function(idx, n, k) {
+    edges <- round(seq(0, n, length.out = k + 1L))
+    centre <- (edges[-1L] + edges[-(k + 1L)]) / 2
+    x <- idx - 0.5
+    i <- findInterval(x, centre)
+    lo <- pmax(i, 1L)
+    hi <- pmin(i + 1L, k)
+    w <- ifelse(lo == hi, 0, (x - centre[lo]) / (centre[hi] - centre[lo]))
+    list(region = findInterval(x, edges, rightmost.closed = TRUE), lo = lo,
+        hi = hi, w = w)
+}
+
+.clahe_bin <- function(v, p) {
+    as.integer(pmin(pmax(v, 0), p$max) / (p$max + 1) * p$nbins)
+}
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("claheImageProcessParam"),
+    function(param, x = NULL, ...) {
+        mx <- .image_value_max(param, x)
+        tiles <- rep_len(as.integer(param$tiles), 2L)
+        nbins <- as.integer(param$nbins)
+        nreg <- prod(tiles)
+        stats <- list(
+            map = function(v, ctx) {
+                p <- ctx$params
+                ry <- .clahe_axis(seq.int(ctx$r0, ctx$r1), ctx$H,
+                    p$tiles[1L])$region
+                rx <- .clahe_axis(seq.int(ctx$c0, ctx$c1), ctx$W,
+                    p$tiles[2L])$region
+                reg <- rep((ry - 1L) * p$tiles[2L], each = length(rx)) +
+                    rep(rx, length(ry))
+                base <- (reg - 1L) * p$nbins + 1L
+                vapply(seq_len(ncol(v)), function(k) {
+                    tabulate(base + .clahe_bin(v[, k], p),
+                        nbins = p$nbins * nreg)
+                }, numeric(p$nbins * nreg))
+            },
+            reduce = function(parts) Reduce(`+`, parts)
+        )
+        op <- .pixel_op("clahe", stats = stats,
+            params = list(tiles = tiles, clip_limit = param$clip_limit,
+                nbins = nbins, max = mx, out_max = param$out_max %null% mx),
+            kernel = function(v, ctx) {
+                p <- ctx$params
+                rows <- pmin(pmax(ctx$r0 - ctx$pad + seq_len(ctx$nrow) - 1L,
+                    1L), ctx$H)
+                cols <- pmin(pmax(ctx$c0 - ctx$pad + seq_len(ctx$ncol) - 1L,
+                    1L), ctx$W)
+                ay <- .clahe_axis(rows, ctx$H, p$tiles[1L])
+                ax <- .clahe_axis(cols, ctx$W, p$tiles[2L])
+                nc <- length(cols)
+                xlo <- (ax$lo - 1L) * p$nbins
+                xhi <- (ax$hi - 1L) * p$nbins
+                ylo <- (ay$lo - 1L) * p$tiles[2L] * p$nbins
+                yhi <- (ay$hi - 1L) * p$tiles[2L] * p$nbins
+                wx <- ax$w
+                chunk <- max(1L, 2^18 %/% nc)
+                out <- matrix(0, nrow(v), ncol(v),
+                    dimnames = list(NULL, colnames(v)))
+                for (k in seq_len(ncol(v))) {
+                    h <- matrix(ctx$stats[, k], p$nbins)
+                    n <- colSums(h)
+                    lim <- pmax(1, p$clip_limit * n)
+                    hc <- pmin(h, rep(lim, each = p$nbins))
+                    hc <- hc + rep((n - colSums(hc)) / p$nbins,
+                        each = p$nbins)
+                    m <- MatrixGenerics::colCumsums(hc, useNames = FALSE)
+                    m <- as.vector(sweep(m, 2L, pmax(n, 1), "/")) * p$out_max
+                    for (rs in split(seq_along(rows),
+                            (seq_along(rows) - 1L) %/% chunk)) {
+                        j <- (rs[1L] - 1L) * nc + seq_len(length(rs) * nc)
+                        b <- .clahe_bin(v[j, k], p) + 1L
+                        yl <- rep(ylo[rs], each = nc) + b
+                        yh <- rep(yhi[rs], each = nc) + b
+                        xl <- rep(xlo, length(rs))
+                        xh <- rep(xhi, length(rs))
+                        wxx <- rep(wx, length(rs))
+                        top <- m[yl + xl]
+                        top <- top + wxx * (m[yl + xh] - top)
+                        bot <- m[yh + xl]
+                        bot <- bot + wxx * (m[yh + xh] - bot)
+                        out[j, k] <- top + rep(ay$w[rs], each = nc) *
+                            (bot - top)
+                    }
+                }
+                out
+            })
+        .pixel_op_channels(op, param)
+    }
+)
+
+# sRGB (0..255) <-> CIE Lab (D65), rows are pixels
+.rgb_to_lab <- function(v) {
+    c <- v / 255
+    c <- ifelse(c > 0.04045, ((c + 0.055) / 1.055)^2.4, c / 12.92)
+    m <- matrix(c(
+        0.4124564, 0.3575761, 0.1804375,
+        0.2126729, 0.7151522, 0.0721750,
+        0.0193339, 0.1191920, 0.9503041
+    ), 3L, byrow = TRUE)
+    xyz <- c %*% t(m)
+    xyz <- sweep(xyz, 2L, c(0.95047, 1, 1.08883), "/")
+    f <- ifelse(xyz > 216 / 24389, xyz^(1 / 3), (24389 / 27 * xyz + 16) / 116)
+    cbind(L = 116 * f[, 2L] - 16, a = 500 * (f[, 1L] - f[, 2L]),
+        b = 200 * (f[, 2L] - f[, 3L]))
+}
+
+.lab_to_rgb <- function(lab) {
+    fy <- (lab[, 1L] + 16) / 116
+    f <- cbind(fy + lab[, 2L] / 500, fy, fy - lab[, 3L] / 200)
+    xyz <- ifelse(f^3 > 216 / 24389, f^3, (116 * f - 16) / (24389 / 27))
+    xyz <- sweep(xyz, 2L, c(0.95047, 1, 1.08883), "*")
+    m <- matrix(c(
+        3.2404542, -1.5371385, -0.4985314,
+        -0.9692660, 1.8760108, 0.0415560,
+        0.0556434, -0.2040259, 1.0572252
+    ), 3L, byrow = TRUE)
+    c <- xyz %*% t(m)
+    c <- pmin(pmax(c, 0), 1)
+    c <- ifelse(c > 0.0031308, 1.055 * c^(1 / 2.4) - 0.055, 12.92 * c)
+    c * 255
+}
+
+# tissue pixels of an RGB block: not glass
+.he_tissue <- function(v, tissue_max) {
+    do.call(pmin, lapply(1:3, function(k) v[, k])) < tissue_max
+}
+
+# Lab mean / sd of the tissue pixels of an image, from a regular sample
+.reinhard_target <- function(target, tissue_max) {
+    if (is.list(target) && !inherits(target, c("giottoLargeImage",
+            "SpatRaster"))) {
+        return(list(mean = as.numeric(target$mean),
+            sd = as.numeric(target$sd)))
+    }
+    r <- if (inherits(target, "giottoLargeImage")) {
+        target@raster_object
+    } else if (is.character(target)) {
+        terra::rast(target, noflip = TRUE)
+    } else {
+        target
+    }
+    v <- as.matrix(terra::spatSample(r[[1:3]], size = 1e6,
+        method = "regular", na.rm = TRUE))
+    lab <- .rgb_to_lab(v[.he_tissue(v, tissue_max), , drop = FALSE])
+    list(mean = colMeans(lab), sd = apply(lab, 2L, stats::sd))
+}
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("reinhardImageProcessParam"),
+    function(param, x = NULL, ...) {
+        tgt <- .reinhard_target(param$target, param$tissue_max)
+        .pixel_op("reinhard",
+            params = list(target = tgt, tissue_max = param$tissue_max),
+            stats = list(
+                map = function(v, ctx) {
+                    tis <- .he_tissue(v, ctx$params$tissue_max)
+                    lab <- .rgb_to_lab(v[tis, 1:3, drop = FALSE])
+                    rbind(n = sum(tis), s = colSums(lab),
+                        ss = colSums(lab^2))
+                },
+                reduce = function(parts) {
+                    s <- Reduce(`+`, parts)
+                    n <- s["n", 1L]
+                    mu <- s["s", ] / n
+                    list(mean = mu,
+                        sd = sqrt(pmax(s["ss", ] / n - mu^2, 0) * n /
+                            max(n - 1, 1)))
+                }
+            ),
+            kernel = function(v, ctx) {
+                p <- ctx$params
+                if (ncol(v) < 3L) {
+                    stop("[reinhard] needs an RGB image", call. = FALSE)
+                }
+                if (is.integer(v)) storage.mode(v) <- "double"
+                tis <- which(.he_tissue(v, p$tissue_max))
+                if (length(tis)) {
+                    lab <- .rgb_to_lab(v[tis, 1:3, drop = FALSE])
+                    lab <- sweep(lab, 2L, ctx$stats$mean)
+                    lab <- sweep(lab, 2L, pmax(ctx$stats$sd, 1e-8), "/")
+                    lab <- sweep(lab, 2L, p$target$sd, "*")
+                    lab <- sweep(lab, 2L, p$target$mean, "+")
+                    v[tis, 1:3] <- .lab_to_rgb(lab)
+                }
+                v
+            })
+    }
+)
+
+# stain optical density vectors (rows), unit length; Ruifrok & Johnston 2001
+.stain_matrix <- function(stains) {
+    if (is.matrix(stains)) {
+        m <- stains
+    } else {
+        h <- c(0.65, 0.70, 0.29)
+        e <- c(0.07, 0.99, 0.11)
+        d <- c(0.27, 0.57, 0.78)
+        m <- if (stains == "HED") rbind(h, e, d) else {
+            r <- c(h[2] * e[3] - h[3] * e[2], h[3] * e[1] - h[1] * e[3],
+                h[1] * e[2] - h[2] * e[1])
+            rbind(h, e, abs(r))
+        }
+        rownames(m) <- switch(stains,
+            HED = c("hematoxylin", "eosin", "dab"),
+            HE = c("hematoxylin", "eosin", "residual"))
+    }
+    m <- m / sqrt(rowSums(m^2))
+    if (is.null(rownames(m))) rownames(m) <- paste0("stain_", 1:3)
+    m
+}
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("deconvolveImageProcessParam"),
+    function(param, x = NULL, ...) {
+        m <- .stain_matrix(param$stains)
+        .pixel_op("deconvolve",
+            params = list(inv = solve(m), names = rownames(m),
+                max = .image_value_max(param, x)),
+            kernel = function(v, ctx) {
+                p <- ctx$params
+                if (ncol(v) < 3L) {
+                    stop("[deconvolve] needs an RGB image", call. = FALSE)
+                }
+                od <- -log10(pmax(v[, 1:3, drop = FALSE], 1) / p$max)
+                out <- od %*% p$inv
+                colnames(out) <- p$names
+                out
+            })
+    }
+)
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("customImageProcessParam"),
+    function(param, x = NULL, ...) {
+        op <- .pixel_op(param$name,
+            shape = if (param$pad > 0L) "neighbourhood" else "pixel",
+            pad = param$pad, stats = param$stats,
+            params = param$params %null% list(),
+            kernel = param$fun)
+        .pixel_op_channels(op, param)
+    }
+)
+
+# * existing pixel params ####
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("arcsinhNormParam"),
+    function(param, x = NULL, ...) {
+        .pixel_op("arcsinh", params = list(c = param$c),
+            kernel = function(v, ctx) asinh(v / ctx$params$c))
+    }
+)
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("binarizeThreshParam"),
+    function(param, x = NULL, ...) {
+        thr <- param$threshold
+        if (is.null(thr) || identical(thr, "kmeans")) {
+            r <- if (inherits(x, "giottoLargeImage")) x@raster_object else x
+            if (!inherits(r, "SpatRaster")) {
+                stop("[binarize] an automatic threshold needs the image",
+                    call. = FALSE)
+            }
+            thr <- .otsu(r)
+        } else if (is.character(thr)) {
+            stop("[binarize] a raster takes a number or \"kmeans\" (otsu) ",
+                "as `threshold`.", call. = FALSE)
+        }
+        .pixel_op("binarize", params = list(threshold = thr),
+            kernel = function(v, ctx) {
+                out <- (sweep(v, 2L, rep_len(ctx$params$threshold, ncol(v)),
+                    ">=")) * 1L
+                colnames(out) <- ctx$names
+                out
+            })
+    }
+)
+
+#' @rdname asPixelOp
+#' @export
+setMethod("asPixelOp", signature("minmaxThreshParam"),
+    function(param, x = NULL, ...) {
+        values <- param$values %null% TRUE
+        .pixel_op("minmax",
+            params = list(lower = param$lower, upper = param$upper,
+                values = values),
+            kernel = function(v, ctx) {
+                p <- ctx$params
+                if (isTRUE(p$values)) {
+                    v[v < p$lower] <- p$lower
+                    v[v > p$upper] <- p$upper
+                } else {
+                    v[v < p$lower | v > p$upper] <- NA
+                }
+                v
+            })
+    }
+)
+
+
+# processing images ####
+
+# Whether every param has a pixel op (then the image streams through
+# tilework); otherwise processData() keeps its in-memory path.
+.has_pixel_op <- function(params) {
+    all(vapply(params, function(p) {
+        m <- methods::selectMethod("asPixelOp", class(p)[[1L]])
+        !identical(as.character(m@defined[[1L]]), "ANY")
+    }, logical(1L)))
+}
+
+# ops whose output stays in the input's integer range, so an integer image
+# keeps its datatype
+.int_safe_params <- c("afSubtractImageProcessParam", "selectImageProcessParam",
+    "percentileStretchImageProcessParam", "gammaImageProcessParam",
+    "medianImageProcessParam", "tophatImageProcessParam",
+    "claheImageProcessParam", "reinhardImageProcessParam",
+    "minmaxThreshParam", "binarizeThreshParam")
+
+.image_out_datatype <- function(r, params) {
+    dt <- unique(terra::datatype(r))
+    int_in <- length(dt) == 1L && grepl("^INT", dt)
+    int_ok <- all(vapply(params, function(p) {
+        inherits(p, .int_safe_params)
+    }, logical(1L)))
+    if (int_in && int_ok) dt else "FLT4S"
+}
+
+# compact stats for the history record: drop large ones (histograms)
+.compact_stats <- function(stats) {
+    lapply(stats, function(s) {
+        if (is.null(s) || length(unlist(s)) > 1000L) NULL else s
+    })
+}
+
+# Run `params` over image `x` as one fused pass and return the new
+# file-backed image (same frame: extent and affine are kept).
+.image_process <- function(x, params, name = NULL, filename = NULL,
+    datatype = NULL, route = c("auto", "stream", "tiles"),
+    tile_size = 1024L, memory_gb = getOption("giotto.image_memory_gb", 4),
+    parallel_params = list(), stats = NULL, verbose = FALSE) {
+    package_check("tilework", repository = "github:drieslab/tilework")
+    route <- match.arg(route)
+    r <- x@raster_object
+    ops <- lapply(params, asPixelOp, x = x)
+    name <- name %null% objName(x)
+    if (is.null(filename)) {
+        dir <- getOption("giotto.image_dir", tempdir())
+        dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+        filename <- tempfile(pattern = paste0(name, "_"), tmpdir = dir,
+            fileext = if (route == "tiles") ".vrt" else ".tif")
+    }
+    datatype <- datatype %null% .image_out_datatype(r, params)
+    vmsg(.v = verbose, sprintf("processing image '%s' -> %s",
+        objName(x), filename))
+    res <- tilework::rasterApply(r, ops, filename = filename,
+        route = route, datatype = datatype, tile_size = tile_size,
+        memory_gb = memory_gb, parallel_params = parallel_params,
+        stats = stats)
+
+    out <- x
+    out@raster_object <- res$raster
+    out@file_path <- filename
+    objName(out) <- name
+    md <- imageMetadata(x)
+    ch <- md$channels
+    new_names <- names(res$raster)
+    ch <- if (identical(ch$name, new_names)) ch else {
+        keep <- match(new_names, ch$name)
+        if (!anyNA(keep)) ch[keep, , drop = FALSE] else
+            data.frame(name = new_names)
+    }
+    record <- list(
+        op = vapply(ops, function(o) o@name, character(1L)),
+        params = lapply(params, function(p) {
+            pl <- p@param
+            pl[!vapply(pl, function(e) is.function(e) ||
+                inherits(e, c("giottoLargeImage", "SpatRaster")),
+                logical(1L))]
+        }),
+        stats = .compact_stats(res$stats),
+        input = x@file_path %null% "",
+        output = filename,
+        time = format(Sys.time(), "%Y-%m-%d %H:%M:%S")
+    )
+    imageMetadata(out) <- list(channels = ch, level = 0L,
+        history = c(md$history, list(record)))
+    out <- initialize(out)
+    attr(out, "stats") <- res$stats
+    out
+}
+
+# processData methods for images ####
+
+#' @rdname processData
+setMethod("processData",
+    signature(x = "giottoLargeImage", param = "list"),
+    function(x, param, name = NULL, ...) {
+        if (length(param) && .has_pixel_op(param)) {
+            return(.image_process(x, param, name = name, ...))
+        }
+        # params without a pixel op: in memory, as before
+        x[] <- processData(x[], param)
+        if (!is.null(name)) {
+            objName(x) <- name
+        }
+        x
+    }
+)
+
+#' @rdname processData
+setMethod("processData",
+    signature(x = "giottoLargeImage", param = "processParam"),
+    function(x, param, name = NULL, ...) {
+        processData(x, list(param), name = name, ...)
+    }
+)
+
+
+# wrapper ####
+
+#' @title Process images
+#' @md
+#' @name processImages
+#' @description
+#' Apply pixel operations to an image of a giotto object and store the
+#' result as a new image. The operations ([imageProcessParam()], or the
+#' pixel params of [normParam()] and [thresholdParam()]) run as one fused
+#' pass over the image, out of core: each block of pixels is read once and
+#' written once, so memory does not depend on the image size. The result is
+#' a file-backed image in the same frame as the input (extent and affine
+#' kept), with the processing recorded in its [GiottoClass::imageMetadata()]
+#' history.
+#' @param gobject giotto object
+#' @param image_name character. Name of the image to process.
+#' @param param an image processing param or a list of them, applied in
+#'   order.
+#' @param name character. Name of the new image. Default
+#'   `"<image_name>_processed"`; use `image_name` to replace it.
+#' @param filename character. Output file. Default a file in
+#'   `getOption("giotto.image_dir", tempdir())`. A `.vrt` writes one file
+#'   per tile plus a VRT, divided among workers (`parallel_params`).
+#' @param datatype character. Output datatype (see [terra::writeRaster()]).
+#'   Default keeps an integer input's type when every op stays in its range,
+#'   else `"FLT4S"`.
+#' @param parallel_params list. Parallel settings for `.vrt` output, see
+#'   [tilework::parallel_params].
+#' @param tile_size integer. Tile edge for `.vrt` output.
+#' @param stats optional list with the reduced statistics of each op from an
+#'   earlier run (`attr(<image>, "stats")` of [processData()]), to process
+#'   this image exactly like that one.
+#' @param verbose be verbose
+#' @param toplevel integer. Calling level for the object history.
+#' @param ... additional params to pass to [processData()]
+#' @returns The giotto object with the new image.
+#' @seealso [imageProcessParam()], [asPixelOp()]
+#' @examples
+#' g <- GiottoData::loadGiottoMini("vizgen")
+#' g <- processImages(g, "dapi_z0",
+#'     param = imageProcessParam("tophat", radius = 20), name = "dapi_bg")
+#' @export
+processImages <- function(gobject, image_name, param, name = NULL,
+    filename = NULL, datatype = NULL, parallel_params = list(),
+    tile_size = 1024L, stats = NULL, verbose = NULL, toplevel = 1L, ...) {
+    checkmate::assert_class(gobject, "giotto")
+    checkmate::assert_string(image_name)
+    if (methods::is(param, "processParam")) param <- list(param)
+    checkmate::assert_list(param, min.len = 1L)
+    name <- name %null% paste0(image_name, "_processed")
+    img <- getGiottoImage(gobject, name = image_name)
+    if (!inherits(img, "giottoLargeImage")) {
+        stop("processImages: '", image_name, "' is not a giottoLargeImage",
+            call. = FALSE)
+    }
+    if (!.has_pixel_op(param)) {
+        stop(wrap_txt("processImages: every param needs a pixel op",
+            "(see ?asPixelOp)"), call. = FALSE)
+    }
+    out <- .image_process(img, param, name = name, filename = filename,
+        datatype = datatype, parallel_params = parallel_params,
+        tile_size = tile_size, stats = stats, verbose = verbose, ...)
+    attr(out, "stats") <- NULL
+    gobject <- setGiotto(gobject, out, verbose = verbose)
+    gobject <- update_giotto_params(gobject, description = "_process_image",
+        toplevel = toplevel + 1L, attachments = list(param = param))
+    gobject
+}

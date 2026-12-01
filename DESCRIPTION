@@ -108,7 +108,7 @@ Suggests:
     spdep,
     SummarizedExperiment,
     testthat (>= 3.0.0),
-    tilework (>= 1.0.0.9004),
+    tilework (>= 1.0.0.9005),
     rmarkdown
 Remotes:
     giotto-suite/GiottoUtils@dev,
@@ -156,6 +156,7 @@ Collate:
     'icf-visuals.R'
     'suite_reexports.R'
     'imagefeat-param.R'
+    'image-process-param.R'
     'image-features.R'
     'image_registration.R'
     'interactivity.R'
