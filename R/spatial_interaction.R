@@ -2625,6 +2625,10 @@ spatCellCellcom <- function(gobject,
 
     ## parallel option ##
     if (isTRUE(do_parallel)) {
+        # These unused subcellular slots hold non-exportable terra pointers.
+        gobject@feat_info <- list()
+        gobject@spatial_info <- list()
+
         savelist <- lapply_flex(
             X = seq_len(nrow(combn_DT)), future.seed = TRUE,
             cores = cores, fun = function(row) {
