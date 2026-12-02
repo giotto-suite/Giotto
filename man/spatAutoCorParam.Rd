@@ -2,8 +2,12 @@
 % Please edit documentation in R/spatautocor-param.R, R/spatautocor-methods.R
 \name{spatAutoCorParam}
 \alias{spatAutoCorParam}
-\alias{analyzeData,ANY,spatAutoCorParam-method}
-\alias{analyzeData,giotto,spatAutoCorParam-method}
+\alias{analyzeData,ANY,moranParam-method}
+\alias{analyzeData,ANY,gearyParam-method}
+\alias{analyzeData,ANY,binSpectParam-method}
+\alias{analyzeData,giotto,moranParam-method}
+\alias{analyzeData,giotto,gearyParam-method}
+\alias{analyzeData,giotto,binSpectParam-method}
 \title{Spatial autocorrelation parameters}
 \usage{
 spatAutoCorParam(
@@ -18,9 +22,35 @@ spatAutoCorParam(
   ...
 )
 
-\S4method{analyzeData}{ANY,spatAutoCorParam}(x, param, ..., network, groups = NULL)
+\S4method{analyzeData}{ANY,moranParam}(x, param, ..., network, groups = NULL)
 
-\S4method{analyzeData}{giotto,spatAutoCorParam}(
+\S4method{analyzeData}{ANY,gearyParam}(x, param, ..., network, groups = NULL)
+
+\S4method{analyzeData}{ANY,binSpectParam}(x, param, ..., network, groups = NULL)
+
+\S4method{analyzeData}{giotto,moranParam}(
+  x,
+  param,
+  ...,
+  spat_unit = NULL,
+  feat_type = NULL,
+  expression_values = "normalized",
+  spatial_network_name = "Delaunay_network",
+  feats = NULL
+)
+
+\S4method{analyzeData}{giotto,gearyParam}(
+  x,
+  param,
+  ...,
+  spat_unit = NULL,
+  feat_type = NULL,
+  expression_values = "normalized",
+  spatial_network_name = "Delaunay_network",
+  feats = NULL
+)
+
+\S4method{analyzeData}{giotto,binSpectParam}(
   x,
   param,
   ...,

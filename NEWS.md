@@ -1,6 +1,6 @@
 # Giotto 4.3.10 (in development)
 
-Requires GiottoClass 0.8.0.
+Requires GiottoClass 0.8.5.
 
 ## breaking changes
 - `analyzeData(<giotto>, <spatAutoCorParam>)` always returns the result
@@ -188,6 +188,10 @@ Requires GiottoClass 0.8.0.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- The virtual `spatAutoCorParam` family class is now defined in GiottoClass,
+  so other packages can add engines to it. `moranParam`, `gearyParam` and
+  `binSpectParam` stay here and work as before; their `analyzeData()`
+  methods are set on each engine rather than on the family.
 - `findSpatialDomains(method = "hmrf")` fits the input it is given and
   stops with the steps when there is none, instead of falling back to the
   HVFs or all features. The recommended input is made beforehand: spatially
