@@ -166,6 +166,26 @@ reduceDims <- function(gobject,
 }
 
 
+.pca_total_variance <- function(x, center, scale) {
+    n_obs <- nrow(x)
+    if (isTRUE(center)) center <- colMeans_flex(x)
+    if (!isFALSE(center) && !is.null(center)) {
+        x <- DelayedArray::sweep(DelayedArray::DelayedArray(x), 2L, center, "-")
+    }
+    sum_squares <- colSums_flex(x^2)
+    if (isTRUE(scale)) {
+        # Automatic scaling gives each nonzero column unit variance for the SVD.
+        return(sum(sum_squares > 0))
+    }
+    if (!isFALSE(scale) && !is.null(scale)) {
+        # BiocSingular uses a scale of one when the supplied scale is zero.
+        scale[scale == 0] <- 1
+        sum_squares <- sum_squares / scale^2
+    }
+    sum(sum_squares) / (n_obs - 1L)
+}
+
+
 #' @title Run PCA - BiocSingular
 #' @name .run_pca_biocsingular
 #' @description Performs PCA based on the biocSingular package
@@ -179,7 +199,7 @@ reduceDims <- function(gobject,
 #' @param BSPARAM method to use
 #' @param BPPARAM BiocParallelParam object
 #' @keywords internal
-#' @returns list of eigenvalues, loadings and pca coordinates
+#' @returns list of eigenvalues, loadings, pca coordinates, and total variance
 .run_pca_biocsingular <- function(x,
     ncp = 100,
     center = TRUE,
@@ -202,6 +222,8 @@ reduceDims <- function(gobject,
 
     if (inherits(x, "IterableMatrix")) {
         x <- standardise_flex(x, center = center, scale = scale)
+        n_obs <- if (isTRUE(rev)) nrow(x) else ncol(x)
+        total_variance <- sum(BPCells::colSums(x^2)) / (n_obs - 1L)
         if (set_seed) {
             gwith_seed(
                 seed = seed_number,
@@ -247,6 +269,7 @@ reduceDims <- function(gobject,
             pca_res <- do.call(BiocSingular::runPCA, pca_param)
         }
         eigenvalues <- pca_res$sdev^2
+        total_variance <- .pca_total_variance(x, center, scale)
         if (isTRUE(rev)) {
             loadings <- pca_res$x
             coords   <- pca_res$rotation
@@ -277,7 +300,8 @@ reduceDims <- function(gobject,
     colnames(coords)   <- paste0("Dim.", seq_len(ncol(coords)))
 
     result <- list(
-        eigenvalues = eigenvalues, loadings = loadings, coords = coords
+        eigenvalues = eigenvalues, loadings = loadings, coords = coords,
+        total_variance = total_variance
     )
 
     vmsg(
@@ -563,7 +587,8 @@ runPCA <- function(gobject,
             coordinates = pca_object$coords,
             misc = list(
                 eigenvalues = pca_object$eigenvalues,
-                loadings = pca_object$loadings
+                loadings = pca_object$loadings,
+                total_variance = pca_object$total_variance
             ),
             my_rownames = my_row_names
         )
@@ -1406,6 +1431,8 @@ runPCAprojectionBatch <- function(gobject,
 #'  significant contribution (a.k.a 'elbow method'). \cr
 #'  Screeplot will use an available pca object, based on the parameter 'name',
 #'  or it will create it if it's not available (see \code{\link{runPCA}})
+#'  PCA results with stored total variance are plotted relative to that total.
+#'  For older results, the sum of the available eigenvalues is used.
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
@@ -1483,8 +1510,10 @@ screePlot <- function(gobject,
             )
         }
 
+        misc <- slot(pca_obj, "misc")
         screeplot <- create_screeplot(
-            eigs = slot(pca_obj, "misc")$eigenvalues, ncp = ncp, ylim = ylim
+            eigs = misc$eigenvalues, ncp = ncp, ylim = ylim,
+            total_variance = misc$total_variance
         )
     } else {
         # if pca doesn't exists, then create pca and then plot
@@ -1561,14 +1590,16 @@ screePlot <- function(gobject,
                 coordinates = pca_object$coords,
                 misc = list(
                     eigenvalues = pca_object$eigenvalues,
-                    loadings = pca_object$loadings
+                    loadings = pca_object$loadings,
+                    total_variance = pca_object$total_variance
                 ),
                 my_rownames = colnames(expr_values)
             )
 
+            misc <- slot(dimObject, "misc")
             screeplot <- create_screeplot(
-                eigs = slot(dimObject, "misc")$eigenvalues,
-                ncp = ncp, ylim = ylim
+                eigs = misc$eigenvalues, ncp = ncp, ylim = ylim,
+                total_variance = misc$total_variance
             )
         }
     }
@@ -1595,25 +1626,29 @@ screePlot <- function(gobject,
 #' @param eigs numeric. Vector of pca eigenvalues
 #' @param ncp numeric. max number of principal components to plot
 #' @param ylim numeric. y-axis limits on scree plot
+#' @param total_variance numeric. Total variance of the PCA input after centering and scaling.
+#'   If NULL, use the sum of the supplied eigenvalues.
 #' @returns ggplot
 #' @examples
 #' dr <- GiottoData::loadSubObjectMini("dimObj")
 #' scree <- create_screeplot(methods::slot(dr, "misc")$eigenvalues)
 #' scree
 #' @export
-create_screeplot <- function(eigs, ncp = 20, ylim = c(0, 20)) {
+create_screeplot <- function(eigs, ncp = 20, ylim = c(0, 20), total_variance = NULL) {
     checkmate::assert_numeric(eigs)
     checkmate::assert_numeric(ncp, len = 1L)
     checkmate::assert_numeric(ylim, len = 2L)
+    checkmate::assert_number(total_variance, lower = 0, finite = TRUE, null.ok = TRUE)
 
     # DT vars
     PC <- NULL
 
     eigs <- sort(eigs, decreasing = TRUE)
+    if (is.null(total_variance)) total_variance <- sum(eigs)
 
     # variance explained
-    var_expl <- eigs / sum(eigs) * 100
-    var_expl_cum <- cumsum(eigs) / sum(eigs) * 100
+    var_expl <- eigs / total_variance * 100
+    var_expl_cum <- cumsum(eigs) / total_variance * 100
 
     # create data.table
     screeDT <- data.table::data.table(

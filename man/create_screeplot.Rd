@@ -4,7 +4,7 @@
 \alias{create_screeplot}
 \title{create_screeplot}
 \usage{
-create_screeplot(eigs, ncp = 20, ylim = c(0, 20))
+create_screeplot(eigs, ncp = 20, ylim = c(0, 20), total_variance = NULL)
 }
 \arguments{
 \item{eigs}{numeric. Vector of pca eigenvalues}
@@ -12,6 +12,9 @@ create_screeplot(eigs, ncp = 20, ylim = c(0, 20))
 \item{ncp}{numeric. max number of principal components to plot}
 
 \item{ylim}{numeric. y-axis limits on scree plot}
+
+\item{total_variance}{numeric. Total variance of the PCA input after centering and scaling.
+If NULL, use the sum of the supplied eigenvalues.}
 }
 \value{
 ggplot
