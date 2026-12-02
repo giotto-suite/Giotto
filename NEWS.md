@@ -188,6 +188,11 @@ Requires GiottoClass 0.8.5.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- `spatialAutoCor()` takes `param =`: any engine of the spatial
+  autocorrelation family, also from other packages
+  (`spatialAutoCor(g, param = GiottoConnect::nnsvgParam())`). Its
+  `expression_values` default is now `NULL`, which means `"normalized"` for
+  `method` (as before) and the engine's own default for `param`.
 - The virtual `spatAutoCorParam` family class is now defined in GiottoClass,
   so other packages can add engines to it. `moranParam`, `gearyParam` and
   `binSpectParam` stay here and work as before; their `analyzeData()`

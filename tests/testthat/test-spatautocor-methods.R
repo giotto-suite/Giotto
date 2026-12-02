@@ -134,3 +134,23 @@ test_that("subset_feats and feats test a subset with each feature's own statisti
     expect_error(spatialAutoCor(g, "moran", feats = "nope", return_gobject = FALSE),
                  "none of `feats`")
 })
+
+test_that("spatialAutoCor(param = ) matches the method route", {
+    skip_if_not_installed("GiottoData")
+    g <- suppressMessages(suppressWarnings(
+        GiottoData::loadGiottoMini("visium", verbose = FALSE)))
+    expect_equal(
+        spatialAutoCor(g, param = spatAutoCorParam("moran"),
+            return_gobject = FALSE),
+        spatialAutoCor(g, method = "moran", return_gobject = FALSE))
+    g1 <- spatialAutoCor(g, method = "geary")
+    g2 <- spatialAutoCor(g, param = spatAutoCorParam("geary"))
+    expect_equal(getFeatureMetadata(g2, output = "data.table"),
+        getFeatureMetadata(g1, output = "data.table"))
+    expect_message(
+        spatialAutoCor(g, method = "geary", param = spatAutoCorParam("moran"),
+            return_gobject = FALSE),
+        "ignoring `method`")
+    expect_error(spatialAutoCor(g, param = pcaParam("irlba")),
+        "must be a spatAutoCorParam")
+})
