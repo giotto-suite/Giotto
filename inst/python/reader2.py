@@ -212,7 +212,7 @@ if __name__=="__main__":
 				fw.write("%d %d\n" % (map_vert[e1]+1, map_vert[e2]+1))
 		fw.close()
 		import smfishHmrf
-		this_path = os.path.dirname(smfishHmrf.__file__) + "/graphColoring"
+		this_path = os.path.join(os.path.dirname(smfishHmrf.__file__), "graphColoring")
 		try:
 			subprocess.run(
 				["java", "-cp", this_path, "-Xmx32g", "-Xms32g", "GraphColoring",
