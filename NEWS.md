@@ -1,6 +1,6 @@
 # Giotto 4.3.10 (in development)
 
-Requires GiottoClass 0.8.5.
+Requires GiottoClass 0.8.6.
 
 ## breaking changes
 - HMRF's input defaults to the stored PCA in `runHMRF()`,
@@ -195,6 +195,10 @@ Requires GiottoClass 0.8.5.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- The virtual `markersParam` and `cccParam` family classes are now defined
+  in GiottoClass too. The `giotto` method of `analyzeData()` for
+  cell-cell communication is set on `lrmapCccParam`, the lrmap engine,
+  rather than on the family.
 - `findSpatialDomains()` takes `param =`: any clustering Param of the
   `BlusterParam` family, also from other packages: `hmrfParam()`,
   `GiottoConnect::bayesspaceParam()`, or a bluster method from

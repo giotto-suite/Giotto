@@ -163,10 +163,7 @@ NULL
 NULL
 
 
-#' @rdname analyze_param
-#' @exportClass markersParam
-setClass("markersParam", contains = c("VIRTUAL", "analyzeParam"))
-
+# markersParam, the family class, is defined in GiottoClass
 #' @rdname analyze_param
 #' @exportClass scranMarkersParam
 setClass("scranMarkersParam", contains = "markersParam")
