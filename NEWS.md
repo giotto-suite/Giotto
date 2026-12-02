@@ -188,6 +188,11 @@ Requires GiottoClass 0.8.5.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- `findSpatialDomains()` takes `param =`: any clustering Param of the
+  `BlusterParam` family, also from other packages: `hmrfParam()`,
+  `GiottoConnect::bayesspaceParam()`, or a bluster method from
+  `clusterParam()`. `clusterData()` has a `giotto` method for `hmrfParam`
+  that reads its input and spatial network, shared with `runHMRF()`.
 - `spatialAutoCor()` records its step and Param in the history when it
   writes to the object, so engines' citations show in `objCitations()`.
   `analyzeData(<giotto>, <spatAutoCorParam>)` stops when given

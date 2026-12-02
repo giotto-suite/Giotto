@@ -200,3 +200,29 @@ test_that("findSpatialDomains names features it cannot find", {
     expect_error(findSpatialDomains(g, method = "banksy",
         feats_to_use = c("Gfap", "notagene")), "'notagene'")
 })
+
+test_that("findSpatialDomains(param = ) runs any clustering Param", {
+    skip_if_not_installed("spatialHMRF")
+    skip_if_not_installed("GiottoData")
+    g <- GiottoData::loadGiottoMini("visium")
+    # HMRF: the param route equals the method route for the same settings
+    g1 <- findSpatialDomains(g, method = "hmrf", dim_reduction_to_use = "pca",
+        k = 4, nstart = 5, name = "dom")
+    p <- hmrfParam(k = 4, zscore = "feature", nstart = 5)
+    g2 <- findSpatialDomains(g, param = p, dim_reduction_to_use = "pca",
+        name = "dom")
+    expect_equal(pDataDT(g2)$dom, pDataDT(g1)$dom)
+    h <- g2@parameters[[length(g2@parameters)]]
+    expect_s4_class(attr(h, "attachments")$param, "hmrfParam")
+    expect_match(tail(names(g2@parameters), 1L), "_spatial_domains$")
+    # the entry holds findSpatialDomains' own arguments
+    expect_true("dim_reduction_to_use" %in% names(h))
+    # a bluster method from clusterParam() on the same reduction
+    g3 <- findSpatialDomains(g, param = clusterParam("kmeans", centers = 3),
+        dim_reduction_to_use = "pca", name = "km")
+    expect_setequal(unique(as.character(pDataDT(g3)$km)), c("1", "2", "3"))
+    expect_message(findSpatialDomains(g, method = "banksy", param = p,
+        dim_reduction_to_use = "pca"), "ignoring `method`")
+    expect_error(findSpatialDomains(g, param = pcaParam("irlba")),
+        "must be a clustering Param")
+})

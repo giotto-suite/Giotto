@@ -19,6 +19,7 @@ findSpatialDomains(
   resolution = 0.8,
   k_neighbors = 30L,
   seed = 1234L,
+  param = NULL,
   name = "spatial_domain",
   ...
 )
@@ -54,6 +55,14 @@ of expression, such as the module scores of \code{\link[=spatialCoexpression]{sp
 (\code{"banksy"})}
 
 \item{seed}{Leiden seed (\code{"banksy"})}
+
+\item{param}{optional clustering Param of the \code{BlusterParam} family, from
+any package: \code{hmrfParam()}, \code{GiottoConnect::bayesspaceParam()}, or a
+bluster method from \code{\link[=clusterParam]{clusterParam()}}. When given, \code{method}, \code{k}, \code{beta},
+\code{lambda}, \code{resolution}, \code{k_neighbors} and \code{seed} are not used: the Param
+holds the settings (for HMRF also \code{zscore}, default \code{"cell"}). The input
+is \code{dim_reduction_to_use} / \code{dim_reduction_name}, \code{spat_enr_name} or
+\code{feats_to_use}, and \code{...} goes to the Param's \code{clusterData()} method.}
 
 \item{name}{name of the cell metadata column with the domains}
 

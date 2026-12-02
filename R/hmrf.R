@@ -184,6 +184,114 @@ setMethod("clusterData", signature("allMatrix", "hmrfParam"),
 }
 
 
+# HMRF's input from a giotto object: a cells x dimensions matrix (a stored
+# reduction, a spatial enrichment, or the expression of `feats_to_use`) and
+# the spatial network. Shared by runHMRF() and clusterData(<giotto>, hmrfParam).
+.hmrf_inputs <- function(gobject, spat_unit, feat_type, expression_values,
+    feats_to_use, dim_reduction_to_use, dim_reduction_name,
+    dimensions_to_use, spat_enr_name, spatial_network_name) {
+    if (!is.null(dim_reduction_to_use)) {
+        x <- getDimReduction(gobject, spat_unit = spat_unit,
+            feat_type = feat_type, reduction_method = dim_reduction_to_use,
+            name = dim_reduction_name %null% dim_reduction_to_use,
+            output = "matrix")
+        if (!is.null(dimensions_to_use)) {
+            x <- x[, dimensions_to_use, drop = FALSE]
+        }
+    } else if (is.null(spat_enr_name)) {
+        ex <- getExpression(gobject, spat_unit = spat_unit,
+            feat_type = feat_type, values = expression_values,
+            output = "exprObj")
+        feats <- .npca_feats(gobject, feats_to_use, spat_unit, feat_type)
+        .hmrf_warn_many(length(feats %null% rownames(ex[])))
+        x <- t(as.matrix(.read_expr_matrix(ex[], feats)))
+    } else {
+        enr <- getSpatialEnrichment(gobject, spat_unit = spat_unit,
+            feat_type = feat_type, name = spat_enr_name,
+            output = "data.table")
+        cols <- setdiff(names(enr)[vapply(enr, is.numeric, logical(1L))],
+            "cell_ID")
+        x <- as.matrix(enr[, cols, with = FALSE])
+        rownames(x) <- enr$cell_ID
+    }
+    net <- getSpatialNetwork(gobject, spat_unit = spat_unit,
+        name = spatial_network_name, output = "networkDT")
+    list(x = x, net = net)
+}
+
+#' @rdname hmrfParam
+#' @param spat_unit,feat_type spatial unit and feature type (giotto method)
+#' @param expression_values,feats_to_use expression input (giotto method)
+#' @param dim_reduction_to_use,dim_reduction_name,dimensions_to_use a stored
+#'   dimension reduction as input (giotto method)
+#' @param spat_enr_name a stored spatial enrichment as input (giotto method)
+#' @param spatial_network_name spatial network to use (giotto method)
+#' @details On a `giotto` object, `clusterData()` reads one input (a
+#'   reduction, an enrichment or features) and the spatial network, fits the
+#'   Param as given (including its `zscore`) and returns the table of
+#'   `cell_ID` and `cluster`. [findSpatialDomains()] uses it for
+#'   `param = hmrfParam(...)`.
+#' @export
+setMethod("clusterData", signature("giotto", "hmrfParam"),
+    function(x, param, spat_unit = NULL, feat_type = NULL,
+    expression_values = "scaled", feats_to_use = NULL,
+    dim_reduction_to_use = NULL, dim_reduction_name = NULL,
+    dimensions_to_use = NULL, spat_enr_name = NULL,
+    spatial_network_name = "Delaunay_network", ...) {
+        if (!is.null(spat_enr_name) && !is.null(dim_reduction_to_use)) {
+            stop("[clusterData] use either `dim_reduction_to_use` or ",
+                "`spat_enr_name`", call. = FALSE)
+        }
+        .hmrf_engine_check()
+        spat_unit <- set_default_spat_unit(gobject = x, spat_unit = spat_unit)
+        feat_type <- set_default_feat_type(gobject = x,
+            spat_unit = spat_unit, feat_type = feat_type)
+        inp <- .hmrf_inputs(x, spat_unit = spat_unit, feat_type = feat_type,
+            expression_values = expression_values,
+            feats_to_use = feats_to_use,
+            dim_reduction_to_use = dim_reduction_to_use,
+            dim_reduction_name = dim_reduction_name,
+            dimensions_to_use = dimensions_to_use,
+            spat_enr_name = spat_enr_name,
+            spatial_network_name = spatial_network_name)
+        clusterData(inp$x, param, network = inp$net)
+    }
+)
+
+# findSpatialDomains(param = ): the Param's own clusterData() method on the
+# giotto object reads its input and returns `cell_ID` and `cluster`; this
+# writes the labels. findSpatialDomains() records the history itself, so
+# match.call() sees its call.
+.spatial_domains_param <- function(gobject, param, method_given, spat_unit,
+    feat_type, feats_to_use, dim_reduction_to_use, dim_reduction_name,
+    spat_enr_name, name, ...) {
+    if (!methods::is(param, "BlusterParam")) {
+        stop("[findSpatialDomains] `param` must be a clustering Param ",
+            "(a bluster::BlusterParam), such as hmrfParam()", call. = FALSE)
+    }
+    if (method_given) {
+        message("[findSpatialDomains] `param` is given; ignoring `method`.")
+    }
+    args <- list(spat_unit = spat_unit, feat_type = feat_type,
+        feats_to_use = feats_to_use,
+        dim_reduction_to_use = dim_reduction_to_use,
+        dim_reduction_name = dim_reduction_name %null% dim_reduction_to_use,
+        spat_enr_name = spat_enr_name)
+    args <- args[!vapply(args, is.null, logical(1L))]
+    # Giotto's general bluster method picks its input with `what` and
+    # returns the table with `output`; other methods ignore both
+    args$what <- if (!is.null(dim_reduction_to_use)) {
+        "dimension_reduction"
+    } else if (!is.null(spat_enr_name)) "spatial_enrichment" else "expression"
+    args$output <- "data.table"
+    res <- do.call(clusterData, c(list(gobject, param), args, list(...)))
+    new_meta <- data.table::data.table(cell_ID = res$cell_ID)
+    new_meta[[name]] <- res$cluster
+    addCellMetadata(gobject, spat_unit = spat_unit,
+        feat_type = feat_type, new_metadata = new_meta, by_column = TRUE,
+        column_cell_ID = "cell_ID")
+}
+
 # runHMRF ####
 
 #' @title Spatial domains with HMRF
@@ -296,32 +404,15 @@ runHMRF <- function(gobject, spat_unit = NULL, feat_type = NULL,
     feat_type <- set_default_feat_type(gobject = gobject,
         spat_unit = spat_unit, feat_type = feat_type)
 
-    if (!is.null(dim_reduction_to_use)) {
-        x <- getDimReduction(gobject, spat_unit = spat_unit,
-            feat_type = feat_type, reduction_method = dim_reduction_to_use,
-            name = dim_reduction_name %null% dim_reduction_to_use,
-            output = "matrix")
-        if (!is.null(dimensions_to_use)) {
-            x <- x[, dimensions_to_use, drop = FALSE]
-        }
-    } else if (is.null(spat_enr_name)) {
-        ex <- getExpression(gobject, spat_unit = spat_unit,
-            feat_type = feat_type, values = expression_values,
-            output = "exprObj")
-        feats <- .npca_feats(gobject, feats_to_use, spat_unit, feat_type)
-        .hmrf_warn_many(length(feats %null% rownames(ex[])))
-        x <- t(as.matrix(.read_expr_matrix(ex[], feats)))
-    } else {
-        enr <- getSpatialEnrichment(gobject, spat_unit = spat_unit,
-            feat_type = feat_type, name = spat_enr_name,
-            output = "data.table")
-        cols <- setdiff(names(enr)[vapply(enr, is.numeric, logical(1L))],
-            "cell_ID")
-        x <- as.matrix(enr[, cols, with = FALSE])
-        rownames(x) <- enr$cell_ID
-    }
-    net <- getSpatialNetwork(gobject, spat_unit = spat_unit,
-        name = spatial_network_name, output = "networkDT")
+    inp <- .hmrf_inputs(gobject, spat_unit = spat_unit,
+        feat_type = feat_type, expression_values = expression_values,
+        feats_to_use = feats_to_use,
+        dim_reduction_to_use = dim_reduction_to_use,
+        dim_reduction_name = dim_reduction_name,
+        dimensions_to_use = dimensions_to_use, spat_enr_name = spat_enr_name,
+        spatial_network_name = spatial_network_name)
+    x <- inp$x
+    net <- inp$net
 
     blocks <- NULL
     for (kk in k) {
@@ -461,6 +552,13 @@ hmrfSummary <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #' @param k_neighbors neighbours of the sNN network on all PCs
 #'   (`"banksy"`)
 #' @param seed Leiden seed (`"banksy"`)
+#' @param param optional clustering Param of the `BlusterParam` family, from
+#'   any package: `hmrfParam()`, `GiottoConnect::bayesspaceParam()`, or a
+#'   bluster method from [clusterParam()]. When given, `method`, `k`, `beta`,
+#'   `lambda`, `resolution`, `k_neighbors` and `seed` are not used: the Param
+#'   holds the settings (for HMRF also `zscore`, default `"cell"`). The input
+#'   is `dim_reduction_to_use` / `dim_reduction_name`, `spat_enr_name` or
+#'   `feats_to_use`, and `...` goes to the Param's `clusterData()` method.
 #' @param name name of the cell metadata column with the domains
 #' @param ... passed to [runNeighborhoodPCA()] or [runHMRF()] (named
 #'   arguments of [neighborhoodPCAParam()] or [hmrfParam()])
@@ -494,11 +592,21 @@ findSpatialDomains <- function(gobject, method = c("hmrf", "banksy"),
     dim_reduction_to_use = NULL, dim_reduction_name = NULL,
     spat_enr_name = NULL, k = 10L,
     beta = 2, lambda = 0.8, resolution = 0.8, k_neighbors = 30L,
-    seed = 1234L, name = "spatial_domain", ...) {
+    seed = 1234L, param = NULL, name = "spatial_domain", ...) {
     method <- match.arg(method)
     spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
     feat_type <- set_default_feat_type(gobject = gobject,
         spat_unit = spat_unit, feat_type = feat_type)
+    if (!is.null(param)) {
+        gobject <- .spatial_domains_param(gobject, param, method_given =
+            !missing(method), spat_unit = spat_unit, feat_type = feat_type,
+            feats_to_use = feats_to_use,
+            dim_reduction_to_use = dim_reduction_to_use,
+            dim_reduction_name = dim_reduction_name,
+            spat_enr_name = spat_enr_name, name = name, ...)
+        return(update_giotto_params(gobject, description = "_spatial_domains",
+            attachments = list(param = param)))
+    }
     # inner wrappers do not record history (nested calls); one entry below
     quiet <- function(code) gwith_options(list(giotto.update_param = FALSE),
         code)

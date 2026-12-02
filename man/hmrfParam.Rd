@@ -5,6 +5,7 @@
 \alias{hmrfParam}
 \alias{hmrfParam-class}
 \alias{clusterData,allMatrix,hmrfParam-method}
+\alias{clusterData,giotto,hmrfParam-method}
 \title{HMRF clustering parameters}
 \usage{
 hmrfParam(
@@ -23,6 +24,21 @@ hmrfParam(
 )
 
 \S4method{clusterData}{allMatrix,hmrfParam}(x, param, ..., network, blocks = NULL, init = NULL)
+
+\S4method{clusterData}{giotto,hmrfParam}(
+  x,
+  param,
+  spat_unit = NULL,
+  feat_type = NULL,
+  expression_values = "scaled",
+  feats_to_use = NULL,
+  dim_reduction_to_use = NULL,
+  dim_reduction_name = NULL,
+  dimensions_to_use = NULL,
+  spat_enr_name = NULL,
+  spatial_network_name = "Delaunay_network",
+  ...
+)
 }
 \arguments{
 \item{k}{integer, number of domains}
@@ -75,6 +91,17 @@ network; a DSatur colouring of the network when `NULL`}
 \item{init}{optional list with `mu` (features x k), `sigma`
 (features x features x k) and `damp` (length k), e.g. to reuse one start
 for several `beta`}
+
+\item{spat_unit, feat_type}{spatial unit and feature type (giotto method)}
+
+\item{expression_values, feats_to_use}{expression input (giotto method)}
+
+\item{dim_reduction_to_use, dim_reduction_name, dimensions_to_use}{a stored
+dimension reduction as input (giotto method)}
+
+\item{spat_enr_name}{a stored spatial enrichment as input (giotto method)}
+
+\item{spatial_network_name}{spatial network to use (giotto method)}
 }
 \value{
 An \code{hmrfParam} object.
@@ -100,6 +127,12 @@ The computation is done by the \pkg{spatialHMRF} package
   `cell_ID` and `cluster` (integer). Its attributes: `prob` (cells x k
   posterior probabilities), `mu`, `sigma`, `likelihood`, `iterations`,
   `init` and `blocks`.
+
+On a `giotto` object, `clusterData()` reads one input (a
+  reduction, an enrichment or features) and the spatial network, fits the
+  Param as given (including its `zscore`) and returns the table of
+  `cell_ID` and `cluster`. [findSpatialDomains()] uses it for
+  `param = hmrfParam(...)`.
 }
 \examples{
 p <- hmrfParam(k = 5, beta = 2)
