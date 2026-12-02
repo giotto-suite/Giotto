@@ -12,6 +12,7 @@ createGiottoStereoSeqObjectCell(
   load_expression = TRUE,
   load_spatlocs = TRUE,
   load_binpoints = FALSE,
+  load_transcripts = FALSE,
   load_image = TRUE,
   load_polygons = TRUE,
   load_mask = FALSE,
@@ -46,6 +47,11 @@ memory efficiency. Set to `FALSE` to skip.}
 \item{load_binpoints}{logical (default `FALSE`). Whether to also load a
 [giottoBinPoints-class] object — the most memory-efficient representation.
 Data stays as integer triplets + `SpatVector`; no matrix is created.}
+
+\item{load_transcripts}{logical (default `FALSE`). Whether to load the
+bin1 spots of the bin GEF as [giottoPoints-class]: one point per spot and
+gene, at the spot's center, with the spot's count of that gene as
+`count`. Cannot be combined with `load_binpoints`.}
 
 \item{load_image}{logical. Whether to load the H&E registered image.}
 
