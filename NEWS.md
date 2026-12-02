@@ -216,6 +216,10 @@ Requires GiottoClass 0.8.0.
   features with zero variance, with a warning naming them. Scaling divided them
   by 0, which filled the matrix with NaN and failed the PCA or later steps
   (for example image embeddings with ReLU features that are 0 in every cell).
+- `createGiottoCosMxObject()` with RNA read only as transcripts
+  (`load_expression = FALSE, load_transcripts = TRUE`) and no protein kept
+  every polygon, including cells with no row in the RNA metadata. It now
+  keeps the RNA metadata's cells, as it does with protein.
 - `runNMF()` works on disk-backed (GiottoDisk) expression: the selected
   features are read into memory before the factorization.
 - Giotto installs from source on Windows again. A leftover configure script
