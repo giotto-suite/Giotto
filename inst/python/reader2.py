@@ -213,7 +213,17 @@ if __name__=="__main__":
 		fw.close()
 		import smfishHmrf
 		this_path = os.path.dirname(smfishHmrf.__file__) + "/graphColoring"
-		subprocess.call("java -cp '%s' -Xmx32g -Xms32g GraphColoring '%s' '%s' '%d'" % (this_path, edge_file, block_file, args.seed), shell=True)
+		try:
+			subprocess.run(
+				["java", "-cp", this_path, "-Xmx32g", "-Xms32g", "GraphColoring",
+				 edge_file, block_file, str(int(args.seed))],
+				check=True,
+			)
+		except subprocess.CalledProcessError as exc:
+			raise RuntimeError(
+				"GraphColoring failed. Check Java's error output and ensure the "
+				"smfishHmrf installation includes its graphColoring classes."
+			) from exc
 
 		f = open(block_file)
 		b_ind = 0
