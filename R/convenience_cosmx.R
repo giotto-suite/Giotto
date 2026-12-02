@@ -1406,6 +1406,7 @@ setMethod("$<-", signature("CosmxReader"), function(x, name, value) {
         keep_ids = NULL,
         verbose = NULL,
         ...) {
+    x_global_px <- y_global_px <- NULL # NSE vars
     
     GiottoUtils::vmsg(.v = verbose, "loading segmentation polygons...")
     vmsg(.v = verbose, .is_debug = TRUE, path)
@@ -1422,6 +1423,10 @@ setMethod("$<-", signature("CosmxReader"), function(x, name, value) {
     dt[, cell := sprintf("c_%d_%d_%d", as.integer(slide), fov, cellID)]
     dt[, cellID := NULL]
     if (!is.null(keep_ids)) dt <- dt[cell %in% keep_ids]
+    if (micron) {
+        dt[, x_global_px := x_global_px * px2um]
+        dt[, y_global_px := y_global_px * px2um]
+    }
 
     data.table::setcolorder(dt, c("x_global_px", "y_global_px", "cell", "fov"))
     createGiottoPolygon(dt, make_valid = make_valid, verbose = FALSE)
