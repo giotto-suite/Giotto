@@ -350,6 +350,29 @@ setMethod("initialize", signature("StereoSeqReader"), function(.Object,
     }
     .Object@calls$load_binpoints <- binpoints_fun
 
+    ## transcripts load call: bin1 spots of a bin GEF as giottoPoints
+    transcripts_fun <- function(
+        path        = .default_bin1_path,
+        gene_column = .Object@gene_column,
+        negative_y  = .Object@negative_y,
+        verbose     = NULL) {
+        if (is.null(path)) {
+            stop(
+                "[StereoSeq] No bin GEF found for bin1 transcripts. ",
+                "Provide `path` explicitly or ensure a *.tissue.gef or *.gef ",
+                "is present in feature_expression/ or the data directory.",
+                call. = FALSE
+            )
+        }
+        .stereoseq_transcripts(
+            path        = path,
+            gene_column = gene_column,
+            negative_y  = negative_y,
+            verbose     = verbose
+        )
+    }
+    .Object@calls$load_transcripts <- transcripts_fun
+
     ## polygons load call (cell type only — from cellBorder in the GEF)
     if (type == "cell") {
         load_polygons_fun <- function(
@@ -377,6 +400,7 @@ setMethod("initialize", signature("StereoSeqReader"), function(.Object,
         load_expression = TRUE,
         load_spatlocs   = TRUE,
         load_binpoints  = FALSE,
+        load_transcripts = FALSE,
         load_image      = TRUE,
         load_mask       = TRUE,
         load_polygons   = (.Object@type == "cell"),
@@ -393,6 +417,11 @@ setMethod("initialize", signature("StereoSeqReader"), function(.Object,
 
         spat_unit <- if (type == "bin") bin_size else "cell"
 
+        if (isTRUE(load_binpoints) && isTRUE(load_transcripts)) {
+            stop("[StereoSeq] `load_binpoints` and `load_transcripts` both ",
+                "set the \"rna\" points; choose one.", call. = FALSE)
+        }
+
         # spatLocsObj requires expression (or polygons) to be present first.
         # When only using binpoints, spatial info is embedded in the GBP itself.
         if (load_spatlocs && !load_expression) {
@@ -403,7 +432,7 @@ setMethod("initialize", signature("StereoSeqReader"), function(.Object,
             load_spatlocs <- FALSE
         }
 
-        expr_obj <- sl <- gbp <- NULL
+        expr_obj <- sl <- gbp <- gpoints <- NULL
 
         if (load_expression || load_spatlocs) {
             # read gef once for the requested bin/cell resolution data.
@@ -445,6 +474,7 @@ setMethod("initialize", signature("StereoSeqReader"), function(.Object,
                     type       = type,
                     negative_y = negative_y,
                     spat_unit  = spat_unit,
+                    bin_size   = bin_size,
                     verbose    = verbose
                 )
             }
@@ -467,6 +497,23 @@ setMethod("initialize", signature("StereoSeqReader"), function(.Object,
                 gene_column = gene_column,
                 negative_y  = negative_y,
                 spat_unit   = spat_unit,
+                verbose     = verbose
+            )
+        }
+
+        if (load_transcripts) {
+            if (is.null(bin1_path)) {
+                stop(
+                    "[StereoSeq] No bin GEF found for bin1 transcripts. ",
+                    "Provide `bin1_path` explicitly or ensure a *.tissue.gef ",
+                    "or *.gef is present in feature_expression/ or the data directory.",
+                    call. = FALSE
+                )
+            }
+            gpoints <- .stereoseq_transcripts(
+                path        = bin1_path,
+                gene_column = gene_column,
+                negative_y  = negative_y,
                 verbose     = verbose
             )
         }
@@ -512,8 +559,16 @@ setMethod("initialize", signature("StereoSeqReader"), function(.Object,
         if (!is.null(sl)) {
             g <- setGiotto(g, sl, verbose = verbose)
         }
+        if (type == "bin" && !is.null(expr_obj) && !is.null(gef_data$bins)) {
+            g <- addCellMetadata(g, spat_unit = spat_unit, feat_type = "rna",
+                new_metadata = .stereoseq_bin_grid(gef_data$bins, bin_size),
+                by_column = TRUE, column_cell_ID = "cell_ID")
+        }
         if (!is.null(gbp)) {
             g <- setGiotto(g, gbp, verbose = verbose)
+        }
+        if (!is.null(gpoints)) {
+            g <- setGiotto(g, gpoints, verbose = verbose)
         }
         if (!is.null(gimg)) {
             g <- setGiotto(g, gimg, verbose = verbose)
@@ -886,8 +941,13 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
     gbp
 }
 
-# Build a spatLocsObj from already-read gef data.
-.stereoseq_build_spatlocs <- function(gef_data, type, negative_y, spat_unit, verbose = NULL) {
+# The bin size of "bin<N>" as a number
+.stereoseq_bin_n <- function(bin_size) as.numeric(sub("^bin", "", bin_size))
+
+# Build a spatLocsObj from already-read gef data. A bin is placed at its
+# center: its gef coordinates, the bin's lowest x and y, plus half the bin size.
+.stereoseq_build_spatlocs <- function(gef_data, type, negative_y, spat_unit,
+                                      bin_size = spat_unit, verbose = NULL) {
     x <- y <- bin_ID <- cell_ID <- NULL  # data.table vars
 
     vmsg(.v = verbose, "Building spatial locations...")
@@ -905,19 +965,21 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
         }
         spat_locs[, cell_ID := paste0("bin_", bin_ID)]
         spat_locs <- spat_locs[, .(cell_ID, x, y)]
+        half <- .stereoseq_bin_n(bin_size) / 2
+        spat_locs[, x := as.numeric(x) + half]
+        spat_locs[, y := as.numeric(y) + half]
         vmsg(.v = verbose, nrow(spat_locs), " bins in total")
     } else {
         cellDT <- gef_data$cellDT
         cellDT[, cell_ID := paste0("cell_", id)]
         spat_locs <- cellDT[, .(cell_ID, x, y)]
+        spat_locs[, x := as.integer(x)]
+        spat_locs[, y := as.integer(y)]
         vmsg(.v = verbose, nrow(spat_locs), " cells in total")
     }
 
-    spat_locs[, x := as.integer(x)]
-    spat_locs[, y := as.integer(y)]
-
     if (isTRUE(negative_y)) {
-        spat_locs[, y := 0L - y]
+        spat_locs[, y := 0 - y]
     }
 
     sl <- createSpatLocsObj(
@@ -929,6 +991,17 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
     )
     vmsg(.v = verbose, "Finished spatial locations")
     sl
+}
+
+# The bins' grid position as cell metadata: array_row and array_col, the
+# bin's lowest y and x over the bin size. `bins`: x, y and bin_ID per bin.
+.stereoseq_bin_grid <- function(bins, bin_size) {
+    n <- .stereoseq_bin_n(bin_size)
+    data.table::data.table(
+        cell_ID   = paste0("bin_", bins$bin_ID),
+        array_row = as.integer(bins$y %/% n),
+        array_col = as.integer(bins$x %/% n)
+    )
 }
 
 # Public-facing expression loader: reads gef and returns list of giottoExprObj.
@@ -965,6 +1038,7 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
         type       = type,
         negative_y = negative_y,
         spat_unit  = spat_unit,
+        bin_size   = bin_size,
         verbose    = verbose
     )
 }
@@ -985,6 +1059,58 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
         gene_column = gene_column,
         negative_y  = negative_y,
         spat_unit   = spat_unit,
+        verbose     = verbose
+    )
+}
+
+# Build giottoPoints from already-read bin1 gef data: one point per spot and
+# gene, at the spot's center (its gef x and y plus 0.5), with the spot's count
+# of that gene as `count`.
+.stereoseq_build_transcripts <- function(gef_data, gene_column, negative_y,
+                                         verbose = NULL) {
+    y <- NULL  # data.table var
+    vmsg(.v = verbose, "Building transcript points from bin1...")
+
+    bin1DT <- gef_data$bin1DT
+    genes  <- as.character(gef_data$bin1GeneDT[[gene_column]])
+    tx <- data.table::data.table(
+        feat_ID = genes[bin1DT$gene_idx],
+        x       = as.numeric(bin1DT$x) + 0.5,
+        y       = as.numeric(bin1DT$y) + 0.5,
+        count   = as.integer(bin1DT$count)
+    )
+    if (isTRUE(negative_y)) tx[, y := -y]
+
+    gpoints <- createGiottoPoints(
+        x               = tx,
+        x_colname       = "x",
+        y_colname       = "y",
+        feat_ID_colname = "feat_ID",
+        feat_type       = "rna",
+        verbose         = FALSE
+    )
+    vmsg(.v = verbose, sprintf(
+        "Finished transcript points: %d points of %d genes",
+        nrow(tx), length(unique(tx$feat_ID))
+    ))
+    gpoints
+}
+
+# Public-facing transcripts loader: reads bin1 of a bin gef and returns
+# giottoPoints.
+.stereoseq_transcripts <- function(path, gene_column, negative_y,
+                                   verbose = NULL) {
+    gef_data <- .stereoseq_read_gef(
+        path     = path,
+        type     = "bin",
+        bin_size = "bin1",
+        what     = "binpoints",
+        verbose  = verbose
+    )
+    .stereoseq_build_transcripts(
+        gef_data    = gef_data,
+        gene_column = gene_column,
+        negative_y  = negative_y,
         verbose     = verbose
     )
 }
@@ -1015,8 +1141,8 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
 # Load the mask image and create cell polygons.
 # `path` must be the full filepath to a *_HE_mask.tif file.
 # Returns a giottoPolygon or NULL if path is NULL / file not found.
-# When negative_y = TRUE the polygon y-coordinates are flipped (terra::flip)
-# to match the negated-y convention used for spatial locations from the gef file.
+# Polygon y is the mask's row, counted from its first row; with
+# negative_y = TRUE it is negated, as the spatial locations from the gef file.
 .stereoseq_mask <- function(path, negative_y = TRUE, verbose = NULL) {
     if (is.null(path) || !file.exists(path)) {
         warning("[StereoSeq] No *_HE_mask.tif file found. Skipping mask polygons.",
@@ -1024,27 +1150,13 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
         return(NULL)
     }
     vmsg(.v = verbose, "Creating polygons from mask...")
+    mask <- terra::rast(path)
+    terra::ext(mask) <- terra::ext(0, terra::ncol(mask), -terra::nrow(mask), 0)
     poly <- createGiottoPolygonsFromMask(
-        maskfile        = path,
+        maskfile        = mask,
+        flip_vertical   = !isTRUE(negative_y),
         calc_centroids  = TRUE
     )
-    if (isTRUE(negative_y)) {
-        # The mask polygon comes out of terra::as.polygons in raster convention:
-        # y = 0 at the BOTTOM of the image, y = nrows at the TOP.
-        # The gef spatial locations use image convention (y = 0 at top) and
-        # are negated (0 - y), placing them at y ∈ [-nrows, 0] with 0 at top.
-        # Shifting the polygon down by nrows converts it to the same convention
-        # without flipping orientation.
-        # Concretely: a polygon vertex at terra-y T corresponds to image-row
-        # (nrows - T), whose negated gef value is -(nrows - T) = T - nrows.
-        #
-        # IMPORTANT: must use the full image height (nrows of the source raster),
-        # NOT the polygon bbox ymax. The tissue typically covers only a sub-region
-        # of the full slide image, so the polygon ymax < nrows. Using the polygon
-        # ymax would apply the wrong shift and misalign polygons with spatlocs.
-        nrows <- nrow(terra::rast(path, noflip = TRUE))
-        poly  <- spatShift(poly, dy = -nrows)
-    }
     vmsg(.v = verbose, "Finished creating polygons from mask")
     poly
 }
@@ -1151,6 +1263,10 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
 #'   Data stays as integer triplets + `SpatVector`; no matrix is created.
 #'   Useful for very large/fine bin datasets or as input to
 #'   [calculateOverlap()] with custom polygons.
+#' @param load_transcripts logical (default `FALSE`). Whether to load the
+#'   bin1 spots of the bin GEF as [giottoPoints-class]: one point per spot and
+#'   gene, at the spot's center, with the spot's count of that gene as
+#'   `count`. Cannot be combined with `load_binpoints`.
 #' @param load_image logical. Whether to load the H&E registered image.
 #' @param load_mask logical (default `TRUE`). Whether to create cell polygons
 #'   from the `*_HE_mask.tif` file in `stereoseq_dir/image/`. Uses
@@ -1186,6 +1302,7 @@ createGiottoStereoSeqObjectBin <- function(
     load_expression = TRUE,
     load_spatlocs   = TRUE,
     load_binpoints  = FALSE,
+    load_transcripts = FALSE,
     load_image      = TRUE,
     load_mask       = TRUE,
     gef_path        = NULL,
@@ -1216,6 +1333,7 @@ createGiottoStereoSeqObjectBin <- function(
         verbose         = verbose
     )
 
+    if (isTRUE(load_transcripts)) read_args$load_transcripts <- TRUE
     if (!is.null(gef_path))   read_args$gef_path   <- gef_path
     if (!is.null(image_path)) read_args$image_path <- image_path
     if (!is.null(mask_path))  read_args$mask_path  <- mask_path
@@ -1252,6 +1370,10 @@ createGiottoStereoSeqObjectBin <- function(
 #' @param load_binpoints logical (default `FALSE`). Whether to also load a
 #'   [giottoBinPoints-class] object — the most memory-efficient representation.
 #'   Data stays as integer triplets + `SpatVector`; no matrix is created.
+#' @param load_transcripts logical (default `FALSE`). Whether to load the
+#'   bin1 spots of the bin GEF as [giottoPoints-class]: one point per spot and
+#'   gene, at the spot's center, with the spot's count of that gene as
+#'   `count`. Cannot be combined with `load_binpoints`.
 #' @param load_image logical. Whether to load the H&E registered image.
 #' @param load_polygons logical. Whether to load the cell boundaries polygons.
 #' @param load_mask logical (default `TRUE`). Whether to create cell polygons
@@ -1286,6 +1408,7 @@ createGiottoStereoSeqObjectCell <- function(
     load_expression = TRUE,
     load_spatlocs   = TRUE,
     load_binpoints  = FALSE,
+    load_transcripts = FALSE,
     load_image      = TRUE,
     load_polygons   = TRUE,
     load_mask       = FALSE,
@@ -1318,6 +1441,7 @@ createGiottoStereoSeqObjectCell <- function(
         verbose         = verbose
     )
 
+    if (isTRUE(load_transcripts)) read_args$load_transcripts <- TRUE
     if (!is.null(gef_path))   read_args$gef_path   <- gef_path
     if (!is.null(image_path)) read_args$image_path <- image_path
     if (!is.null(mask_path))  read_args$mask_path  <- mask_path

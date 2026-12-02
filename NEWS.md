@@ -91,6 +91,13 @@ Requires GiottoClass 0.8.0.
   takes it through a new `param` argument, which replaces the detection
   thresholds. Use it on continuous features such as image embeddings before
   `runPCA()`.
+- `createGiottoStereoSeqObjectBin()`, `createGiottoStereoSeqObjectCell()` and
+  the `create_gobject()` of `importStereoSeq()` gain `load_transcripts`: the
+  bin1 spots of the bin GEF as `giottoPoints` of feature type `"rna"`, one
+  point per spot and gene at the spot's center, with the spot's count of that
+  gene as `count`. It cannot be combined with `load_binpoints`. With
+  `backend =` it needs a GiottoDisk whose Stereo-seq reader takes
+  `load_transcripts`.
 - `runHMRF()` and `runNeighborhoodPCA()` declare their papers
   (`methodCitation()`; Zhu et al. 2018 and BANKSY, Singhal et al. 2024): the
   citation is shown once per session and `objCitations()` lists it.
@@ -241,6 +248,13 @@ Requires GiottoClass 0.8.0.
   objective. `doLeidenCluster(return_gobject = FALSE)` returns the clusters as
   a table. `python_path` is deprecated in `clusterCells()`,
   `subClusterCells()`, `doLeidenSubCluster()` and `doLouvainSubCluster()`.
+- Stereo-seq tissue mask polygons (`load_mask = TRUE`, the default for
+  `type = "bin"`) were upside down relative to the image and the spatial
+  locations. They now follow the image's rows, negated with `negative_y = TRUE`.
+- Stereo-seq square bins (`type = "bin"`) are placed at their center: the GEF's
+  coordinates, the bin's lowest x and y, plus half the bin size. They were placed at
+  that corner, half a bin off the image. Their cell metadata gets `array_row` and
+  `array_col`, the bin's position in the grid.
 - Clustering runs on a `giottoMulti`: `doLeidenCluster()` and
   `clusterData()` write clusters to the multi's joint cell metadata.
 - `addStatistics()` on a `giottoMulti` computes polygon area per sample.
