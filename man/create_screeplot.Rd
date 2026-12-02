@@ -14,7 +14,7 @@ create_screeplot(eigs, ncp = 20, ylim = c(0, 20), total_variance = NULL)
 \item{ylim}{numeric. y-axis limits on scree plot}
 
 \item{total_variance}{numeric. Total variance of the PCA input after centering and scaling.
-If NULL, use the sum of the supplied eigenvalues.}
+If NULL, use the sum of the supplied eigenvalues. A zero total raises an error.}
 }
 \value{
 ggplot

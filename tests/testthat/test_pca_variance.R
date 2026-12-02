@@ -52,18 +52,45 @@ test_that("PCA total matches complete variance under supported preprocessing", {
     }
 
     expected <- sum(stats::prcomp(t(x), center = TRUE, scale. = FALSE)$sdev^2)
-    for (input in list(Matrix::Matrix(x, sparse = TRUE), DelayedArray::DelayedArray(x))) {
-        result <- Giotto:::.run_pca_biocsingular(input,
-            ncp = 3, center = TRUE, scale = FALSE, rev = TRUE,
-            BSPARAM = "exact", set_seed = FALSE
-        )
-        expect_equal(result$total_variance, expected)
-    }
+    result <- Giotto:::.run_pca_biocsingular(Matrix::Matrix(x, sparse = TRUE),
+        ncp = 3, center = TRUE, scale = FALSE, rev = TRUE,
+        BSPARAM = "exact", set_seed = FALSE
+    )
+    expect_equal(result$total_variance, expected)
 
     result <- Giotto:::.run_pca_biocsingular(cbind(x, 0),
         ncp = 3, center = TRUE, scale = TRUE, BSPARAM = "exact", set_seed = FALSE
     )
     expect_equal(result$total_variance, ncol(x))
+})
+
+test_that("numeric centering and scaling match full PCA for dense and sparse matrices", {
+    GiottoUtils::local_seed(44)
+    x <- matrix(rpois(20 * 8, 2), nrow = 20)
+    x[, 1] <- x[, 1] + 1e8
+    center <- colMeans(x) + seq(0.25, 2, length.out = ncol(x))
+    scale <- c(0, 1, 2, 4, 5, 3, 1, 2)
+    ref <- stats::prcomp(x, center = center, scale. = replace(scale, scale == 0, 1))$sdev^2
+    sparse <- Matrix::Matrix(x, sparse = TRUE)
+    for (input in list(x, Matrix::Matrix(x, sparse = FALSE), sparse, as(sparse, "TsparseMatrix"))) {
+        result <- Giotto:::.run_pca_biocsingular(input,
+            ncp = 3, center = center, scale = scale, BSPARAM = "exact", set_seed = FALSE
+        )
+        expect_equal(result$eigenvalues, ref[1:3])
+        expect_equal(result$total_variance, sum(ref))
+    }
+})
+
+test_that("delayed matrices use their complete variance when available", {
+    skip_if_not_installed("DelayedArray")
+    GiottoUtils::local_seed(46)
+    x <- matrix(rnorm(10 * 12, mean = 2), nrow = 10)
+    expected <- sum(stats::prcomp(t(x), center = TRUE, scale. = FALSE)$sdev^2)
+    result <- Giotto:::.run_pca_biocsingular(DelayedArray::DelayedArray(x),
+        ncp = 3, center = TRUE, scale = FALSE, rev = TRUE,
+        BSPARAM = "exact", set_seed = FALSE
+    )
+    expect_equal(result$total_variance, expected)
 })
 
 test_that("scree bars use total variance and retain the legacy fallback", {
@@ -77,4 +104,6 @@ test_that("scree bars use total variance and retain the legacy fallback", {
     expect_equal(supplied[[2]]$layers[[1]]$data$var_expl_cum, c(50, 80))
     legacy <- screeplot(c(5, 3))
     expect_equal(legacy[[2]]$layers[[1]]$data$var_expl_cum, c(62.5, 100))
+    expect_error(screeplot(c(0, 0), total_variance = 0), "undefined for zero total variance")
+    expect_error(screeplot(c(0, 0)), "undefined for zero total variance")
 })

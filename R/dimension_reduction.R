@@ -168,11 +168,31 @@ reduceDims <- function(gobject,
 
 .pca_total_variance <- function(x, center, scale) {
     n_obs <- nrow(x)
-    if (isTRUE(center)) center <- colMeans_flex(x)
-    if (!isFALSE(center) && !is.null(center)) {
-        x <- DelayedArray::sweep(DelayedArray::DelayedArray(x), 2L, center, "-")
+    centered <- !isFALSE(center) && !is.null(center)
+    if (centered && inherits(x, "sparseMatrix")) {
+        # Centering would fill the implicit zeros. Use the variance around the
+        # mean, then add the squared distance from the supplied center.
+        x <- as(x, "dMatrix")
+        x <- as(x, "generalMatrix")
+        x <- as(x, "CsparseMatrix")
+        sum_squares <- (n_obs - 1L) * sparseMatrixStats::colVars(x)
+        if (!isTRUE(center)) {
+            sum_squares <- sum_squares + n_obs * (Matrix::colMeans(x) - center)^2
+        }
+    } else {
+        if (centered) {
+            if (is.matrix(x) || inherits(x, "denseMatrix")) {
+                x <- as.matrix(x)
+                if (isTRUE(center)) center <- colMeans(x)
+                x <- sweep(x, 2L, center, "-")
+            } else {
+                x <- DelayedArray::DelayedArray(x)
+                if (isTRUE(center)) center <- DelayedArray::colMeans(x)
+                x <- DelayedArray::sweep(x, 2L, center, "-")
+            }
+        }
+        sum_squares <- if (inherits(x, "DelayedArray")) DelayedArray::colSums(x^2) else colSums_flex(x^2)
     }
-    sum_squares <- colSums_flex(x^2)
     if (isTRUE(scale)) {
         # Automatic scaling gives each nonzero column unit variance for the SVD.
         return(sum(sum_squares > 0))
@@ -1432,7 +1452,8 @@ runPCAprojectionBatch <- function(gobject,
 #'  Screeplot will use an available pca object, based on the parameter 'name',
 #'  or it will create it if it's not available (see \code{\link{runPCA}})
 #'  PCA results with stored total variance are plotted relative to that total.
-#'  For older results, the sum of the available eigenvalues is used.
+#'  For results without a stored total, including projected PCA and older saved results,
+#'  the sum of the available eigenvalues is used.
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
@@ -1627,7 +1648,7 @@ screePlot <- function(gobject,
 #' @param ncp numeric. max number of principal components to plot
 #' @param ylim numeric. y-axis limits on scree plot
 #' @param total_variance numeric. Total variance of the PCA input after centering and scaling.
-#'   If NULL, use the sum of the supplied eigenvalues.
+#'   If NULL, use the sum of the supplied eigenvalues. A zero total raises an error.
 #' @returns ggplot
 #' @examples
 #' dr <- GiottoData::loadSubObjectMini("dimObj")
@@ -1645,6 +1666,9 @@ create_screeplot <- function(eigs, ncp = 20, ylim = c(0, 20), total_variance = N
 
     eigs <- sort(eigs, decreasing = TRUE)
     if (is.null(total_variance)) total_variance <- sum(eigs)
+    if (isTRUE(total_variance == 0)) {
+        stop("A scree plot is undefined for zero total variance.", call. = FALSE)
+    }
 
     # variance explained
     var_expl <- eigs / total_variance * 100
