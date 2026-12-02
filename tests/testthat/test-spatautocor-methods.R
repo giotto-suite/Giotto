@@ -94,6 +94,16 @@ test_that("spatialAutoCor is the analyzeData call, and joincount is binspect", {
     expect_true(all(c("binspect.z", "binspect.padj", "binSpect.pval") %in% names(fm)))
 })
 
+test_that("analyzeData on a giotto object returns the table and writes nothing", {
+    skip_if_not_installed("GiottoData")
+    g <- suppressMessages(suppressWarnings(
+        GiottoData::loadGiottoMini("visium", verbose = FALSE)))
+    res <- analyzeData(g, spatAutoCorParam("moran"))
+    expect_s3_class(res, "data.table")
+    expect_false("return_gobject" %in%
+        names(formals(selectMethod("analyzeData", c("giotto", "moranParam")))))
+})
+
 test_that("binSpect defaults to the fast path and falls back for legacy arguments", {
     skip_if_not_installed("GiottoData")
     g <- suppressMessages(suppressWarnings(

@@ -3,6 +3,9 @@
 Requires GiottoClass 0.8.0.
 
 ## breaking changes
+- `analyzeData(<giotto>, <spatAutoCorParam>)` always returns the result
+  table; its `return_gobject` argument is removed. Use `spatialAutoCor()`,
+  which writes the results to the feature metadata as before.
 - The ONTraC v1 functions are removed: `installGiottoONTraCEnvironment()`,
   `getONTraCv1Input()`, `runONTraCV1()` and `loadOntraCResults()`. Use
   `GiottoConnect::runONTraC()`, which installs ONTraC on first use and stores

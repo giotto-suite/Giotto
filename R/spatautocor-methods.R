@@ -25,10 +25,9 @@ NULL
 #' @returns `analyzeData()`: a `data.table` with one row per feature, ordered
 #'   by decreasing `z`: `feats`, `statistic`, `expected`, `variance`, `z`,
 #'   `p.value`, `adj.p.value`; binSpect adds `n_on` (cells called on) and
-#'   `odds_ratio` (of the 2x2 table of edge types). With
-#'   `return_gobject = TRUE`, the `giotto` object with `<method>.z`,
-#'   `<method>.p` and `<method>.padj` added to the feature metadata, plus
-#'   `binSpect.pval` (the adjusted p-value) for binSpect.
+#'   `odds_ratio` (of the 2x2 table of edge types). On a `giotto` object it
+#'   returns the same table; [spatialAutoCor()] writes it to the feature
+#'   metadata.
 #' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "spatAutoCorParam"),
@@ -56,8 +55,6 @@ setMethod("analyzeData",
 #' @param feats optional feature IDs to test; `NULL` tests every feature.
 #'   Each feature's statistic does not depend on the others, but the p-value
 #'   adjustment counts only the features tested.
-#' @param return_gobject logical. Return the `giotto` object with the results
-#'   in its feature metadata instead of the result table.
 #' @export
 setMethod("analyzeData",
     signature(x = "giotto", param = "spatAutoCorParam"),
@@ -65,8 +62,7 @@ setMethod("analyzeData",
     spat_unit = NULL, feat_type = NULL,
     expression_values = "normalized",
     spatial_network_name = "Delaunay_network",
-    feats = NULL,
-    return_gobject = FALSE) {
+    feats = NULL) {
         spat_unit <- set_default_spat_unit(gobject = x, spat_unit = spat_unit)
         feat_type <- set_default_feat_type(
             gobject = x, spat_unit = spat_unit, feat_type = feat_type
@@ -83,21 +79,25 @@ setMethod("analyzeData",
             .spat_autocor_groups(x, param, spat_unit, feat_type)
         }
         expr <- .spat_autocor_feats(expr, feats)
-        res <- analyzeData(expr, param, network = net, groups = groups)
-        if (!isTRUE(return_gobject)) return(res)
-
-        prefix <- param$method
-        meta <- data.table::data.table(feats = res$feats, z = res$z,
-            p = res$p.value, padj = res$adj.p.value)
-        data.table::setnames(meta, c("z", "p", "padj"),
-            paste0(prefix, c(".z", ".p", ".padj")))
-        if (is(param, "binSpectParam")) meta[, "binSpect.pval" := res$adj.p.value]
-        addFeatMetadata(x,
-            spat_unit = spat_unit, feat_type = feat_type,
-            new_metadata = meta, by_column = TRUE, column_feat_ID = "feats"
-        )
+        analyzeData(expr, param, network = net, groups = groups)
     }
 )
+
+# Write a spatAutoCor result table into the feature metadata as
+# `<method>.z`, `<method>.p` and `<method>.padj` (plus `binSpect.pval` for
+# binSpect). Used by the wrappers; the verb methods only return the table.
+.spat_autocor_store <- function(gobject, res, param, spat_unit, feat_type) {
+    prefix <- param$method
+    meta <- data.table::data.table(feats = res$feats, z = res$z,
+        p = res$p.value, padj = res$adj.p.value)
+    data.table::setnames(meta, c("z", "p", "padj"),
+        paste0(prefix, c(".z", ".p", ".padj")))
+    if (is(param, "binSpectParam")) meta[, "binSpect.pval" := res$adj.p.value]
+    addFeatMetadata(gobject,
+        spat_unit = spat_unit, feat_type = feat_type,
+        new_metadata = meta, by_column = TRUE, column_feat_ID = "feats"
+    )
+}
 
 # statistic for the param class, adjusted p-values, ordered by evidence
 .spat_autocor_finish <- function(param, st) {
@@ -158,16 +158,21 @@ setMethod("analyzeData",
             "build the kNN network and pass its spatial_network_name.",
             call. = FALSE)
     }
+    spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
+    feat_type <- set_default_feat_type(
+        gobject = gobject, spat_unit = spat_unit, feat_type = feat_type
+    )
     param <- spatAutoCorParam("binspect",
         bin_method = bin_method[1L],
         percentage_rank = percentage_rank,
         adjust_method = adjust_method)
-    analyzeData(gobject, param,
+    res <- analyzeData(gobject, param,
         spat_unit = spat_unit, feat_type = feat_type,
         expression_values = expression_values[1L],
         spatial_network_name = spatial_network_name,
-        feats = subset_feats,
-        return_gobject = return_gobject)
+        feats = subset_feats)
+    if (!isTRUE(return_gobject)) return(res)
+    .spat_autocor_store(gobject, res, param, spat_unit, feat_type)
 }
 
 # The rows of `expr` (a matrix or an expression store) for `feats`, in the
@@ -253,12 +258,17 @@ spatialAutoCor <- function(gobject,
     feats = NULL,
     return_gobject = TRUE,
     ...) {
+    spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
+    feat_type <- set_default_feat_type(
+        gobject = gobject, spat_unit = spat_unit, feat_type = feat_type
+    )
     param <- spatAutoCorParam(method = method, null = null,
         covariate = covariate, ...)
-    analyzeData(gobject, param,
+    res <- analyzeData(gobject, param,
         spat_unit = spat_unit, feat_type = feat_type,
         expression_values = expression_values,
         spatial_network_name = spatial_network_name,
-        feats = feats,
-        return_gobject = return_gobject)
+        feats = feats)
+    if (!isTRUE(return_gobject)) return(res)
+    .spat_autocor_store(gobject, res, param, spat_unit, feat_type)
 }
