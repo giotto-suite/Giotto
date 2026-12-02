@@ -1150,13 +1150,21 @@ setMethod("$<-", signature("StereoSeqReader"), function(x, name, value) {
         return(NULL)
     }
     vmsg(.v = verbose, "Creating polygons from mask...")
-    mask <- terra::rast(path)
-    terra::ext(mask) <- terra::ext(0, terra::ncol(mask), -terra::nrow(mask), 0)
+    # The path, not a raster opened here: createGiottoPolygonsFromMask() reads
+    # it with terra::rast(noflip = TRUE), so a mask without a georeference (as
+    # SAW writes) keeps its rows in file order. Opened here without noflip,
+    # terra flips it.
     poly <- createGiottoPolygonsFromMask(
-        maskfile        = mask,
-        flip_vertical   = !isTRUE(negative_y),
+        maskfile        = path,
         calc_centroids  = TRUE
     )
+    # The polygons come out with y = 0 at the image's bottom row. Down by the
+    # full image height (not the polygons' extent: the tissue covers only part
+    # of the image), row r is at y = -r, as the gef spatial locations with
+    # negative_y; without it, mirrored about y = 0 to y = r.
+    nrows <- nrow(terra::rast(path, noflip = TRUE))
+    poly <- spatShift(poly, dy = -nrows)
+    if (!isTRUE(negative_y)) poly <- flip(poly, direction = "vertical", y0 = 0)
     vmsg(.v = verbose, "Finished creating polygons from mask")
     poly
 }
