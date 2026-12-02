@@ -58,12 +58,12 @@ doHMRF <- function(gobject,
     python_path = NULL,
     output_folder = NULL,
     overwrite_output = TRUE) {
+    package_check("smfishHmrf", repository = "pip")
     if (!nzchar(Sys.which("java"))) {
         stop("doHMRF() requires Java on PATH. Load a Java module or use a Giotto environment with Java installed.",
             call. = FALSE
         )
     }
-    package_check("smfishHmrf", repository = "pip")
 
     # data.table set global variable
     to <- from <- NULL
