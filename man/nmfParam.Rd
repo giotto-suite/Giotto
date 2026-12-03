@@ -22,8 +22,8 @@ nmfParam(
 GiottoDisk-backed expression, RcppML when the store fits the memory
 budget (\code{giottodisk.chunk_ram_frac}), otherwise the streaming ALS
 engine. \code{"rcppml"}: RcppML, in memory. \code{"als"}: alternating least
-squares, in memory or streamed over a disk store one cell window at a
-time.}
+squares with RcppML's solvers, in memory or streamed over a disk store
+one cell window at a time. Both engines need RcppML.}
 
 \item{k}{number of factors}
 

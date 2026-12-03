@@ -19,6 +19,7 @@ test_that("nmfParam builds one class per engine", {
 })
 
 test_that("ALS returns the reduceData NMF shape and reconstructs the data", {
+    skip_if_not_installed("RcppML")
     m <- .nmf_fixture()
     res <- reduceData(m, nmfParam("als", k = 3, seed = 1L))
     expect_identical(dim(res$coords), c(300L, 3L))
@@ -32,7 +33,6 @@ test_that("ALS returns the reduceData NMF shape and reconstructs the data", {
             sqrt(sum(m@x^2))
     }
     # as close a fit as RcppML's, to within a few percent
-    skip_if_not_installed("RcppML")
     expect_lt(rel(res), 1.05 * rel(reduceData(m, nmfParam("rcppml", k = 3))))
     # unscaled coordinates sum to 1 per factor
     res2 <- reduceData(m, nmfParam("als", k = 3, seed = 1L, scale = FALSE))
@@ -40,6 +40,7 @@ test_that("ALS returns the reduceData NMF shape and reconstructs the data", {
 })
 
 test_that("ALS gives the same result for blocks of cells as for all cells", {
+    skip_if_not_installed("RcppML")
     m <- .nmf_fixture()
     f <- nmf_als_init(nrow(m), 3L, 1L)
     whole <- nmf_als_pass(f, m)
@@ -47,15 +48,6 @@ test_that("ALS gives the same result for blocks of cells as for all cells", {
     parts <- lapply(idx, function(j) nmf_als_pass(f, m[, j, drop = FALSE]))
     expect_equal(Reduce(`+`, lapply(parts, `[[`, "CtC")), whole$CtC)
     expect_equal(Reduce(`+`, lapply(parts, `[[`, "XC")), whole$XC)
-})
-
-test_that("nmf_nnls solves non-negative least squares", {
-    set.seed(3)
-    A <- matrix(stats::rexp(40), 10, 4)
-    b <- A %*% c(1, 0, 2, 0.5) + stats::rnorm(10, sd = 0.01)
-    x <- nmf_nnls(crossprod(A), crossprod(A, b))
-    expect_true(all(x >= 0))
-    expect_equal(drop(x), c(1, 0, 2, 0.5), tolerance = 0.05)
 })
 
 test_that("dry_run returns the resolved engine with the same settings", {
