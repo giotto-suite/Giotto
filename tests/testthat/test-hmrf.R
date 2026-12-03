@@ -244,4 +244,18 @@ test_that("findSpatialDomains(param = ) runs any clustering Param", {
         dim_reduction_to_use = "pca"), "ignoring `method`, `k`")
     expect_error(findSpatialDomains(g, param = pcaParam("irlba")),
         "must be a clustering Param")
+    # only settings actually given are named; `method` is not, by default
+    expect_no_message(findSpatialDomains(g,
+        param = clusterParam("kmeans", centers = 3),
+        dim_reduction_to_use = "pca", name = "km"), message = "ignoring")
+    # bluster methods get the chosen dimensions or features
+    g4 <- findSpatialDomains(g, param = clusterParam("kmeans", centers = 3),
+        dim_reduction_to_use = "pca", dimensions_to_use = 1:2, name = "km2")
+    direct <- clusterData(getDimReduction(g, reduction_method = "pca",
+        name = "pca", output = "dimObj"), clusterParam("kmeans", centers = 3),
+        feat_subset = 1:2)
+    expect_equal(as.character(pDataDT(g4)$km2[match(direct$cell_ID,
+        pDataDT(g4)$cell_ID)]), as.character(direct$cluster))
+    expect_error(findSpatialDomains(g, param = clusterParam("leiden_igraph")),
+        "clusters a nearest-neighbour network")
 })

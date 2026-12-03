@@ -320,6 +320,12 @@ setMethod("clusterData", signature("giotto", "hmrfParam"),
             "clusterData() method for a giotto object; run its own wrapper ",
             "(for example run<Tool>()).", call. = FALSE)
     }
+    # graph clustering runs on a nearest-neighbour network, not on an input
+    if (methods::is(param, "NNClusParam")) {
+        stop("[findSpatialDomains] ", class(param)[[1L]], " clusters a ",
+            "nearest-neighbour network: use method = \"banksy\", or ",
+            "createNearestNetwork() and doLeidenCluster().", call. = FALSE)
+    }
     if (length(ignored)) {
         message("[findSpatialDomains] `param` is given; ignoring ",
             paste0("`", ignored, "`", collapse = ", "), ".")
@@ -336,7 +342,21 @@ setMethod("clusterData", signature("giotto", "hmrfParam"),
         "dimension_reduction"
     } else if (!is.null(spat_enr_name)) "spatial_enrichment" else "expression"
     args$output <- "data.table"
-    res <- do.call(clusterData, c(list(gobject, param), args, list(...)))
+    dots <- list(...)
+    if (general) {
+        # Giotto's general bluster method takes the subset as `feat_subset`:
+        # features of the expression, or dimensions of a reduction (all of
+        # them, as HMRF uses, rather than its default of the first 10)
+        args$feats_to_use <- NULL
+        sub <- if (args$what == "expression") {
+            .npca_feats(gobject, feats_to_use, spat_unit, feat_type)
+        } else {
+            dots$dimensions_to_use
+        }
+        args["feat_subset"] <- list(sub)
+        dots$dimensions_to_use <- NULL
+    }
+    res <- do.call(clusterData, c(list(gobject, param), args, dots))
     new_meta <- data.table::data.table(cell_ID = res$cell_ID)
     new_meta[[name]] <- res$cluster
     addCellMetadata(gobject, spat_unit = spat_unit,
@@ -645,12 +665,14 @@ findSpatialDomains <- function(gobject, method = c("hmrf", "banksy"),
     spat_enr_name = NULL, k = 10L,
     beta = 2, lambda = 0.8, resolution = 0.8, k_neighbors = 30L,
     seed = 1234L, param = NULL, name = "spatial_domain", ...) {
+    # before match.arg(), which makes `method` count as given
+    method_given <- !missing(method)
     method <- match.arg(method)
     spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
     feat_type <- set_default_feat_type(gobject = gobject,
         spat_unit = spat_unit, feat_type = feat_type)
     if (!is.null(param)) {
-        given <- c(method = !missing(method), k = !missing(k),
+        given <- c(method = method_given, k = !missing(k),
             beta = !missing(beta), lambda = !missing(lambda),
             resolution = !missing(resolution),
             k_neighbors = !missing(k_neighbors), seed = !missing(seed))
