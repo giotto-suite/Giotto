@@ -27,7 +27,9 @@ NULL
 #' (see References).
 #' @param k integer, number of domains
 #' @param beta numeric, strength of the spatial prior (0: no prior)
-#' @param zscore `"cell"` (default, as \pkg{smfishHmrf} in Giotto): z-score each cell
+#' @param zscore `NULL` (default): chosen from the input when it is read from a
+#'   giotto object (see [runHMRF()]), and `"cell"` on a plain matrix;
+#'   `"cell"` (as \pkg{smfishHmrf} in Giotto): z-score each cell
 #'   across the features after the input values; `"feature"`: z-score each
 #'   feature across the cells, for a few features on different scales such
 #'   as module scores (needs \pkg{spatialHMRF} >= 0.1.1); `"none"`: use the
@@ -57,13 +59,15 @@ NULL
 #' p <- hmrfParam(k = 5, beta = 2)
 #' @md
 #' @export
-hmrfParam <- function(k = 10L, beta = 2, zscore = c("cell", "feature", "none"),
+hmrfParam <- function(k = 10L, beta = 2, zscore = NULL,
     nstart = 200L, seed = 100L, subsample = 20000L, maxit = 50L, err = 1e-7,
     label_tol = 1e-4, n_icm = 10L, damp_tolerance = 1e-5,
     damp_factor = 1.05) {
     checkmate::assert_int(k, lower = 2)
     checkmate::assert_number(beta, lower = 0)
-    zscore <- match.arg(zscore)
+    if (!is.null(zscore)) {
+        zscore <- match.arg(zscore, c("cell", "feature", "none"))
+    }
     checkmate::assert_count(nstart, positive = TRUE)
     checkmate::assert_count(seed)
     checkmate::assert_count(maxit, positive = TRUE)
@@ -120,6 +124,7 @@ setMethod("clusterData", signature("allMatrix", "hmrfParam"),
     function(x, param, ..., network, blocks = NULL, init = NULL) {
         .hmrf_engine_check()
         p <- param@param
+        p$zscore <- p$zscore %null% "cell"
         if (identical(p$zscore, "feature") &&
             utils::packageVersion("spatialHMRF") < "0.1.1") {
             stop("[hmrfParam] zscore = \"feature\" needs spatialHMRF >= 0.1.1: ",
@@ -184,17 +189,51 @@ setMethod("clusterData", signature("allMatrix", "hmrfParam"),
 }
 
 
+# Which input HMRF reads: an enrichment (`spat_enr_name`), genes
+# (`feats_to_use`) or a dimension reduction, by default the stored "pca".
+# Genes and enrichments are only used when asked for; two inputs given at
+# once stop.
+.hmrf_input <- function(dim_reduction_to_use, spat_enr_name, feats_to_use,
+    fn = "runHMRF") {
+    given <- c(dim_reduction_to_use = !is.null(dim_reduction_to_use),
+        spat_enr_name = !is.null(spat_enr_name),
+        feats_to_use = !is.null(feats_to_use))
+    if (sum(given) > 1L) {
+        stop(sprintf("[%s] give one input: %s", fn,
+            paste0("`", names(given)[given], "`", collapse = " or ")),
+            call. = FALSE)
+    }
+    if (!any(given)) dim_reduction_to_use <- "pca"
+    dim_reduction_to_use
+}
+
+# the steps that make HMRF's usual input, for when it is missing
+.hmrf_no_input <- function(fn, why = NULL) {
+    stop(wrap_txt(paste0("[", fn, "] ", if (length(why)) paste0(why, ". "),
+        paste(
+        "HMRF uses a dimension reduction of spatially variable genes,",
+        "made beforehand (the stored PCA by default):",
+        "1. spatialAutoCor(g, method = \"binspect\", return_gobject =",
+        "FALSE) for the genes; 2. runNMF() or runPCA() on its top genes;",
+        "3. give dim_reduction_to_use = \"nmf\" and dim_reduction_name =",
+        "<its name>. Or give `spat_enr_name` or `feats_to_use`."))),
+        call. = FALSE)
+}
+
 # HMRF's input from a giotto object: a cells x dimensions matrix (a stored
 # reduction, a spatial enrichment, or the expression of `feats_to_use`) and
 # the spatial network. Shared by runHMRF() and clusterData(<giotto>, hmrfParam).
 .hmrf_inputs <- function(gobject, spat_unit, feat_type, expression_values,
     feats_to_use, dim_reduction_to_use, dim_reduction_name,
-    dimensions_to_use, spat_enr_name, spatial_network_name) {
+    dimensions_to_use, spat_enr_name, spatial_network_name,
+    fn = "runHMRF") {
     if (!is.null(dim_reduction_to_use)) {
-        x <- getDimReduction(gobject, spat_unit = spat_unit,
+        x <- tryCatch(getDimReduction(gobject, spat_unit = spat_unit,
             feat_type = feat_type, reduction_method = dim_reduction_to_use,
             name = dim_reduction_name %null% dim_reduction_to_use,
-            output = "matrix")
+            output = "matrix"), error = function(e) {
+                .hmrf_no_input(fn, conditionMessage(e))
+            })
         if (!is.null(dimensions_to_use)) {
             x <- x[, dimensions_to_use, drop = FALSE]
         }
@@ -237,10 +276,12 @@ setMethod("clusterData", signature("giotto", "hmrfParam"),
     expression_values = "scaled", feats_to_use = NULL,
     dim_reduction_to_use = NULL, dim_reduction_name = NULL,
     dimensions_to_use = NULL, spat_enr_name = NULL,
-    spatial_network_name = "Delaunay_network", ...) {
-        if (!is.null(spat_enr_name) && !is.null(dim_reduction_to_use)) {
-            stop("[clusterData] use either `dim_reduction_to_use` or ",
-                "`spat_enr_name`", call. = FALSE)
+    spatial_network_name = NULL, ...) {
+        dim_reduction_to_use <- .hmrf_input(dim_reduction_to_use,
+            spat_enr_name, feats_to_use, fn = "clusterData")
+        if (is.null(param@param$zscore)) {
+            param@param$zscore <- .hmrf_zscore(NULL, spat_enr_name,
+                dim_reduction_to_use)
         }
         .hmrf_engine_check()
         spat_unit <- set_default_spat_unit(gobject = x, spat_unit = spat_unit)
@@ -253,7 +294,7 @@ setMethod("clusterData", signature("giotto", "hmrfParam"),
             dim_reduction_name = dim_reduction_name,
             dimensions_to_use = dimensions_to_use,
             spat_enr_name = spat_enr_name,
-            spatial_network_name = spatial_network_name)
+            spatial_network_name = spatial_network_name, fn = "clusterData")
         clusterData(inp$x, param, network = inp$net)
     }
 )
@@ -262,15 +303,26 @@ setMethod("clusterData", signature("giotto", "hmrfParam"),
 # giotto object reads its input and returns `cell_ID` and `cluster`; this
 # writes the labels. findSpatialDomains() records the history itself, so
 # match.call() sees its call.
-.spatial_domains_param <- function(gobject, param, method_given, spat_unit,
+.spatial_domains_param <- function(gobject, param, ignored, spat_unit,
     feat_type, feats_to_use, dim_reduction_to_use, dim_reduction_name,
     spat_enr_name, name, ...) {
     if (!methods::is(param, "BlusterParam")) {
         stop("[findSpatialDomains] `param` must be a clustering Param ",
             "(a bluster::BlusterParam), such as hmrfParam()", call. = FALSE)
     }
-    if (method_given) {
-        message("[findSpatialDomains] `param` is given; ignoring `method`.")
+    # a Param from another package needs its own giotto method; bluster's own
+    # methods use Giotto's general one
+    m <- methods::selectMethod("clusterData", c("giotto", class(param)[[1L]]),
+        optional = TRUE)
+    general <- is.null(m) || identical(m@defined[["param"]], "BlusterParam")
+    if (general && !identical(attr(class(param), "package"), "bluster")) {
+        stop("[findSpatialDomains] ", class(param)[[1L]], " has no ",
+            "clusterData() method for a giotto object; run its own wrapper ",
+            "(for example run<Tool>()).", call. = FALSE)
+    }
+    if (length(ignored)) {
+        message("[findSpatialDomains] `param` is given; ignoring ",
+            paste0("`", ignored, "`", collapse = ", "), ".")
     }
     args <- list(spat_unit = spat_unit, feat_type = feat_type,
         feats_to_use = feats_to_use,
@@ -317,11 +369,13 @@ setMethod("clusterData", signature("giotto", "hmrfParam"),
 #' @param gobject giotto object
 #' @param spat_unit,feat_type spatial unit and feature type
 #' @param expression_values expression values (default `"scaled"`)
-#' @param feats_to_use features: a character vector (e.g. spatial genes from
-#'   [binSpect()]) or the name of a logical feature metadata column such as
-#'   `"hvf"`; ignored with `dim_reduction_to_use` or `spat_enr_name`
+#' @param feats_to_use genes to fit instead of a dimension reduction: a
+#'   character vector (e.g. spatial genes from [binSpect()]) or the name of a
+#'   logical feature metadata column such as `"hvf"`. Give one input:
+#'   `dim_reduction_to_use`, `spat_enr_name` or `feats_to_use`.
 #' @param dim_reduction_to_use reduction method of a stored dimension
-#'   reduction to use instead of expression (e.g. `"nmf"` or `"pca"`)
+#'   reduction to fit (e.g. `"nmf"`); `NULL` uses the stored `"pca"` when no
+#'   other input is given
 #' @param dim_reduction_name its name; `NULL` uses `dim_reduction_to_use`
 #' @param dimensions_to_use its dimensions; `NULL` uses all
 #' @param spat_enr_name name of a spatial enrichment to use instead of
@@ -393,10 +447,8 @@ runHMRF <- function(gobject, spat_unit = NULL, feat_type = NULL,
     checkmate::assert_integerish(k, lower = 2, min.len = 1L)
     checkmate::assert_string(spat_enr_name, null.ok = TRUE)
     checkmate::assert_string(dim_reduction_to_use, null.ok = TRUE)
-    if (!is.null(spat_enr_name) && !is.null(dim_reduction_to_use)) {
-        stop("[runHMRF] use either `dim_reduction_to_use` or ",
-            "`spat_enr_name`", call. = FALSE)
-    }
+    dim_reduction_to_use <- .hmrf_input(dim_reduction_to_use, spat_enr_name,
+        feats_to_use, fn = "runHMRF")
     # before the input is read, which can be large and dense
     .hmrf_engine_check()
     zscore <- .hmrf_zscore(zscore, spat_enr_name, dim_reduction_to_use)
@@ -541,7 +593,7 @@ hmrfSummary <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #'   `"banksy"`
 #' @param dim_reduction_to_use,dim_reduction_name `"hmrf"`: the stored
 #'   dimension reduction to fit, e.g. `"nmf"` and the name given to
-#'   [runNMF()]; more arguments of [runHMRF()], e.g. `dimensions_to_use`, go
+#'   [runNMF()]; with no input given, the stored `"pca"`; more arguments of [runHMRF()], e.g. `dimensions_to_use`, go
 #'   through `...`
 #' @param spat_enr_name `"hmrf"` only: a spatial enrichment to fit instead
 #'   of expression, such as the module scores of [spatialCoexpression()]
@@ -598,8 +650,13 @@ findSpatialDomains <- function(gobject, method = c("hmrf", "banksy"),
     feat_type <- set_default_feat_type(gobject = gobject,
         spat_unit = spat_unit, feat_type = feat_type)
     if (!is.null(param)) {
-        gobject <- .spatial_domains_param(gobject, param, method_given =
-            !missing(method), spat_unit = spat_unit, feat_type = feat_type,
+        given <- c(method = !missing(method), k = !missing(k),
+            beta = !missing(beta), lambda = !missing(lambda),
+            resolution = !missing(resolution),
+            k_neighbors = !missing(k_neighbors), seed = !missing(seed))
+        gobject <- .spatial_domains_param(gobject, param,
+            ignored = names(given)[given], spat_unit = spat_unit,
+            feat_type = feat_type,
             feats_to_use = feats_to_use,
             dim_reduction_to_use = dim_reduction_to_use,
             dim_reduction_name = dim_reduction_name,
@@ -645,18 +702,10 @@ findSpatialDomains <- function(gobject, method = c("hmrf", "banksy"),
         return(update_giotto_params(gobject, description = "_spatial_domains",
             attachments = list(param = param)))
     }
-    # HMRF fits the input it is given; making it is a separate step
-    if (is.null(dim_reduction_to_use) && is.null(spat_enr_name) &&
-        is.null(feats_to_use)) {
-        stop(wrap_txt(paste(
-            "[findSpatialDomains] HMRF needs an input: usually a dimension",
-            "reduction of spatially variable genes, made beforehand:",
-            "1. spatialAutoCor(g, method = \"binspect\", return_gobject =",
-            "FALSE) for the genes; 2. runNMF() or runPCA() on its top genes;",
-            "3. findSpatialDomains(g, dim_reduction_to_use = \"nmf\",",
-            "dim_reduction_name = <its name>). Or give `spat_enr_name` or",
-            "`feats_to_use`.")), call. = FALSE)
-    }
+    # HMRF fits the input it is given (the stored PCA by default); making a
+    # better one is a separate step
+    dim_reduction_to_use <- .hmrf_input(dim_reduction_to_use, spat_enr_name,
+        feats_to_use, fn = "findSpatialDomains")
     hp <- dots[intersect(names(dots), names(formals(hmrfParam)))]
     hp$zscore <- .hmrf_zscore(hp$zscore, spat_enr_name, dim_reduction_to_use)
     param <- do.call(hmrfParam, c(list(k = k, beta = beta), hp))

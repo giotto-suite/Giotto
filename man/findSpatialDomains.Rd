@@ -37,7 +37,7 @@ metadata column such as \code{"hvf"}; \code{NULL} (default) uses \code{"hvf"} fo
 
 \item{dim_reduction_to_use, dim_reduction_name}{\code{"hmrf"}: the stored
 dimension reduction to fit, e.g. \code{"nmf"} and the name given to
-\code{\link[=runNMF]{runNMF()}}; more arguments of \code{\link[=runHMRF]{runHMRF()}}, e.g. \code{dimensions_to_use}, go
+\code{\link[=runNMF]{runNMF()}}; with no input given, the stored \code{"pca"}; more arguments of \code{\link[=runHMRF]{runHMRF()}}, e.g. \code{dimensions_to_use}, go
 through \code{...}}
 
 \item{spat_enr_name}{\code{"hmrf"} only: a spatial enrichment to fit instead

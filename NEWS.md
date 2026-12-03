@@ -3,6 +3,13 @@
 Requires GiottoClass 0.8.5.
 
 ## breaking changes
+- HMRF's input defaults to the stored PCA in `runHMRF()`,
+  `findSpatialDomains(method = "hmrf")` and the new `param =` route: genes
+  are used only when `feats_to_use` is given, an enrichment only with
+  `spat_enr_name`, and two inputs at once stop. Before, `runHMRF()` without
+  an input fit all genes and `findSpatialDomains()` stopped. `hmrfParam()`'s
+  `zscore` now defaults to `NULL`: chosen from the input as `runHMRF()` did
+  (`"feature"` for PCs, `"none"` for NMF), `"cell"` on a plain matrix.
 - `analyzeData(<giotto>, <spatAutoCorParam>)` always returns the result
   table; its `return_gobject` argument is removed. Use `spatialAutoCor()`,
   which writes the results to the feature metadata as before.

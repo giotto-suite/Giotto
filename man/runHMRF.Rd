@@ -36,12 +36,14 @@ runHMRF(
 
 \item{expression_values}{expression values (default \code{"scaled"})}
 
-\item{feats_to_use}{features: a character vector (e.g. spatial genes from
-\code{\link[=binSpect]{binSpect()}}) or the name of a logical feature metadata column such as
-\code{"hvf"}; ignored with \code{dim_reduction_to_use} or \code{spat_enr_name}}
+\item{feats_to_use}{genes to fit instead of a dimension reduction: a
+character vector (e.g. spatial genes from \code{\link[=binSpect]{binSpect()}}) or the name of a
+logical feature metadata column such as \code{"hvf"}. Give one input:
+\code{dim_reduction_to_use}, \code{spat_enr_name} or \code{feats_to_use}.}
 
 \item{dim_reduction_to_use}{reduction method of a stored dimension
-reduction to use instead of expression (e.g. \code{"nmf"} or \code{"pca"})}
+reduction to fit (e.g. \code{"nmf"}); \code{NULL} uses the stored \code{"pca"} when no
+other input is given}
 
 \item{dim_reduction_name}{its name; \code{NULL} uses \code{dim_reduction_to_use}}
 

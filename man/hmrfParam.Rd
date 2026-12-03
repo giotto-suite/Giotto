@@ -11,7 +11,7 @@
 hmrfParam(
   k = 10L,
   beta = 2,
-  zscore = c("cell", "feature", "none"),
+  zscore = NULL,
   nstart = 200L,
   seed = 100L,
   subsample = 20000L,
@@ -36,7 +36,7 @@ hmrfParam(
   dim_reduction_name = NULL,
   dimensions_to_use = NULL,
   spat_enr_name = NULL,
-  spatial_network_name = "Delaunay_network",
+  spatial_network_name = NULL,
   ...
 )
 }
@@ -45,7 +45,9 @@ hmrfParam(
 
 \item{beta}{numeric, strength of the spatial prior (0: no prior)}
 
-\item{zscore}{\code{"cell"} (default, as \pkg{smfishHmrf} in Giotto): z-score each cell
+\item{zscore}{\code{NULL} (default): chosen from the input when it is read from a
+giotto object (see \code{\link[=runHMRF]{runHMRF()}}), and \code{"cell"} on a plain matrix;
+\code{"cell"} (as \pkg{smfishHmrf} in Giotto): z-score each cell
 across the features after the input values; \code{"feature"}: z-score each
 feature across the cells, for a few features on different scales such
 as module scores (needs \pkg{spatialHMRF} >= 0.1.1); \code{"none"}: use the

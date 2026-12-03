@@ -152,12 +152,31 @@ no_hvf_mini <- function() {
     createSpatialNetwork(g, method = "Delaunay", verbose = FALSE)
 }
 
-test_that("findSpatialDomains defaults to HMRF and asks for its input", {
+test_that("HMRF defaults to the stored PCA and asks for it when missing", {
+    skip_if_not_installed("spatialHMRF")
     skip_if_not_installed("GiottoData")
     expect_equal(eval(formals(findSpatialDomains)$method)[1], "hmrf")
     g <- no_hvf_mini()
     expect_error(findSpatialDomains(g, k = 3),
-        "HMRF needs an input.*spatialAutoCor.*runNMF\\(\\) or runPCA\\(\\)")
+        "uses a dimension reduction.*spatialAutoCor.*runNMF\\(\\) or runPCA\\(\\)")
+    expect_error(runHMRF(g, k = 3), "uses a dimension reduction")
+    expect_error(runHMRF(g, k = 3, dim_reduction_to_use = "pca",
+        feats_to_use = "hvf"), "give one input")
+})
+
+test_that("HMRF without an input fits the stored PCA, like asking for it", {
+    skip_if_not_installed("spatialHMRF")
+    skip_if_not_installed("GiottoData")
+    g <- GiottoData::loadGiottoMini("visium")
+    g1 <- findSpatialDomains(g, k = 4, nstart = 5, name = "dom")
+    g2 <- findSpatialDomains(g, dim_reduction_to_use = "pca", k = 4,
+        nstart = 5, name = "dom")
+    expect_equal(pDataDT(g1)$dom, pDataDT(g2)$dom)
+    # the param route resolves zscore from the input as the method route does
+    g3 <- findSpatialDomains(g, param = hmrfParam(k = 4, nstart = 5),
+        name = "dom")
+    expect_equal(pDataDT(g3)$dom, pDataDT(g1)$dom)
+    expect_null(hmrfParam()@param$zscore)
 })
 
 test_that("HMRF scales PCs per feature and leaves NMF factors as they are", {
@@ -208,7 +227,7 @@ test_that("findSpatialDomains(param = ) runs any clustering Param", {
     # HMRF: the param route equals the method route for the same settings
     g1 <- findSpatialDomains(g, method = "hmrf", dim_reduction_to_use = "pca",
         k = 4, nstart = 5, name = "dom")
-    p <- hmrfParam(k = 4, zscore = "feature", nstart = 5)
+    p <- hmrfParam(k = 4, nstart = 5)
     g2 <- findSpatialDomains(g, param = p, dim_reduction_to_use = "pca",
         name = "dom")
     expect_equal(pDataDT(g2)$dom, pDataDT(g1)$dom)
@@ -221,8 +240,8 @@ test_that("findSpatialDomains(param = ) runs any clustering Param", {
     g3 <- findSpatialDomains(g, param = clusterParam("kmeans", centers = 3),
         dim_reduction_to_use = "pca", name = "km")
     expect_setequal(unique(as.character(pDataDT(g3)$km)), c("1", "2", "3"))
-    expect_message(findSpatialDomains(g, method = "banksy", param = p,
-        dim_reduction_to_use = "pca"), "ignoring `method`")
+    expect_message(findSpatialDomains(g, method = "banksy", k = 3, param = p,
+        dim_reduction_to_use = "pca"), "ignoring `method`, `k`")
     expect_error(findSpatialDomains(g, param = pcaParam("irlba")),
         "must be a clustering Param")
 })
