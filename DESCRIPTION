@@ -159,6 +159,7 @@ Collate:
     'misty.R'
     'pca-param.R'
     'neighborhood-pca.R'
+    'nmf-param.R'
     'poly_influence.R'
     'spatautocor-stats.R'
     'spatautocor-param.R'

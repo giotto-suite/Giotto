@@ -86,6 +86,12 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- NMF is a Param family on `reduceData()`, like PCA: `nmfParam(method =
+  c("auto", "rcppml", "als"))`. `"als"` (alternating least squares) runs on
+  in-memory matrices and is streamed over disk-backed expression by
+  GiottoDisk, one cell window at a time; `"auto"` uses RcppML in memory and
+  the streaming engine on disk. `runNMF()` is a thin wrapper over it, with
+  `method = "auto"` by default: in-memory results are unchanged.
 - `filterParam("variance")` removes features without variance across cells
   (or with variance up to `min_var`) and keeps every cell. `filterGiotto()`
   takes it through a new `param` argument, which replaces the detection
