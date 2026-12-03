@@ -2662,18 +2662,29 @@ signPCA <- function(gobject,
 #' @param name arbitrary name for NMF run
 #' @param feats_to_use subset of features to use for NMF
 #' @param return_gobject boolean: return giotto object (default = TRUE)
-#' @param scale_unit scale features before NMF (default = TRUE)
+#' @param scale_unit scale the cell coordinates by each factor's weight
+#'   (default = TRUE)
 #' @param k NMF rank (number of components to decompose into). Default is 20
-#' @param method which implementation to use (only rcppml right now)
+#' @param method `"auto"` (default): RcppML for in-memory expression; for
+#'   disk-backed expression RcppML when it fits GiottoDisk's memory budget,
+#'   otherwise GiottoDisk's streaming ALS. `"rcppml"` or `"als"` choose the
+#'   engine (see [nmfParam()]).
 #' @param rev do a reverse NMF
 #' @param set_seed use of seed
 #' @param seed_number seed number to use
 #' @param verbose verbosity of the function
 #' @param toplevel relative stackframe where call was made
-#' @param ... additional parameters for NMF (see details)
+#' @param ... further settings of [nmfParam()] (`tol`, `maxit`), and for
+#'   `"rcppml"` arguments of `RcppML::nmf()`
 #' @returns giotto object with updated NMF dimension reduction
 #' @details
-#' See \code{\link[RcppML]{nmf}} for more information about other parameters.
+#' A thin wrapper over `reduceData(<expression>, nmfParam(...))`. On a
+#' disk-backed object only `feats_to_use` are read. With the default
+#' `"auto"`, they are read into memory when they fit GiottoDisk's memory
+#' budget (`giottodisk.chunk_ram_frac`), and otherwise streamed over the
+#' cells, one window at a time; `method = "als"` always streams and
+#' `method = "rcppml"` always reads. The history records the engine that
+#' ran.
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #' x <- runNMF(g, k = 20)
@@ -2701,7 +2712,7 @@ runNMF <- function(gobject,
     return_gobject = TRUE,
     scale_unit = TRUE,
     k = 20,
-    method = c("rcppml"),
+    method = c("auto", "rcppml", "als"),
     rev = FALSE,
     set_seed = TRUE,
     seed_number = 1234,
@@ -2758,38 +2769,29 @@ runNMF <- function(gobject,
             verbose = verbose
         )
     }
-    # a disk store: the selected features are read into memory
-    if (inherits(expr_values, "dataStore")) {
-        expr_values <- .read_expr_matrix(expr_values)
+    my_row_names <- colnames(expr_values)
+    # reduceData() factorizes features x cells and describes the columns:
+    # the cells, or with reduction = "feats" the features
+    if (reduction == "feats") {
+        if (inherits(expr_values, "dataStore")) {
+            stop(wrap_txt("[runNMF] reduction = \"feats\" needs in-memory",
+                "expression; it is not available on a disk-backed object."),
+                call. = FALSE)
+        }
+        expr_values <- t_flex(expr_values)
+    }
+    param <- do.call(nmfParam, c(list(method = method, k = k,
+        scale = scale_unit, rev = rev,
+        seed = if (isTRUE(set_seed)) seed_number else NULL,
+        verbose = isTRUE(verbose)), list(...)))
+    nmf_res <- reduceData(expr_values, param)
+    # record the engine auto chose, so its citation reaches objCitations()
+    if (methods::is(param, "autoNmfParam")) {
+        param$dry_run <- TRUE
+        param <- reduceData(expr_values, param)
     }
 
-    # reduction type
-    expr_values <- switch(reduction,
-        "cells" = t_flex(expr_values),
-        "feats" = expr_values
-    )
-
-    # do NMF
-    nmf_res <- switch(method,
-        "rcppml" = .run_nmf_rcppml(
-            x = expr_values,
-            k = k,
-            scale = scale_unit,
-            rev = rev,
-            set_seed = set_seed,
-            seed_number = seed_number,
-            verbose = verbose,
-            ...
-        ),
-        stop("method not implemented")
-    )
-
     if (return_gobject) {
-        if (reduction == "cells") {
-            my_row_names <- rownames(expr_values)
-        } else {
-            my_row_names <- colnames(expr_values)
-        }
 
         dimObject <- createDimObj(
             name = name,
@@ -2815,7 +2817,8 @@ runNMF <- function(gobject,
         ## update parameters used ##
         gobject <- update_giotto_params(
             gobject,
-            description = "_nmf", toplevel = toplevel + 1L
+            description = "_nmf", toplevel = toplevel + 1L,
+            attachments = list(param = param)
         )
     } else {
         return(nmf_res)

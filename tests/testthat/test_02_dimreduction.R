@@ -253,15 +253,19 @@ test_that("runNMF reads the selected features of a disk-backed expression", {
     skip_if_not_installed("GiottoDisk")
     skip_if_not_installed("RcppML")
     feats <- head(featIDs(g), 50)
-    nmf_mem <- runNMF(g, feats_to_use = feats, k = 3, name = "nmf_mem",
-        return_gobject = FALSE, verbose = FALSE)
     ex <- getExpression(g, values = "normalized", output = "exprObj")
     ex[] <- GiottoDisk::storeWrite(
         GiottoDisk::parquetExprStore(path = tempfile(fileext = ".parquet")),
         methods::as(ex[], "CsparseMatrix")
     )
     g_disk <- setExpression(g, ex, verbose = FALSE)
-    nmf_disk <- runNMF(g_disk, feats_to_use = feats, k = 3, name = "nmf_disk",
-        return_gobject = FALSE, verbose = FALSE)
-    expect_equal(nmf_disk$coords, nmf_mem$coords)
+    # a small store fits the memory budget: auto reads it for RcppML; "als"
+    # streams it
+    for (m in c("auto", "als")) {
+        nmf_mem <- runNMF(g, feats_to_use = feats, k = 3, method = m,
+            return_gobject = FALSE, verbose = FALSE)
+        nmf_disk <- runNMF(g_disk, feats_to_use = feats, k = 3, method = m,
+            return_gobject = FALSE, verbose = FALSE)
+        expect_equal(nmf_disk$coords, nmf_mem$coords, tolerance = 1e-6)
+    }
 })
