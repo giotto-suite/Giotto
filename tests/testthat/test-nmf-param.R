@@ -27,9 +27,13 @@ test_that("ALS returns the reduceData NMF shape and reconstructs the data", {
     expect_identical(rownames(res$loadings), rownames(m))
     expect_true(all(res$coords >= 0) && all(res$loadings >= 0))
     expect_true(all(diff(res$d) <= 0))
-    fit <- res$loadings %*% t(res$coords)
-    rel <- sqrt(sum((as.matrix(m) - fit)^2)) / sqrt(sum(m@x^2))
-    expect_lt(rel, 0.7)
+    rel <- function(r) {
+        sqrt(sum((as.matrix(m) - r$loadings %*% t(r$coords))^2)) /
+            sqrt(sum(m@x^2))
+    }
+    # as close a fit as RcppML's, to within a few percent
+    skip_if_not_installed("RcppML")
+    expect_lt(rel(res), 1.05 * rel(reduceData(m, nmfParam("rcppml", k = 3))))
     # unscaled coordinates sum to 1 per factor
     res2 <- reduceData(m, nmfParam("als", k = 3, seed = 1L, scale = FALSE))
     expect_equal(unname(colSums(res2$coords)), rep(1, 3), tolerance = 1e-8)
