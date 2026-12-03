@@ -89,9 +89,9 @@ g <- GiottoData::loadGiottoMini("visium")
 res <- spatialAutoCor(g, method = "moran", return_gobject = FALSE)
 g <- spatialAutoCor(g, method = "joincount", null = "covariate")
 \dontrun{
-# an engine from another package of the same family
-g <- spatialAutoCor(g, param = GiottoConnect::nnsvgParam(),
-    feats = head(featIDs(g), 50))
+# an engine from another package of the same family, such as
+# nnsvgParam() from GiottoConnect (library(GiottoConnect) first)
+g <- spatialAutoCor(g, param = nnsvgParam(), feats = head(featIDs(g), 50))
 }
 }
 \seealso{

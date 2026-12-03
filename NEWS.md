@@ -188,6 +188,10 @@ Requires GiottoClass 0.8.5.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- `spatialAutoCor()` records its step and Param in the history when it
+  writes to the object, so engines' citations show in `objCitations()`.
+  `analyzeData(<giotto>, <spatAutoCorParam>)` stops when given
+  `return_gobject`, pointing to `spatialAutoCor()`.
 - `spatialAutoCor()` takes `param =`: any engine of the spatial
   autocorrelation family, also from other packages
   (`spatialAutoCor(g, param = GiottoConnect::nnsvgParam())`). Its

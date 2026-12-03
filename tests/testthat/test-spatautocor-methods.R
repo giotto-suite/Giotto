@@ -154,3 +154,21 @@ test_that("spatialAutoCor(param = ) matches the method route", {
     expect_error(spatialAutoCor(g, param = pcaParam("irlba")),
         "must be a spatAutoCorParam")
 })
+
+test_that("spatialAutoCor records its step and guards the param route", {
+    skip_if_not_installed("GiottoData")
+    g <- suppressMessages(suppressWarnings(
+        GiottoData::loadGiottoMini("visium", verbose = FALSE)))
+    g2 <- spatialAutoCor(g, method = "moran")
+    expect_match(tail(names(g2@parameters), 1L), "_spatial_autocor$")
+    h <- g2@parameters[[length(g2@parameters)]]
+    expect_s4_class(attr(h, "attachments")$param, "moranParam")
+    expect_error(analyzeData(g, spatAutoCorParam("moran"),
+        return_gobject = TRUE), "use spatialAutoCor")
+    # a family member without a giotto method stops with a clear message
+    setClass("noGiottoSacParam", contains = "spatAutoCorParam",
+        where = globalenv())
+    on.exit(removeClass("noGiottoSacParam", where = globalenv()), add = TRUE)
+    expect_error(spatialAutoCor(g, param = new("noGiottoSacParam")),
+        "has no analyzeData\\(\\) method for a giotto object")
+})
