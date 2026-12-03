@@ -234,6 +234,8 @@ setMethod("reduceData",
 #' @param scale,iter,tol see [nmfParam()]
 #' @param sweeps,eps maximum coordinate-descent sweeps, and the relative
 #'   change that stops them
+#' @param block number of columns solved at a time; small blocks keep the
+#'   temporaries small
 #' @returns see Description
 #' @keywords internal
 #' @export
@@ -281,8 +283,21 @@ nmf_als_result <- function(F, Ct, feat_ids, cell_ids, scale, iter, tol) {
 
 #' @rdname nmf_als
 #' @export
-nmf_nnls <- function(G, B, sweeps = 50L, eps = 1e-8) {
+nmf_nnls <- function(G, B, sweeps = 50L, eps = 1e-8, block = 2048L) {
     B <- as.matrix(B)
+    dn <- dimnames(B)
+    dimnames(B) <- NULL
+    n <- ncol(B)
+    x <- matrix(0, nrow(B), n)
+    for (s in seq_len(ceiling(n / block)) * block - block + 1L) {
+        j <- s:min(n, s + block - 1L)
+        x[, j] <- .nmf_nnls_block(G, B[, j, drop = FALSE], sweeps, eps)
+    }
+    dimnames(x) <- dn
+    x
+}
+
+.nmf_nnls_block <- function(G, B, sweeps, eps) {
     k <- nrow(G)
     x <- tryCatch(solve(G, B), error = function(e) {
         matrix(0, k, ncol(B))

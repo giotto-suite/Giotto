@@ -17,7 +17,7 @@ nmf_als_step(F_old, CtC, XC)
 
 nmf_als_result(F, Ct, feat_ids, cell_ids, scale, iter, tol)
 
-nmf_nnls(G, B, sweeps = 50L, eps = 1e-08)
+nmf_nnls(G, B, sweeps = 50L, eps = 1e-08, block = 2048L)
 }
 \arguments{
 \item{P, k}{number of features and of factors}
@@ -40,6 +40,9 @@ nmf_nnls(G, B, sweeps = 50L, eps = 1e-08)
 
 \item{sweeps, eps}{maximum coordinate-descent sweeps, and the relative
 change that stops them}
+
+\item{block}{number of columns solved at a time; small blocks keep the
+temporaries small}
 }
 \value{
 see Description
