@@ -13,14 +13,17 @@ nmfParam(
   seed = 1234L,
   rev = FALSE,
   verbose = FALSE,
+  dry_run = FALSE,
   ...
 )
 }
 \arguments{
-\item{method}{\code{"auto"} (default): RcppML for in-memory matrices, and the
-streaming ALS engine for GiottoDisk-backed expression. \code{"rcppml"}:
-RcppML (in memory only). \code{"als"}: alternating least squares, in memory
-or streamed over a disk store one cell window at a time.}
+\item{method}{\code{"auto"} (default): RcppML for in-memory matrices. On
+GiottoDisk-backed expression, RcppML when the store fits the memory
+budget (\code{giottodisk.chunk_ram_frac}), otherwise the streaming ALS
+engine. \code{"rcppml"}: RcppML, in memory. \code{"als"}: alternating least
+squares, in memory or streamed over a disk store one cell window at a
+time.}
 
 \item{k}{number of factors}
 
@@ -36,6 +39,9 @@ iterations falls below \code{tol}, or after \code{maxit} iterations}
 still describes the cells.}
 
 \item{verbose}{logical. Show the engine's progress.}
+
+\item{dry_run}{logical (\code{"auto"} only). \code{reduceData()} returns the engine
+it would run, as a concrete \code{nmfParam}, instead of running it.}
 
 \item{...}{further arguments for \code{RcppML::nmf()} (\code{"rcppml"} only)}
 }

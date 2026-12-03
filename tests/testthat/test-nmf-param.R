@@ -58,6 +58,16 @@ test_that("nmf_nnls solves non-negative least squares", {
     expect_equal(drop(x), c(1, 0, 2, 0.5), tolerance = 0.05)
 })
 
+test_that("dry_run returns the resolved engine with the same settings", {
+    m <- .nmf_fixture()
+    r <- reduceData(m, nmfParam("auto", k = 4, maxit = 7, dry_run = TRUE))
+    expect_s4_class(r, "rcppmlNmfParam")
+    expect_identical(r$k, 4L)
+    expect_identical(r$maxit, 7L)
+    expect_null(r$dry_run)
+    expect_null(nmfParam("als", dry_run = TRUE)$dry_run)
+})
+
 test_that("auto uses RcppML in memory and runNMF is unchanged", {
     skip_if_not_installed("RcppML")
     skip_if_not_installed("GiottoData")

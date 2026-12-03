@@ -54,10 +54,12 @@ setClass("autoNmfParam", contains = "nmfParam")
 #' Settings for non-negative matrix factorization with [reduceData()]. The
 #' input is features x cells; the result describes the cells. [runNMF()]
 #' builds these internally.
-#' @param method `"auto"` (default): RcppML for in-memory matrices, and the
-#'   streaming ALS engine for GiottoDisk-backed expression. `"rcppml"`:
-#'   RcppML (in memory only). `"als"`: alternating least squares, in memory
-#'   or streamed over a disk store one cell window at a time.
+#' @param method `"auto"` (default): RcppML for in-memory matrices. On
+#'   GiottoDisk-backed expression, RcppML when the store fits the memory
+#'   budget (`giottodisk.chunk_ram_frac`), otherwise the streaming ALS
+#'   engine. `"rcppml"`: RcppML, in memory. `"als"`: alternating least
+#'   squares, in memory or streamed over a disk store one cell window at a
+#'   time.
 #' @param k number of factors
 #' @param scale logical. Scale the cell coordinates by each factor's weight
 #'   (`d`); otherwise each factor's coordinates sum to 1.
@@ -67,6 +69,8 @@ setClass("autoNmfParam", contains = "nmfParam")
 #' @param rev logical (`"rcppml"` only). Factorize the transpose; the result
 #'   still describes the cells.
 #' @param verbose logical. Show the engine's progress.
+#' @param dry_run logical (`"auto"` only). `reduceData()` returns the engine
+#'   it would run, as a concrete `nmfParam`, instead of running it.
 #' @param ... further arguments for `RcppML::nmf()` (`"rcppml"` only)
 #' @returns A concrete `nmfParam` subclass object. `reduceData()` returns a
 #'   list with `coords` (cells x k), `loadings` (features x k), `d` (factor
@@ -88,7 +92,7 @@ setClass("autoNmfParam", contains = "nmfParam")
 #' @export
 nmfParam <- function(method = c("auto", "rcppml", "als"), k = 20L,
     scale = TRUE, tol = 1e-4, maxit = 100L, seed = 1234L, rev = FALSE,
-    verbose = FALSE, ...) {
+    verbose = FALSE, dry_run = FALSE, ...) {
     method <- match.arg(tolower(method), c("auto", "rcppml", "als"))
     checkmate::assert_count(k, positive = TRUE)
     checkmate::assert_number(tol, lower = 0)
@@ -107,6 +111,7 @@ nmfParam <- function(method = c("auto", "rcppml", "als"), k = 20L,
     p$seed <- if (is.null(seed)) NULL else as.integer(seed)
     p$rev <- isTRUE(rev)
     p$verbose <- isTRUE(verbose)
+    if (identical(method, "auto")) p$dry_run <- isTRUE(dry_run)
     p
 }
 
@@ -134,17 +139,25 @@ setMethod("methodCitation", signature("alsNmfParam"), function(x, ...) {
 
 # ---- auto routing ----------------------------------------------------------
 
+# The concrete param for `method`, with the auto param's settings.
 .nmf_resolve <- function(param, method) {
     knobs <- as.list(param@param)
     knobs$method <- NULL
+    knobs$dry_run <- NULL
     do.call(nmfParam, c(list(method = method), knobs))
+}
+
+.nmf_run_resolved <- function(x, param, method, ...) {
+    resolved <- .nmf_resolve(param, method)
+    if (isTRUE(param$dry_run)) return(resolved)
+    reduceData(x, resolved, ...)
 }
 
 #' @rdname reduceData
 setMethod("reduceData",
     signature(x = "allMatrix", param = "autoNmfParam"),
     function(x, param, ...) {
-        reduceData(x, .nmf_resolve(param, "rcppml"), ...)
+        .nmf_run_resolved(x, param, "rcppml", ...)
     }
 )
 
@@ -161,7 +174,7 @@ setMethod("reduceData",
                 "routing registered for '", class(x)[1L], "'; using ",
                 "method = \"rcppml\".", call. = FALSE)
         }
-        reduceData(x, .nmf_resolve(param, "rcppml"), ...)
+        .nmf_run_resolved(x, param, "rcppml", ...)
     }
 )
 
