@@ -9,14 +9,14 @@ NULL
 #
 # Engines:
 #   rcppml  RcppML::nmf(), in memory (the long-standing engine)
-#   als     alternating least squares with non-negative least squares by
-#           coordinate descent, written as passes over the cells so that the
-#           same arithmetic runs on a matrix and, in GiottoDisk, streams over
-#           a disk store one cell window at a time
+#   als     alternating least squares written as passes over the cells, with
+#           RcppML's solvers (project() for the cells, nnls() for the
+#           loadings), so the same arithmetic runs on a matrix and, in
+#           GiottoDisk, streams over a disk store one cell window at a time
 #   auto    rcppml in memory; each disk backend registers its own routing
 #
-# The ALS arithmetic lives in the exported nmf_als_*() / nmf_nnls() helpers,
-# shared by the in-memory method here and the streaming method in GiottoDisk.
+# The ALS arithmetic lives in the exported nmf_als_*() helpers, shared by the
+# in-memory method here and the streaming method in GiottoDisk.
 # ============================================================================
 
 # ---- VIRTUAL + concrete ----------------------------------------------------
@@ -58,8 +58,8 @@ setClass("autoNmfParam", contains = "nmfParam")
 #'   GiottoDisk-backed expression, RcppML when the store fits the memory
 #'   budget (`giottodisk.chunk_ram_frac`), otherwise the streaming ALS
 #'   engine. `"rcppml"`: RcppML, in memory. `"als"`: alternating least
-#'   squares, in memory or streamed over a disk store one cell window at a
-#'   time.
+#'   squares with RcppML's solvers, in memory or streamed over a disk store
+#'   one cell window at a time. Both engines need RcppML.
 #' @param k number of factors
 #' @param scale logical. Scale the cell coordinates by each factor's weight
 #'   (`d`); otherwise each factor's coordinates sum to 1.
@@ -127,13 +127,13 @@ setMethod("methodCitation", signature("rcppmlNmfParam"), function(x, ...) {
 })
 
 setMethod("methodCitation", signature("alsNmfParam"), function(x, ...) {
-    utils::bibentry("Article",
+    c(methodCitation(new("rcppmlNmfParam")), utils::bibentry("Article",
         author = c("Daniel D. Lee", "H. Sebastian Seung"),
         title = paste("Learning the parts of objects by non-negative matrix",
             "factorization"),
         journal = "Nature", year = 1999, volume = 401, pages = "788--791",
         doi = "10.1038/44565"
-    )
+    ))
 })
 
 
@@ -224,52 +224,49 @@ setMethod("reduceData",
 #' @name nmf_als
 #' @description
 #' The arithmetic of `nmfParam("als")`, shared by the in-memory method and
-#' GiottoDisk's streaming method so both compute the same factorization.
-#' For an expression `X` (features x cells), feature loadings `F` (features
-#' x k) and cell coefficients `C` (k x cells):
-#' * `nmf_als_init()`: a seeded random start for `F`;
+#' GiottoDisk's streaming method so both compute the same factorization. The
+#' two least-squares solves are RcppML's (`RcppML::project()`,
+#' `RcppML::nnls()`). For an expression `X` (features x cells), feature
+#' loadings `F` (features x k) and cell coefficients `C` (k x cells):
+#' * `nmf_als_init()`: checks for RcppML, and draws a seeded random start for
+#'   `F`;
 #' * `nmf_als_pass()`: the coefficients of a block of cells given `F`, and
 #'   that block's contribution to the next update (`CtC`, `XC`); summing
 #'   these over blocks gives the whole data's;
 #' * `nmf_als_step()`: the next `F` from the summed contributions, its
 #'   columns scaled to sum to 1, and the change from the previous `F`;
-#' * `nmf_als_result()`: the result list of `reduceData()`;
-#' * `nmf_nnls()`: non-negative least squares, `min 1/2 c'Gc - b'c, c >= 0`
-#'   for every column of `B`, by coordinate descent.
+#' * `nmf_als_result()`: the result list of `reduceData()`.
 #' @param P,k number of features and of factors
 #' @param seed integer seed, or `NULL`
 #' @param F,F_old feature loadings, features x k
 #' @param X expression block, features x cells (matrix or sparse matrix)
-#' @param G,B Gram matrix (k x k) and right-hand sides (k x n)
 #' @param CtC,XC summed `C C'` (k x k) and `X C'` (features x k)
 #' @param Ct cell coefficients, cells x k
 #' @param feat_ids,cell_ids feature and cell IDs
 #' @param scale,iter,tol see [nmfParam()]
-#' @param sweeps,eps maximum coordinate-descent sweeps, and the relative
-#'   change that stops them
-#' @param block number of columns solved at a time; small blocks keep the
-#'   temporaries small
 #' @returns see Description
 #' @keywords internal
 #' @export
 nmf_als_init <- function(P, k, seed = NULL) {
+    package_check("RcppML", repository = "CRAN")
     draw <- function() matrix(stats::runif(P * k), P, k)
     if (is.null(seed)) draw() else GiottoUtils::gwith_seed(seed, draw())
 }
 
 #' @rdname nmf_als
 #' @export
-nmf_als_pass <- function(F, X, G = crossprod(F)) {
-    B <- as.matrix(Matrix::crossprod(F, X))
-    cc <- nmf_nnls(G, B)
-    list(C = cc, CtC = tcrossprod(cc),
-        XC = as.matrix(X %*% t(cc)))
+nmf_als_pass <- function(F, X) {
+    if (!inherits(X, c("dgCMatrix", "matrix"))) {
+        X <- methods::as(X, "CsparseMatrix")
+    }
+    cc <- RcppML::project(X, w = t(F))
+    list(C = cc, CtC = tcrossprod(cc), XC = as.matrix(X %*% t(cc)))
 }
 
 #' @rdname nmf_als
 #' @export
 nmf_als_step <- function(F_old, CtC, XC) {
-    f <- t(nmf_nnls(CtC, t(XC)))
+    f <- t(RcppML::nnls(CtC, t(XC)))
     s <- colSums(f)
     s[s == 0] <- 1
     f <- sweep(f, 2L, s, "/")
@@ -292,41 +289,4 @@ nmf_als_result <- function(F, Ct, feat_ids, cell_ids, scale, iter, tol) {
     dimnames(F) <- list(feat_ids, dims)
     list(coords = coords, loadings = F, d = unname(d), iter = iter,
         tol = tol)
-}
-
-#' @rdname nmf_als
-#' @export
-nmf_nnls <- function(G, B, sweeps = 50L, eps = 1e-8, block = 2048L) {
-    B <- as.matrix(B)
-    dn <- dimnames(B)
-    dimnames(B) <- NULL
-    n <- ncol(B)
-    x <- matrix(0, nrow(B), n)
-    for (s in seq_len(ceiling(n / block)) * block - block + 1L) {
-        j <- s:min(n, s + block - 1L)
-        x[, j] <- .nmf_nnls_block(G, B[, j, drop = FALSE], sweeps, eps)
-    }
-    dimnames(x) <- dn
-    x
-}
-
-.nmf_nnls_block <- function(G, B, sweeps, eps) {
-    k <- nrow(G)
-    x <- tryCatch(solve(G, B), error = function(e) {
-        matrix(0, k, ncol(B))
-    })
-    x[x < 0] <- 0
-    dg <- diag(G)
-    dg[dg <= 0] <- .Machine$double.eps
-    for (s in seq_len(sweeps)) {
-        delta <- 0
-        for (j in seq_len(k)) {
-            new <- x[j, ] + (B[j, ] - drop(G[j, , drop = FALSE] %*% x)) / dg[[j]]
-            new[new < 0] <- 0
-            delta <- max(delta, abs(new - x[j, ]))
-            x[j, ] <- new
-        }
-        if (delta <= eps * max(1, max(x))) break
-    }
-    x
 }
