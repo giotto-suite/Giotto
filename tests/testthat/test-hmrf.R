@@ -139,7 +139,7 @@ test_that("runHMRF and findSpatialDomains fit a dimension reduction", {
     h <- g@parameters[[length(g@parameters)]]
     expect_equal(attr(h, "attachments")$param@param$zscore, "none")
     expect_error(runHMRF(g, dim_reduction_to_use = "nmf",
-        spat_enr_name = "x"), "either")
+        spat_enr_name = "x"), "give one input")
 })
 
 # an object without an "hvf" feature metadata column, like a gene panel
