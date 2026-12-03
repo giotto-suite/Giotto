@@ -68,6 +68,11 @@ extended_gini_fun <- function(
         on.exit(random_seed(), add = TRUE)
         GiottoUtils::local_seed(seed)
     }
+    if (length(x) > 0L && all(is.finite(x)) && all(x == x[1L])) {
+        # A constant feature has no high-expression cluster.
+        x[] <- 0
+        return(x)
+    }
     sel_gene_km <- stats::kmeans(
         x,
         centers = 2, nstart = nstart, iter.max = iter.max
