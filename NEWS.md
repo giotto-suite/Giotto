@@ -1,4 +1,4 @@
-# Giotto 4.3.9 (in development)
+# Giotto 4.3.10 (in development)
 
 Requires GiottoClass 0.8.0.
 
