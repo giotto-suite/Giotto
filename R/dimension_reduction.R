@@ -2665,9 +2665,10 @@ signPCA <- function(gobject,
 #' @param scale_unit scale the cell coordinates by each factor's weight
 #'   (default = TRUE)
 #' @param k NMF rank (number of components to decompose into). Default is 20
-#' @param method `"auto"` (default): RcppML for in-memory expression and
-#'   GiottoDisk's streaming ALS for disk-backed expression; `"rcppml"` or
-#'   `"als"` (see [nmfParam()])
+#' @param method `"auto"` (default): RcppML for in-memory expression; for
+#'   disk-backed expression RcppML when it fits GiottoDisk's memory budget,
+#'   otherwise GiottoDisk's streaming ALS. `"rcppml"` or `"als"` choose the
+#'   engine (see [nmfParam()]).
 #' @param rev do a reverse NMF
 #' @param set_seed use of seed
 #' @param seed_number seed number to use
@@ -2678,9 +2679,12 @@ signPCA <- function(gobject,
 #' @returns giotto object with updated NMF dimension reduction
 #' @details
 #' A thin wrapper over `reduceData(<expression>, nmfParam(...))`. On a
-#' disk-backed object the default streams the factorization over the cells
-#' with GiottoDisk, reading only `feats_to_use`; no full copy is made in
-#' memory.
+#' disk-backed object only `feats_to_use` are read. With the default
+#' `"auto"`, they are read into memory when they fit GiottoDisk's memory
+#' budget (`giottodisk.chunk_ram_frac`), and otherwise streamed over the
+#' cells, one window at a time; `method = "als"` always streams and
+#' `method = "rcppml"` always reads. The history records the engine that
+#' ran.
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #' x <- runNMF(g, k = 20)
@@ -2781,6 +2785,11 @@ runNMF <- function(gobject,
         seed = if (isTRUE(set_seed)) seed_number else NULL,
         verbose = isTRUE(verbose)), list(...)))
     nmf_res <- reduceData(expr_values, param)
+    # record the engine auto chose, so its citation reaches objCitations()
+    if (methods::is(param, "autoNmfParam")) {
+        param$dry_run <- TRUE
+        param <- reduceData(expr_values, param)
+    }
 
     if (return_gobject) {
 

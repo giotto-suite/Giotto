@@ -81,4 +81,7 @@ test_that("auto uses RcppML in memory and runNMF is unchanged", {
     g2 <- runNMF(g, k = 3, method = "als", name = "nmf_als", verbose = FALSE)
     h <- g2@parameters[[length(g2@parameters)]]
     expect_s4_class(attr(h, "attachments")$param, "alsNmfParam")
+    g3 <- runNMF(g, k = 3, name = "nmf_auto", verbose = FALSE)
+    h <- g3@parameters[[length(g3@parameters)]]
+    expect_s4_class(attr(h, "attachments")$param, "rcppmlNmfParam")
 })
