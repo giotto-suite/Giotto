@@ -195,6 +195,9 @@ Requires GiottoClass 0.8.6.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- `spatCellCellcom(param = )` stops with a clear message for an engine
+  that has no `giotto` method (such as CellChat, which runs through
+  `runCellChat()` in GiottoConnect).
 - The virtual `markersParam` and `cccParam` family classes are now defined
   in GiottoClass too. The `giotto` method of `analyzeData()` for
   cell-cell communication is set on `lrmapCccParam`, the lrmap engine,

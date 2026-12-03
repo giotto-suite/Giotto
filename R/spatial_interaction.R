@@ -2804,6 +2804,13 @@ spatCellCellcom <- function(gobject,
         if (!methods::is(param, "cccParam")) {
             .gstop("`param` must be a cccParam (see ?cccParam)")
         }
+        # an engine from another package needs its own giotto method
+        if (is.null(methods::selectMethod("analyzeData",
+            c("giotto", class(param)[[1L]]), optional = TRUE))) {
+            .gstop(paste0(class(param)[[1L]], " has no analyzeData() ",
+                "method for a giotto object; run its own wrapper (for ",
+                "CellChat, runCellChat() in GiottoConnect)."))
+        }
         return(analyzeData(gobject, param,
             spat_unit = spat_unit, feat_type = feat_type,
             cluster_column = cluster_column, lr = lr_table
