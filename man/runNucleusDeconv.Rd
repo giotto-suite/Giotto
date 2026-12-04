@@ -9,24 +9,20 @@ runNucleusDeconv(
   spat_unit,
   feat_type = NULL,
   expression_values = NULL,
+  dim_reduction_to_use = NULL,
+  dim_reduction_name = NULL,
+  dimensions_to_use = NULL,
   spot_unit = NULL,
   spot_feat_type = NULL,
   spot_values = "normalized",
-  logbase = 2,
   cluster_column = "leiden_clus",
   sign_matrix,
   deconv_name = "DWLS",
-  loss_weights = c(dwls = 1, proportion = 0.99, confidence = 0.01),
-  warm = 0L,
-  learner = "linear",
-  epochs = 100L,
-  lr = 0.001,
-  batch_size = 64L,
-  weight_decay = 0,
-  seed = 1L,
+  param = NULL,
   name = NULL,
   return_gobject = TRUE,
-  verbose = NULL
+  verbose = NULL,
+  ...
 )
 }
 \arguments{
@@ -45,15 +41,20 @@ they are stored under.}
 "normalized". A method's own default is shown in its Usage section. Here
 the cell features; \code{NULL} takes the first of \code{spat_unit} and \code{feat_type}.}
 
+\item{dim_reduction_to_use, dim_reduction_name, dimensions_to_use}{use a
+dimension reduction of the cells as their features instead of the
+expression, e.g. \code{"pca"} of HDF5-backed image embeddings: training then
+reads a small dense matrix instead of the full embeddings. \code{NULL} name:
+the first reduction of that type for \code{spat_unit} and \code{feat_type};
+\code{NULL} dimensions: all.}
+
 \item{spot_unit}{spatial unit of the spots. It needs polygons of the same
 name, the expression, the cluster column and the deconvolution.}
 
 \item{spot_feat_type}{feature type of the spot expression}
 
-\item{spot_values}{expression values of the spots, log-scaled}
-
-\item{logbase}{numeric. Log base of the expression values (default = 2).
-Here of \code{spot_values}.}
+\item{spot_values}{expression values of the spots, log-scaled (base
+\code{logbase}, a training setting, default 2)}
 
 \item{cluster_column}{character. Cell metadata column holding the cluster
 assignment used to group cells. Here the spot clusters of \code{spot_unit};
@@ -71,20 +72,8 @@ with \code{\link[=createSpatEnrObj]{createSpatEnrObj()}}). Its columns must incl
 \code{sign_matrix}. \code{NULL} trains from the expression alone, which can
 collapse onto a few cell types on real data.}
 
-\item{loss_weights}{named numeric: weights of the \code{dwls} (expression),
-\code{proportion} and \code{confidence} losses.}
-
-\item{warm}{integer. epochs that use only the proportion loss before
-switching to the expression loss; 0 (default) uses both throughout.}
-
-\item{learner}{character. the classifier; only \code{"linear"} (softmax
-regression) for now.}
-
-\item{epochs, lr, batch_size, weight_decay}{training: passes over the
-training spots, Adam step size, spots per batch, L2 penalty.}
-
-\item{seed}{integer. seed for the spot split, initialisation and batch
-order; the session's random state is left as it was.}
+\item{param}{a \code{nucleusDeconvParam} from \code{\link[=deconvParam]{deconvParam()}}\verb{("nucleus", ...)}
+with the training settings. \code{NULL} (default) builds one from \code{...}.}
 
 \item{name}{character. Name to store the result under in the giotto
 object's spatial enrichment slot. \code{NULL} (default) uses the method's own
@@ -95,13 +84,19 @@ columns (\code{"nucleusDeconv"} when \code{NULL}).}
 added (default = TRUE), or the result object on its own.}
 
 \item{verbose}{be verbose}
+
+\item{...}{training settings passed to \code{\link[=deconvParam]{deconvParam()}}: \code{loss_weights}
+(named \code{dwls}, \code{proportion}, \code{confidence}), \code{warm}, \code{learner},
+\code{epochs}, \code{lr}, \code{batch_size}, \code{weight_decay}, \code{adam}, \code{split},
+\code{min_groups}, \code{seed}, \code{chunk_size}; see \link{deconv_param}.}
 }
 \value{
 With \code{return_gobject = TRUE}, the giotto object with:
 \itemize{
 \item a spatial enrichment \code{name} on \code{spat_unit}/\code{feat_type}: the probability
-of each cell type for every cell. Its \code{misc} holds the fitted model
-(\code{misc$model}), so it can be applied to the features of other cells.
+of each cell type for every cell. Its \code{misc$model} is the fitted model;
+\code{\link[=predict]{predict()}} applies it to the same features of other cells
+(\code{\link[=predict.bagModel]{predict.bagModel()}}).
 \item cell metadata columns \verb{<name>_type} (most probable type),
 \verb{<name>_confidence} (its probability) and \verb{<name>_spot} (the spot the
 cell lies in, \code{NA} between spots).
@@ -119,23 +114,50 @@ and stays close to the spot's deconvolved proportions. It then types every
 cell, also those between spots.
 }
 \details{
-Spots are split 80/10/10 into training, validation and test spots; the
-epoch with the lowest validation loss is kept. Only the cells inside
-spots are used to train.
+This is a reimplementation of the weakly supervised learner of HEDeST
+(Gortana et al. 2026): a per-cell classifier whose mean prediction over
+each spot's cells is fitted to the spot's deconvolved proportions
+(HEDeST's proportion loss, with its confidence loss as tie-breaker). It
+differs in adding spatialDWLS's dampened WLS on the spot expression as a
+loss (Dong and Yuan 2021), in its default learner (a linear softmax in R
+instead of HEDeST's MLP in PyTorch; on the nucleus-typing benchmark
+within about one point of accuracy) and in typing cells between spots
+with the same model, without HEDeST's prior-shift adjustment. Please cite
+both papers (\code{\link[GiottoClass:methodCitation]{GiottoClass::methodCitation()}} on the param).
+
+Spots are split into training, validation and test spots (\code{split}); the
+epoch with the lowest validation loss is kept and its loss on the test
+spots is reported. Only the cells inside spots are used to train.
 
 The losses: \code{dwls} is \code{\link[spatialDWLS:dwls_expression_loss]{spatialDWLS::dwls_expression_loss()}} on the mean
 prediction of each spot's cells; \code{proportion} the mean squared difference
 between that mean and the starting proportions; \code{confidence} the mean of
 \verb{-log(max p)} over the cells, which makes each cell choose a type.
+
+The cells' features are read \code{chunk_size} cells at a time; the cells in
+spots are held in memory as a dense matrix to train. For large
+disk-backed embeddings, train on a dimension reduction
+(\code{dim_reduction_to_use = "pca"}).
+}
+\references{
+Gortana L, Chadoutaud L, Bourgade R, Barillot E, Walter T (2026). HEDeST:
+An Integrative Approach to Enhance Spatial Transcriptomic Deconvolution
+with Histology. bioRxiv. \doi{10.64898/2026.01.06.697922}
+
+Dong R, Yuan GC (2021). SpatialDWLS: accurate deconvolution of spatial
+transcriptomic data. Genome Biology 22, 145.
+\doi{10.1186/s13059-021-02362-7}
 }
 \seealso{
 \code{\link[=calculateImageFeatures]{calculateImageFeatures()}} for the cell features from an image;
 \code{\link[=hierarchicalCellTypes]{hierarchicalCellTypes()}} to report a lineage and a confident subtype;
 \code{\link[GiottoClass:calculateLabelProportions]{calculateLabelProportions()}} for the spot composition from the typed
-cells.
+cells; \code{\link[=analyzeData]{analyzeData()}} with \code{\link[=deconvParam]{deconvParam()}}\code{("nucleus")} for the method
+on plain data.
 
 Other spatial deconvolution:
 \code{\link{deconv_dwls}},
+\code{\link{deconv_nucleus}},
 \code{\link{deconv_param}},
 \code{\link[=hierarchicalCellTypes]{hierarchicalCellTypes()}},
 \code{\link[=makeSignMatrixDWLS]{makeSignMatrixDWLS()}},

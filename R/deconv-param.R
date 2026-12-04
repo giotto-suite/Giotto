@@ -20,7 +20,9 @@
 #' [analyzeData()] together with a signature matrix and a cluster vector, or
 #' use the [runDWLSDeconv()] wrapper, which builds the param for you.
 #'
-#' @param method character. Only `"DWLS"` for now.
+#' @param method character. `"DWLS"` (spot proportions, [runDWLSDeconv()])
+#'   or `"nucleus"` (cell types of the cells inside and between spots, from
+#'   per-cell features, [runNucleusDeconv()]).
 #' @param ... method-specific parameters; see Details.
 #' @details
 #' DWLS:
@@ -37,6 +39,31 @@
 #'     (default) uses `getOption("giotto.bpparam")` when that is a parallel
 #'     param, and runs serially otherwise.}
 #'   \item{`chunk_size`}{integer. spots per parallel task (default 256).}
+#' }
+#'
+#' nucleus (see [runNucleusDeconv()] for the method):
+#' \describe{
+#'   \item{`logbase`}{numeric. log base of the spot expression (default 2).}
+#'   \item{`loss_weights`}{named numeric: weights of the `dwls` (expression),
+#'     `proportion` and `confidence` losses (default `c(dwls = 1,
+#'     proportion = 0.99, confidence = 0.01)`).}
+#'   \item{`warm`}{integer. epochs that use only the proportion loss before
+#'     switching to the expression loss (default 0: both throughout).}
+#'   \item{`learner`}{character. the classifier; `"linear"` (softmax
+#'     regression).}
+#'   \item{`epochs`, `lr`, `batch_size`, `weight_decay`}{training: passes
+#'     over the training spots (100), Adam step size (1e-3), spots per batch
+#'     (64), L2 penalty (0).}
+#'   \item{`adam`}{named numeric `beta1`, `beta2`, `eps` (default 0.9, 0.999,
+#'     1e-8).}
+#'   \item{`split`}{named numeric: shares of the spots used to train and to
+#'     choose the epoch (`c(train = 0.8, val = 0.1)`); the rest are test
+#'     spots, scored once at the end (`misc$model$test_loss`).}
+#'   \item{`min_groups`}{integer. fewest spots with cells to train on (10).}
+#'   \item{`seed`}{integer. seed for the split, initialisation and batch
+#'     order (1); the session's random state is left as it was.}
+#'   \item{`chunk_size`}{integer. cells densified at a time when reading
+#'     the features and predicting (20000).}
 #' }
 #' @md
 #' @returns a [deconvParam-class]-inheriting object
@@ -55,15 +82,20 @@ setClass("deconvParam", contains = c("VIRTUAL", "analyzeParam"))
 #' @exportClass dwlsDeconvParam
 setClass("dwlsDeconvParam", contains = "deconvParam")
 
+#' @rdname deconv_param
+#' @exportClass nucleusDeconvParam
+setClass("nucleusDeconvParam", contains = "deconvParam")
+
 
 # param factory ####
 
 #' @rdname deconv_param
 #' @export
-deconvParam <- function(method = "DWLS", ...) {
-    method <- match.arg(toupper(method), "DWLS")
+deconvParam <- function(method = c("DWLS", "nucleus"), ...) {
+    method <- match.arg(tolower(method[[1L]]), c("dwls", "nucleus"))
     switch(method,
-        "DWLS" = .deconv_param_dwls(...)
+        "dwls" = .deconv_param_dwls(...),
+        "nucleus" = .deconv_param_nucleus(...)
     )
 }
 
@@ -85,6 +117,81 @@ deconvParam <- function(method = "DWLS", ...) {
     }
     p
 }
+
+
+#' @keywords internal
+#' @noRd
+.deconv_param_nucleus <- function(...) {
+    p <- new("nucleusDeconvParam", param = list(...))
+    p$logbase <- as.numeric(p$logbase %null% 2)
+    w <- c(dwls = 0, proportion = 0, confidence = 0)
+    lw <- p$loss_weights %null% c(dwls = 1, proportion = 0.99,
+        confidence = 0.01)
+    checkmate::assert_numeric(lw, lower = 0, names = "named")
+    if (!all(names(lw) %in% names(w))) {
+        stop("[deconvParam] `loss_weights` names must be among dwls, ",
+            "proportion and confidence.", call. = FALSE)
+    }
+    w[names(lw)] <- lw
+    p$loss_weights <- w
+    p$warm <- as.integer(p$warm %null% 0L)
+    p$learner <- match.arg(p$learner %null% "linear", "linear")
+    p$epochs <- as.integer(p$epochs %null% 100L)
+    p$lr <- as.numeric(p$lr %null% 1e-3)
+    p$batch_size <- as.integer(p$batch_size %null% 64L)
+    p$weight_decay <- as.numeric(p$weight_decay %null% 0)
+    adam <- c(beta1 = 0.9, beta2 = 0.999, eps = 1e-8)
+    adam[names(p$adam)] <- p$adam
+    p$adam <- adam
+    split <- c(train = 0.8, val = 0.1)
+    split[names(p$split)] <- p$split
+    p$split <- split
+    p$min_groups <- as.integer(p$min_groups %null% 10L)
+    p$seed <- p$seed %null% 1L
+    p$chunk_size <- as.integer(p$chunk_size %null% 20000L)
+    checkmate::assert_int(p$warm, lower = 0L)
+    checkmate::assert_int(p$epochs, lower = 1L)
+    checkmate::assert_number(p$lr, lower = 0)
+    checkmate::assert_int(p$batch_size, lower = 1L)
+    checkmate::assert_number(p$weight_decay, lower = 0)
+    checkmate::assert_numeric(p$adam[c("beta1", "beta2")], lower = 0,
+        upper = 1)
+    checkmate::assert_numeric(p$split, lower = 0, upper = 1, len = 2L)
+    if (sum(p$split) > 1 || p$split[["train"]] <= 0) {
+        stop("[deconvParam] `split` shares must be positive and sum to at ",
+            "most 1.", call. = FALSE)
+    }
+    checkmate::assert_int(p$min_groups, lower = 2L)
+    checkmate::assert_int(p$chunk_size, lower = 1L)
+    if (p$warm > 0L && (w[["proportion"]] == 0 || w[["dwls"]] == 0)) {
+        stop("[deconvParam] `warm` needs both the proportion and the dwls ",
+            "loss.", call. = FALSE)
+    }
+    p
+}
+
+#' @rdname deconv_param
+setMethod("methodCitation", signature("dwlsDeconvParam"), function(x, ...) {
+    utils::bibentry("Article",
+        author = c("Rui Dong", "Guo-Cheng Yuan"),
+        title = paste("SpatialDWLS: accurate deconvolution of spatial",
+            "transcriptomic data"),
+        journal = "Genome Biology", year = 2021, volume = 22,
+        pages = "145", doi = "10.1186/s13059-021-02362-7"
+    )
+})
+
+#' @rdname deconv_param
+setMethod("methodCitation", signature("nucleusDeconvParam"), function(x, ...) {
+    c(utils::bibentry("Article",
+        author = c("L. Gortana", "L. Chadoutaud", "R. Bourgade",
+            "E. Barillot", "T. Walter"),
+        title = paste("HEDeST: An Integrative Approach to Enhance Spatial",
+            "Transcriptomic Deconvolution with Histology"),
+        journal = "bioRxiv", year = 2026,
+        doi = "10.64898/2026.01.06.697922"
+    ), methodCitation(new("dwlsDeconvParam")))
+})
 
 
 # DWLS ####

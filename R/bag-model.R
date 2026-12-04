@@ -5,10 +5,9 @@
 # probabilities p_i for every cell, and the losses compare the bag's mean
 # prediction pbar with what is known about the group (its deconvolved
 # proportions, its expression). Used by runNucleusDeconv() to type H&E nuclei
-# from Visium spots; nothing here knows about Visium, images or DWLS.
-#
-# Three kinds of parts, kept ad hoc for now and shaped like the param objects
-# (`method` + `param`) so they can become `analyzeParam` classes later:
+# from Visium spots; nothing here knows about Visium, images or DWLS. The
+# user-facing method is nucleusDeconvParam (deconv-param.R), whose fields set
+# the trainer; these are its internal parts:
 #
 #   learner  init(d, types) -> theta; forward(theta, X) -> logits;
 #            backward(theta, X, dZ) -> gradient for theta (same names)
@@ -17,7 +16,8 @@
 #            ("all", or "warm" / "main" for a warm start, see .bag_train())
 #   trainer  .bag_train(): Adam over batches of groups, groups split into
 #            train / validation / test, the epoch with the lowest validation
-#            loss is kept.
+#            loss is kept and scored on the test groups.
+#   model    a `bagModel` list; predict.bagModel() applies it to new cells.
 #
 # The softmax sits between the learner and the losses, so a learner only
 # backpropagates through its logits.
@@ -180,8 +180,9 @@
 #' @noRd
 .bag_train <- function(X, groups, losses, learner = .bag_learner("linear"),
     types, epochs = 100L, lr = 1e-3, batch_size = 64L, wd = 0,
-    split = c(train = 0.8, val = 0.1), warm = 0L, seed = NULL,
-    verbose = NULL) {
+    split = c(train = 0.8, val = 0.1), min_groups = 10L,
+    adam = c(beta1 = 0.9, beta2 = 0.999, eps = 1e-8), warm = 0L,
+    seed = NULL, verbose = NULL) {
     if (is.null(rownames(X))) {
         stop("[bag model] X needs cell IDs as row names.", call. = FALSE)
     }
@@ -190,9 +191,9 @@
     for (l in losses) {
         if (!is.null(l$groups)) cells <- cells[names(cells) %in% l$groups]
     }
-    if (length(cells) < 10L) {
-        stop("[bag model] fewer than 10 groups hold cells and have targets ",
-            "for every loss.", call. = FALSE)
+    if (length(cells) < min_groups) {
+        stop("[bag model] fewer than ", min_groups, " groups hold cells and ",
+            "have targets for every loss.", call. = FALSE)
     }
     ids <- sample(names(cells))
     n_tr <- floor(split[[1]] * length(ids))
@@ -203,6 +204,8 @@
         Filter(function(l) l$phase %in% c("all", phase), losses)
     }
 
+    b1 <- adam[["beta1"]]
+    b2 <- adam[["beta2"]]
     theta <- learner$init(ncol(X), types)
     mom <- lapply(theta, function(x) x * 0)
     vel <- mom
@@ -222,11 +225,11 @@
             step <- step + 1L
             for (p in names(theta)) {
                 gp <- g[[p]] + wd * theta[[p]]
-                mom[[p]] <- 0.9 * mom[[p]] + 0.1 * gp
-                vel[[p]] <- 0.999 * vel[[p]] + 0.001 * gp^2
+                mom[[p]] <- b1 * mom[[p]] + (1 - b1) * gp
+                vel[[p]] <- b2 * vel[[p]] + (1 - b2) * gp^2
                 theta[[p]] <- theta[[p]] - lr *
-                    (mom[[p]] / (1 - 0.9^step)) /
-                    (sqrt(vel[[p]] / (1 - 0.999^step)) + 1e-8)
+                    (mom[[p]] / (1 - b1^step)) /
+                    (sqrt(vel[[p]] / (1 - b2^step)) + adam[["eps"]])
             }
         }
         curve[ep] <- .bag_batch(theta, learner, X, cells, va, L, grad = FALSE)
@@ -236,26 +239,77 @@
             best_epoch <- ep
         }
     }
-    vmsg(.v = verbose, sprintf(
-        "[bag model] %d groups (%d train, %d validation), best epoch %d",
-        length(ids), length(tr), length(va), best_epoch))
-    list(
+    te <- setdiff(ids, c(tr, va))
+    # the held-out groups, with the losses of the kept (main) phase
+    test_loss <- if (length(te)) {
+        .bag_batch(best_theta, learner, X, cells, te, active("main"),
+            grad = FALSE)
+    } else {
+        NA_real_
+    }
+    vmsg(.v = verbose, sprintf(paste("[bag model] %d groups (%d train,",
+        "%d validation, %d test), best epoch %d, test loss %.4g"),
+        length(ids), length(tr), length(va), length(te), best_epoch,
+        test_loss))
+    structure(list(
         learner = learner, theta = best_theta, types = types,
-        best_epoch = best_epoch, val_loss = curve,
-        groups = list(train = tr, val = va,
-            test = setdiff(ids, c(tr, va)))
-    )
+        features = colnames(X), best_epoch = best_epoch, val_loss = curve,
+        test_loss = test_loss,
+        groups = list(train = tr, val = va, test = te)
+    ), class = "bagModel")
 }
 
-# Cell type probabilities for the rows of X (cells x features), in chunks.
+#' @title Apply a cell typing model to new cells
+#' @name predict.bagModel
+#' @description
+#' Cell type probabilities from a model fitted by [runNucleusDeconv()] (kept
+#' in the result's `misc$model`), for the same features of other cells: a
+#' new section, or cells of another sample embedded with the same image
+#' model.
+#' @param object a `bagModel`
+#' @param newdata cells x features: a matrix, `Matrix` or `DelayedMatrix`
+#'   (read in chunks of rows). Giotto stores features x cells, so pass
+#'   `t(getExpression(..., output = "matrix"))`. Columns are matched to the
+#'   model's features by name when both have names.
+#' @param chunk_size integer. cells densified at a time
+#' @param ... unused
+#' @returns matrix of cells x cell types, rows summing to 1
+#' @seealso [runNucleusDeconv()]
+#' @export
+predict.bagModel <- function(object, newdata, chunk_size = 20000L, ...) {
+    checkmate::assert_int(chunk_size, lower = 1L)
+    if (length(dim(newdata)) != 2L) {
+        stop("[predict.bagModel] `newdata` must be a cells x features ",
+            "matrix.", call. = FALSE)
+    }
+    f <- object$features
+    if (!is.null(f) && !is.null(colnames(newdata))) {
+        miss <- setdiff(f, colnames(newdata))
+        if (length(miss)) {
+            stop("[predict.bagModel] `newdata` lacks ", length(miss),
+                " of the model's features, e.g. ",
+                toString(utils::head(miss, 3L)), ".", call. = FALSE)
+        }
+        if (!identical(colnames(newdata), f)) {
+            newdata <- newdata[, f, drop = FALSE]
+        }
+    } else if (!is.null(f) && ncol(newdata) != length(f)) {
+        stop("[predict.bagModel] `newdata` has ", ncol(newdata),
+            " features; the model has ", length(f), ".", call. = FALSE)
+    }
+    .bag_predict(object, newdata, chunk_size = chunk_size)
+}
+
+# Cell type probabilities for the rows of X (cells x features), densified
+# `chunk_size` rows at a time.
 #' @keywords internal
 #' @noRd
-.bag_predict <- function(model, X, chunk_size = 50000L) {
+.bag_predict <- function(model, X, chunk_size = 20000L) {
     starts <- seq(1L, max(nrow(X), 1L), by = chunk_size)
     P <- do.call(rbind, lapply(starts, function(s) {
         i <- s:min(s + chunk_size - 1L, nrow(X))
         .bag_softmax(model$learner$forward(model$theta,
-            X[i, , drop = FALSE]))
+            as.matrix(X[i, , drop = FALSE])))
     }))
     dimnames(P) <- list(rownames(X), model$types)
     P
