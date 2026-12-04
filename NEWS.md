@@ -97,8 +97,9 @@ Requires GiottoClass 0.8.0.
 - `exportImageTiles()` writes training data for image models: a tile
   centred on each polygon, its mask, centroids and labels (cell metadata
   columns, or data.frames and matrices such as cell type proportions) to one
-  HDF5 file laid out for Python readers (`tiles` is `(n, h, w, c)`, `uint8`
-  or `uint16` for integer images), with the image, tile size, pixel size and
+  HDF5 file laid out for Python readers (`tiles` is `(n, h, w, c)`: RGB
+  tiles `uint8`, rescaled exactly as for `calculateImageEmbedding()`;
+  selected channels `uint8` or `uint16` for integer images), with the image, tile size, pixel size and
   package versions as attributes. The tiles are the ones
   `calculateImageEmbedding()` embeds, cut in batches with one image read per
   block of tiles.
@@ -140,6 +141,9 @@ Requires GiottoClass 0.8.0.
   (seamless), `"reinhard"` (H&E stain normalisation to a reference image)
   and `"deconvolve"` (H&E/DAB colour deconvolution), plus `"custom"`
   kernels. The kernels are ported from the mifr multiplex IF prototype.
+  Value ranges come from `GiottoClass::imageValueRange()`, so 8-bit,
+  16-bit and float images are handled alike (percentile histograms use at
+  most 65536 bins).
   `asPixelOp()` turns a param into its pixel operation, so other packages
   can add methods. The pixel params `normParam("arcsinh")`,
   `thresholdParam("binarize")` and `thresholdParam("minmax")` stream the

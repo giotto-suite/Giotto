@@ -376,7 +376,8 @@ test_that("the timm worker cuts the same tiles and masks as imageTileApply", {
     args <- c(list(raster = Giotto:::.image_feat_raster_spec(plan$raster),
         coords = plan$plan$coords, tile_px = plan$tile_px,
         polygons = terra::wrap(plan$polygons), lyr = plan$lyr,
-        fill = plan$fill, batch_size = 3L, block = 64L, module_dir = dir),
+        fill = plan$fill, value_range = plan$value_range, batch_size = 3L,
+        block = 64L, module_dir = dir),
         list(model = "stub", model_args = list(), device = NULL,
             threads = NULL, input_px = NULL, mean = NULL, std = NULL,
             pooling = "mask"))
@@ -495,4 +496,24 @@ test_that("an HDF5-backed timm result keeps its weights in the recipe", {
     expect_s4_class(m, "DelayedMatrix")
     expect_identical(attr(m, "recipe")$weights, w)
     expect_identical(attr(m, "recipe")$py_versions, c(python = "3.12"))
+})
+
+test_that("the timm worker gets the image's value range and the batch size", {
+    f <- .img_fixture()
+    got <- NULL
+    local_mocked_bindings(.image_feat_timm_py = function(param, data,
+            verbose = NULL) {
+        got <<- data
+        n <- if (is.null(data$tiles)) nrow(data$coords) else
+            dim(data$tiles)[1L]
+        matrix(0, n, 2L, dimnames = list(NULL, c("f1", "f2")))
+    })
+    p <- imageFeatParam("timm", model = "resnet18", tile_um = 20,
+        batch_size = 7L)
+    analyzeData(f$img, p, polygons = f$polys)
+    expect_equal(got$value_range, imageValueRange(f$img))
+    expect_identical(got$batch_size, 7L)
+    # given tiles: the batch size reaches the worker too
+    analyzeData(array(0L, c(2L, 5L, 5L, 3L)), p)
+    expect_identical(got$batch_size, 7L)
 })

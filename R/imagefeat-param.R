@@ -525,8 +525,8 @@ setMethod("analyzeData",
             stop("[calculateImageFeatures] '", .image_feat_method(param),
                 "' needs RGB tiles (3 channels).", call. = FALSE)
         }
-        .image_feat_timm_py(param, list(tiles = x, masks = masks),
-            verbose = verbose)
+        .image_feat_timm_py(param, list(tiles = x, masks = masks,
+            batch_size = param$batch_size), verbose = verbose)
     }
 )
 
@@ -554,6 +554,7 @@ setMethod("analyzeData",
         tile_px = plan$tile_px,
         polygons = if (!is.null(plan$polygons)) terra::wrap(plan$polygons),
         lyr = plan$lyr, fill = plan$fill,
+        value_range = plan$value_range %null% imageValueRange(plan$raster),
         batch_size = param$batch_size, block = param$block_px)
     .image_feat_timm_py(param, data, verbose = verbose)
 }
@@ -614,7 +615,8 @@ setMethod("analyzeData",
 .image_feat_timm_worker <- function(module_dir, model, model_args, device,
         threads, input_px, mean, std, pooling, tiles = NULL, masks = NULL,
         raster = NULL, coords = NULL, tile_px = NULL, polygons = NULL,
-        lyr = NULL, fill = 255L, batch_size = 64L, block = 2048L,
+        lyr = NULL, fill = 255L, value_range = NULL, batch_size = 64L,
+        block = 2048L,
         checkpoint = NULL, strict = TRUE, revision = NULL, h5_file = NULL,
         ids = NULL) {
     # model_args naming a Python object ("timm.layers.SwiGLUPacked",
@@ -640,22 +642,29 @@ setMethod("analyzeData",
         threads = if (is.null(threads)) NULL else as.integer(threads),
         checkpoint = checkpoint, strict = strict, revision = revision)
     weights <- reticulate::py_to_r(py$weights_info(key))
-    # tiles as the model's uint8 input
-    as_input <- function(t) {
-        # NA pixels inside the image get the fill (white for RGB)
-        if (anyNA(t)) t[is.na(t)] <- fill
-        if (!is.integer(t)) {
-            t <- round(t)
-            storage.mode(t) <- "integer"
+    # tiles as the model's uint8 input: tiles cut here are rescaled from the
+    # image's value range (as GiottoClass:::.tile_rgb() does; this worker
+    # must not load GiottoClass), given tiles are already 0-255. Values
+    # outside 0-255 are clipped, never wrapped.
+    if (is.null(fill) || is.na(fill)) fill <- 255L
+    if (is.null(value_range)) value_range <- c(0, 255)
+    as_input <- function(t, rescale = FALSE) {
+        if (rescale && !identical(as.numeric(value_range), c(0, 255))) {
+            t <- (t - value_range[[1L]]) *
+                (255 / (value_range[[2L]] - value_range[[1L]]))
         }
+        # NA pixels (outside the image, or missing inside) get the fill
+        if (anyNA(t)) t[is.na(t)] <- fill
+        t[] <- pmin(pmax(round(t), 0L), 255L)
+        storage.mode(t) <- "integer"
         reticulate::r_to_py(t)$astype("uint8")
     }
     kw <- list(input_px = input_px,
         mean = if (is.null(mean)) NULL else as.list(mean),
         std = if (is.null(std)) NULL else as.list(std),
-        pooling = pooling)
-    embed <- function(t, m) {
-        out <- do.call(py$embed, c(list(key, as_input(t),
+        pooling = pooling, batch_size = as.integer(batch_size))
+    embed <- function(t, m, rescale = FALSE) {
+        out <- do.call(py$embed, c(list(key, as_input(t, rescale),
             if (is.null(m)) NULL else reticulate::r_to_py(m)), kw))
         matrix(as.numeric(out), nrow = dim(t)[1L])
     }
@@ -685,7 +694,9 @@ setMethod("analyzeData",
     }
     out <- NULL
     a <- list(token(r), tiles = tg, merge_read = TRUE,
-        batch_size = batch_size, get_params_x = list(lyr = lyr, fill = fill),
+        batch_size = batch_size,
+        # outside pixels read as NA and get the fill after rescaling
+        get_params_x = list(lyr = lyr, fill = NA),
         parallel_params = list(method = "sequential"))
     if (is.null(h5_file)) {
         keep <- function(f, k) {
@@ -697,22 +708,24 @@ setMethod("analyzeData",
         # embeddings go from Python straight to the file, never through R
         py$h5_open(h5_file, nrow(coords), ids = ids)
         on.exit(py$h5_close(h5_file), add = TRUE)
-        embed <- function(t, m) list(t = t, m = m)
+        embed <- function(t, m, rescale) list(t = t, m = m)
         keep <- function(f, k) {
             do.call(py$embed_to_h5, c(list(key, h5_file,
-                as.integer(k - 1L), as_input(f$t),
+                as.integer(k - 1L), as_input(f$t, rescale = TRUE),
                 if (is.null(f$m)) NULL else reticulate::r_to_py(f$m)), kw))
             NULL
         }
     }
     if (is.null(polygons)) {
-        a$FUN <- function(tl, .I) keep(embed(tl, NULL), .I)
+        a$FUN <- function(tl, .I) keep(embed(tl, NULL, TRUE), .I)
     } else {
         a$y <- token(terra::unwrap(polygons))
         a$get_params_y <- list(field = ".idx", background = 0L)
         # labels hold polygon indices; `.I` recycles over the first (tile)
         # dimension, giving each tile its own polygon's mask
-        a$FUN <- function(tl, lab, .I) keep(embed(tl, lab == .I), .I)
+        a$FUN <- function(tl, lab, .I) {
+            keep(embed(tl, lab == .I, TRUE), .I)
+        }
     }
     do.call(tilework::tileApply, a)
     if (!is.null(h5_file)) {

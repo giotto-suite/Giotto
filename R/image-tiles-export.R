@@ -19,8 +19,12 @@
 #' number of polygons.
 #'
 #' The datasets are laid out for row-major readers (h5py, PyTorch):
-#' * `tiles`: `(n, tile_px, tile_px, channels)`, `uint8` for 8-bit images,
-#'   `uint16` for 16-bit images, else `float32`; row 1 of a tile is its top
+#' * `tiles`: `(n, tile_px, tile_px, channels)`; row 1 of a tile is its
+#'   top. RGB tiles (`channels = NULL`) are `uint8` 0-255, rescaled from the
+#'   image's [GiottoClass::imageValueRange()] exactly as for
+#'   [calculateImageEmbedding()], so training and inference tiles match.
+#'   Selected channels keep the image's values: `uint8` for 8-bit images,
+#'   `uint16` for 16-bit images, else `float32`.
 #' * `masks`: `(n, tile_px, tile_px)`, `uint8` (1 inside the polygon)
 #' * `cell_ids`, `x`, `y`: polygon IDs and centroids (object frame)
 #' * `labels/<name>`: one dataset per label, `(n,)`, or `(n, k)` for a
@@ -29,6 +33,7 @@
 #'
 #' File attributes record the provenance: image name and file, channels,
 #' `tile_um`, `tile_px`, `um_per_px` (map units per tile pixel),
+#' `value_range` (the image's value range),
 #' `physical_um_per_px` (from [GiottoClass::imageMetadata()] when known),
 #' spatial unit, creation time and package versions. In R, read it with
 #' `rhdf5::h5read()` (dimensions are reversed relative to Python).
@@ -113,8 +118,9 @@ exportImageTiles <- function(gobject, spat_unit = NULL, image_name, file,
         "[exportImageTiles] %d tiles of %d px (%g per px), %d channel(s)",
         n, tp, plan$um_per_px, nch))
 
-    # tiles: integer types follow the image's value range
-    h5type <- .export_tile_type(img)
+    # tiles: RGB as the 0-255 uint8 that image models get; other channels
+    # keep the image's own integer type
+    h5type <- .export_tile_type(img, rgb = isTRUE(plan$rgb))
     rhdf5::h5createFile(file)
     chunk_n <- 1L
     rhdf5::h5createDataset(file, "tiles", dims = c(nch, tp, tp, n),
@@ -162,6 +168,9 @@ exportImageTiles <- function(gobject, spat_unit = NULL, image_name, file,
         image_file = img@file_path %null% "",
         channels = plan$channels %null% names(img[])[seq_len(nch)],
         rgb = isTRUE(plan$rgb),
+        # pixel values of the image that 0 and 255 (RGB tiles) or the stored
+        # values stand for
+        value_range = imageValueRange(img),
         spat_unit = spat_unit,
         tile_um = tile_um,
         tile_px = tp,
@@ -182,11 +191,12 @@ exportImageTiles <- function(gobject, spat_unit = NULL, image_name, file,
     invisible(manifest)
 }
 
-# HDF5 type of the exported tiles: the file's own integer type when it has
-# one (uint8, uint16), else float32
-.export_tile_type <- function(img) {
-    dt <- unique(terra::datatype(img@raster_object))
-    if (length(dt) && all(dt == "INT1U")) {
+# HDF5 type of the exported tiles: uint8 for RGB tiles (rescaled to 0-255 by
+# imageTilePlan()), else the file's own integer type when it has one (uint8,
+# uint16), else float32
+.export_tile_type <- function(img, rgb = FALSE) {
+    dt <- unique(terra::datatype(img[]))
+    if (rgb || (length(dt) && all(dt == "INT1U"))) {
         return(list(type = "H5T_NATIVE_UINT8", mode = "integer"))
     }
     if (length(dt) && all(dt %in% c("INT1U", "INT2U"))) {

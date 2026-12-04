@@ -77,8 +77,12 @@ number of polygons.
 
 The datasets are laid out for row-major readers (h5py, PyTorch):
 \itemize{
-\item \code{tiles}: \verb{(n, tile_px, tile_px, channels)}, \code{uint8} for 8-bit images,
-\code{uint16} for 16-bit images, else \code{float32}; row 1 of a tile is its top
+\item \code{tiles}: \verb{(n, tile_px, tile_px, channels)}; row 1 of a tile is its
+top. RGB tiles (\code{channels = NULL}) are \code{uint8} 0-255, rescaled from the
+image's \code{\link[GiottoClass:imageValueRange]{GiottoClass::imageValueRange()}} exactly as for
+\code{\link[=calculateImageEmbedding]{calculateImageEmbedding()}}, so training and inference tiles match.
+Selected channels keep the image's values: \code{uint8} for 8-bit images,
+\code{uint16} for 16-bit images, else \code{float32}.
 \item \code{masks}: \verb{(n, tile_px, tile_px)}, \code{uint8} (1 inside the polygon)
 \item \code{cell_ids}, \code{x}, \code{y}: polygon IDs and centroids (object frame)
 \item \verb{labels/<name>}: one dataset per label, \verb{(n,)}, or \verb{(n, k)} for a
@@ -88,6 +92,7 @@ dataset's \code{columns} attribute)
 
 File attributes record the provenance: image name and file, channels,
 \code{tile_um}, \code{tile_px}, \code{um_per_px} (map units per tile pixel),
+\code{value_range} (the image's value range),
 \code{physical_um_per_px} (from \code{\link[GiottoClass:imageMetadata]{GiottoClass::imageMetadata()}} when known),
 spatial unit, creation time and package versions. In R, read it with
 \code{rhdf5::h5read()} (dimensions are reversed relative to Python).
