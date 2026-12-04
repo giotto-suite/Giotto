@@ -50,8 +50,8 @@ calculateImageEmbedding(
   image_name,
   model = "uni2",
   channels = NULL,
-  tile_um = 112,
-  batch_size = 64L,
+  tile_um = NULL,
+  batch_size = NULL,
   python_env = NULL,
   feat_type = NULL,
   name = "raw",
@@ -111,16 +111,16 @@ tile model param (`tileImageFeatParam`, e.g. from another package),
 used as is. See [image_feat_param].}
 
 \item{tile_um}{numeric. side of the tile centred on each polygon, in the
-polygons' units (microns)}
+polygons' units (microns). `NULL`: 112.}
 
-\item{batch_size}{integer. tiles per call of the model}
+\item{batch_size}{integer. tiles per call of the model. `NULL`: 64.}
 
 \item{python_env}{path of an own Python executable for `timm` models
 (incl. `"uni2"`) with `torch`, `timm` and `pillow`. `NULL` (default):
 option `giotto.py_python` (`list(timm = )`), else an environment built
 on first use ([GiottoUtils::py_run()]).}
 
-\item{h5_file}{character. For `timm` models: path of an HDF5 file
+\item{h5_file}{character. Path of an HDF5 file
 (`.h5`) the embeddings are written to as they are computed (float32).
 The expression is then HDF5-backed instead of held in memory, for
 large numbers of cells. Needs the HDF5Array package. An existing file

@@ -71,8 +71,9 @@ Methods for brightfield (H&E) RGB images:
 standard deviation of the tissue pixels (\code{min(R, G, B) < tissue_max},
 on the 8-bit scale, default 220, and scaled to the image's value range)
 are matched to those of a reference image (a \code{giottoLargeImage},
-\code{SpatRaster} or file) or to \code{list(mean = , sd = )} in Lab units. Glass
-is left as it is.
+\code{SpatRaster} or file) or to \code{list(mean = , sd = )} in Lab units, the
+reference sampled at \code{sample_size} pixels (default 1e6). Glass is left
+as it is.
 \item \code{"deconvolve"}: colour deconvolution (Ruifrok and Johnston 2001) into
 stain concentrations (optical density units). \code{stains} is \code{"HED"}
 (hematoxylin, eosin, DAB), \code{"HE"} (hematoxylin, eosin, residual) or a

@@ -27,7 +27,7 @@ BugReports: https://github.com/giotto-suite/Giotto/issues
 Depends:
     R (>= 4.4.1),
     methods,
-    GiottoClass (>= 0.8.0)
+    GiottoClass (>= 0.8.5)
 Imports:
     BiocParallel,
     BiocSingular,
@@ -108,7 +108,7 @@ Suggests:
     spdep,
     SummarizedExperiment,
     testthat (>= 3.0.0),
-    tilework (>= 1.0.0.9005),
+    tilework (>= 1.0.0.9006),
     rmarkdown
 Remotes:
     giotto-suite/GiottoUtils@dev,

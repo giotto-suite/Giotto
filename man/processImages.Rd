@@ -66,6 +66,17 @@ a file-backed image in the same frame as the input (extent and affine
 kept), with the processing recorded in its \code{\link[GiottoClass:imageMetadata]{GiottoClass::imageMetadata()}}
 history.
 }
+\section{Options}{
+
+\itemize{
+\item \code{giotto.image_dir}: folder for processed images when no \code{filename}
+is given (default \code{tempdir()}, which is removed with the session; set
+it, or save the object, to keep the images).
+\item \code{giotto.image_memory_gb}: memory budget of a block of pixels
+(default 4).
+}
+}
+
 \examples{
 g <- GiottoData::loadGiottoMini("vizgen")
 g <- processImages(g, "dapi_z0",

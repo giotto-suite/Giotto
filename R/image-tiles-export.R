@@ -42,6 +42,7 @@
 #' @param image_name name of the image to cut tiles from
 #' @param file character. Path of the `.h5` file to write.
 #' @param tile_um numeric. Tile side, in the polygons' units (microns).
+#'   `NULL`: 112, as for [calculateImageEmbedding()].
 #' @param channels image layers (names or indices). `NULL` (default): the
 #'   image as RGB (a single channel is repeated, only the first three of
 #'   more are used).
@@ -55,9 +56,9 @@
 #'   `"image_uni2"` for clusters of an image embedding.
 #' @param cell_ids character. Polygons to export (default all).
 #' @param mask logical. Write the masks.
-#' @param batch_size integer. Tiles cut per batch.
+#' @param batch_size integer. Tiles cut per batch. `NULL`: 64.
 #' @param block_px integer. Tiles whose centres fall in one `block_px`
-#'   square are cut from one window read.
+#'   square are cut from one window read. `NULL`: 2048.
 #' @param compression integer 0-9. gzip level of the tile and mask
 #'   datasets.
 #' @param overwrite logical. Replace an existing `file`.
@@ -73,14 +74,18 @@
 #' rhdf5::h5ls(f)
 #' @export
 exportImageTiles <- function(gobject, spat_unit = NULL, image_name, file,
-    tile_um = 112, channels = NULL, labels = NULL, feat_type = NULL,
-    cell_ids = NULL, mask = TRUE, batch_size = 64L, block_px = 2048L,
+    tile_um = NULL, channels = NULL, labels = NULL, feat_type = NULL,
+    cell_ids = NULL, mask = TRUE, batch_size = NULL, block_px = NULL,
     compression = 4L, overwrite = FALSE, verbose = NULL) {
     package_check("rhdf5", repository = "Bioc")
     checkmate::assert_class(gobject, "giotto")
     checkmate::assert_string(image_name)
     checkmate::assert_string(file, pattern = "\\.(h5|hdf5)$")
     checkmate::assert_directory_exists(dirname(file))
+    d <- .image_tile_defaults
+    tile_um <- tile_um %null% d$tile_um
+    batch_size <- batch_size %null% d$batch_size
+    block_px <- block_px %null% d$block_px
     checkmate::assert_number(tile_um, lower = 0)
     checkmate::assert_flag(mask)
     checkmate::assert_int(compression, lower = 0L, upper = 9L)
@@ -168,7 +173,7 @@ exportImageTiles <- function(gobject, spat_unit = NULL, image_name, file,
     }
     .export_tile_attrs(file, list(
         image_name = image_name,
-        image_file = img@file_path %null% "",
+        image_file = imageFile(img) %null% "",
         channels = plan$channels %null% names(img[])[seq_len(nch)],
         rgb = isTRUE(plan$rgb),
         # pixel values of the image that 0 and 255 (RGB tiles) or the stored
