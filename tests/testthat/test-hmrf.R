@@ -220,7 +220,7 @@ test_that("findSpatialDomains names features it cannot find", {
         feats_to_use = c("Gfap", "notagene")), "'notagene'")
 })
 
-test_that("findSpatialDomains(param = ) runs any clustering Param", {
+test_that("findSpatialDomains(param = ) runs a spatial domain engine", {
     skip_if_not_installed("spatialHMRF")
     skip_if_not_installed("GiottoData")
     g <- GiottoData::loadGiottoMini("visium")
@@ -236,26 +236,45 @@ test_that("findSpatialDomains(param = ) runs any clustering Param", {
     expect_match(tail(names(g2@parameters), 1L), "_spatial_domains$")
     # the entry holds findSpatialDomains' own arguments
     expect_true("dim_reduction_to_use" %in% names(h))
-    # a bluster method from clusterParam() on the same reduction
-    g3 <- findSpatialDomains(g, param = clusterParam("kmeans", centers = 3),
-        dim_reduction_to_use = "pca", name = "km")
-    expect_setequal(unique(as.character(pDataDT(g3)$km)), c("1", "2", "3"))
     expect_message(findSpatialDomains(g, method = "banksy", k = 3, param = p,
         dim_reduction_to_use = "pca"), "ignoring `method`, `k`")
-    expect_error(findSpatialDomains(g, param = pcaParam("irlba")),
-        "must be a clustering Param")
     # only settings actually given are named; `method` is not, by default
-    expect_no_message(findSpatialDomains(g,
-        param = clusterParam("kmeans", centers = 3),
-        dim_reduction_to_use = "pca", name = "km"), message = "ignoring")
-    # bluster methods get the chosen dimensions or features
-    g4 <- findSpatialDomains(g, param = clusterParam("kmeans", centers = 3),
-        dim_reduction_to_use = "pca", dimensions_to_use = 1:2, name = "km2")
-    direct <- clusterData(getDimReduction(g, reduction_method = "pca",
-        name = "pca", output = "dimObj"), clusterParam("kmeans", centers = 3),
-        feat_subset = 1:2)
-    expect_equal(as.character(pDataDT(g4)$km2[match(direct$cell_ID,
-        pDataDT(g4)$cell_ID)]), as.character(direct$cluster))
-    expect_error(findSpatialDomains(g, param = clusterParam("leiden_igraph")),
-        "clusters a nearest-neighbour network")
+    expect_no_message(findSpatialDomains(g, param = p,
+        dim_reduction_to_use = "pca", name = "dom"), message = "ignoring")
+    # only the spatial domain family: clustering without the spatial context
+    # runs through clusterData()
+    expect_error(findSpatialDomains(g, param = pcaParam("irlba")),
+        "must be a spatialDomainParam engine")
+    expect_error(findSpatialDomains(g,
+        param = clusterParam("kmeans", centers = 3)),
+        "must be a spatialDomainParam engine")
+    # an engine without a giotto method runs through its own wrapper
+    setClass("noGiottoDomainParam", contains = "spatialDomainParam",
+        where = globalenv())
+    on.exit(removeClass("noGiottoDomainParam", where = globalenv()),
+        add = TRUE)
+    expect_error(findSpatialDomains(g, param = new("noGiottoDomainParam")),
+        "has no clusterData\\(\\) method for a giotto object")
+})
+
+test_that("HMRF wrappers return the results with return_gobject = FALSE", {
+    skip_if_not_installed("spatialHMRF")
+    skip_if_not_installed("GiottoData")
+    g <- GiottoData::loadGiottoMini("visium")
+    g1 <- findSpatialDomains(g, dim_reduction_to_use = "pca", k = 4,
+        nstart = 5, name = "dom")
+    r1 <- findSpatialDomains(g, dim_reduction_to_use = "pca", k = 4,
+        nstart = 5, name = "dom", return_gobject = FALSE)
+    expect_s3_class(r1, "data.table")
+    expect_equal(r1$cluster[match(pDataDT(g1)$cell_ID, r1$cell_ID)],
+        pDataDT(g1)$dom)
+    r2 <- findSpatialDomains(g, param = hmrfParam(k = 4, nstart = 5),
+        dim_reduction_to_use = "pca", return_gobject = FALSE)
+    expect_equal(r2$cluster, r1$cluster)
+    rh <- runHMRF(g, dim_reduction_to_use = "pca", k = 4, betas = c(0, 2),
+        nstart = 5, return_gobject = FALSE, verbose = FALSE)
+    expect_named(rh, c("hmrf_k4_b0", "hmrf_k4_b2"))
+    expect_true(!is.null(attr(rh[[2]], "prob")))
+    # nothing was written to the object
+    expect_false("hmrf_k4_b2" %in% names(pDataDT(g)))
 })

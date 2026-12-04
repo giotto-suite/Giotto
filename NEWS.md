@@ -1,6 +1,6 @@
 # Giotto 4.3.10 (in development)
 
-Requires GiottoClass 0.8.6.
+Requires GiottoClass 0.8.6 (with the `spatialDomainParam` family).
 
 ## breaking changes
 - HMRF's input defaults to the stored PCA in `runHMRF()`,
@@ -202,13 +202,20 @@ Requires GiottoClass 0.8.6.
   in GiottoClass too. The `giotto` method of `analyzeData()` for
   cell-cell communication is set on `lrmapCccParam`, the lrmap engine,
   rather than on the family.
-- `findSpatialDomains()` takes `param =`: any clustering Param of the
-  `BlusterParam` family, also from other packages: `hmrfParam()`,
-  `GiottoConnect::bayesspaceParam()`, or a bluster method from
-  `clusterParam()`. A bluster method clusters the chosen input with its
-  `feats_to_use` or `dimensions_to_use` (all dimensions by default); graph
-  clustering (Leiden, Louvain) stops and points to `method = "banksy"`. `clusterData()` has a `giotto` method for `hmrfParam`
-  that reads its input and spatial network, shared with `runHMRF()`.
+- `findSpatialDomains()` takes `param =`: an engine of the spatial domain
+  family (`GiottoClass::spatialDomainParam`), also from other packages:
+  `hmrfParam()` or `GiottoConnect::bayesspaceParam()`. `hmrfParam` extends
+  this family instead of `bluster::BlusterParam`, whose methods cluster the
+  rows of a matrix without the spatial context; k-means or Leiden run through
+  `clusterData()` and `doLeidenCluster()`. `clusterData()` has a `giotto`
+  method for `hmrfParam` that reads its input and spatial network, shared
+  with `runHMRF()`.
+- `runHMRF()` and `findSpatialDomains()` gain `return_gobject` (default
+  `TRUE`), like the other wrappers: `FALSE` returns the domains (for
+  `runHMRF()`, one table per setting) without writing them.
+- The `param =` routes of `spatialAutoCor()`, `findSpatialDomains()` and
+  `spatCellCellcom()` share their checks: the engine must belong to the
+  command's family and have a method for a `giotto` object.
 - `spatialAutoCor()` records its step and Param in the history when it
   writes to the object, so engines' citations show in `objCitations()`.
   `analyzeData(<giotto>, <spatAutoCorParam>)` stops when given

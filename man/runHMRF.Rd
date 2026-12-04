@@ -26,6 +26,7 @@ runHMRF(
   label_tol = 1e-04,
   n_icm = 10L,
   name = "hmrf",
+  return_gobject = TRUE,
   verbose = NULL
 )
 }
@@ -68,12 +69,18 @@ dimension reduction such as NMF, \code{"feature"} with \code{spat_enr_name} and
 
 \item{name}{prefix of the results}
 
+\item{return_gobject}{logical. Add the results to the object and return
+it (default); otherwise return the results.}
+
 \item{verbose}{be verbose}
 }
 \value{
 The giotto object with the domains and probabilities. The
 spatial enrichment of each setting keeps its diagnostics in \code{misc}
-(see \code{\link[=hmrfSummary]{hmrfSummary()}}).
+(see \code{\link[=hmrfSummary]{hmrfSummary()}}). With \code{return_gobject = FALSE}, a list with one
+\code{data.table} (\code{cell_ID}, \code{cluster}) per setting, named
+\verb{<name>_k<k>_b<beta>}, as returned by \code{\link[=clusterData]{clusterData()}} with \code{\link[=hmrfParam]{hmrfParam()}}
+(attributes \code{prob}, \code{likelihood}, \code{iterations} and more).
 }
 \description{
 Finds spatial domains with the hidden Markov random field model of Zhu et
