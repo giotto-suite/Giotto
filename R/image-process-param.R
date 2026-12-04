@@ -104,8 +104,9 @@ setClass("customImageProcessParam", contains = "imageProcessParam")
 #'   standard deviation of the tissue pixels (`min(R, G, B) < tissue_max`,
 #'   on the 8-bit scale, default 220, and scaled to the image's value range)
 #'   are matched to those of a reference image (a `giottoLargeImage`,
-#'   `SpatRaster` or file) or to `list(mean = , sd = )` in Lab units. Glass
-#'   is left as it is.
+#'   `SpatRaster` or file) or to `list(mean = , sd = )` in Lab units, the
+#'   reference sampled at `sample_size` pixels (default 1e6). Glass is left
+#'   as it is.
 #' * `"deconvolve"`: colour deconvolution (Ruifrok and Johnston 2001) into
 #'   stain concentrations (optical density units). `stains` is `"HED"`
 #'   (hematoxylin, eosin, DAB), `"HE"` (hematoxylin, eosin, residual) or a
@@ -264,6 +265,8 @@ imageProcessParam <- function(method = c("af_subtract", "select",
     }
     p$tissue_max <- p$tissue_max %null% 220
     checkmate::assert_number(p$tissue_max, lower = 0, upper = 256)
+    p$sample_size <- as.integer(p$sample_size %null% 1e6)
+    checkmate::assert_int(p$sample_size, lower = 100L)
     p
 }
 
@@ -335,6 +338,71 @@ setMethod("asPixelOp", signature("ANY"), function(param, x = NULL, ...) {
         class(param)[[1L]]), call. = FALSE)
 })
 
+# preservesValueRange ####
+
+#' @title Whether an image op keeps the value range
+#' @name preservesValueRange
+#' @description
+#' Whether the pixel operation of a param maps the input's value range into
+#' itself, so an integer image can keep its datatype ([processImages()]
+#' writes `"FLT4S"` otherwise). `FALSE` unless a method says so; define a
+#' method returning `TRUE` for a param class of your own whose op keeps the
+#' range (it may only clip, rescale within the range or select layers).
+#' @param param a processing param
+#' @param ... additional params to pass
+#' @returns logical
+#' @examples
+#' preservesValueRange(imageProcessParam("gamma", gamma = 0.5))
+#' preservesValueRange(imageProcessParam("deconvolve"))
+#' @export
+setGeneric("preservesValueRange", function(param, ...) {
+    standardGeneric("preservesValueRange")
+})
+
+#' @rdname preservesValueRange
+#' @export
+setMethod("preservesValueRange", signature("ANY"), function(param, ...) {
+    FALSE
+})
+
+# ops that clip, rescale within the input's range or select layers
+for (.cls in c("afSubtractImageProcessParam", "selectImageProcessParam",
+    "percentileStretchImageProcessParam", "gammaImageProcessParam",
+    "medianImageProcessParam", "tophatImageProcessParam",
+    "claheImageProcessParam", "reinhardImageProcessParam",
+    "minmaxThreshParam", "binarizeThreshParam")) {
+    setMethod("preservesValueRange", .cls, function(param, ...) TRUE)
+}
+rm(.cls)
+
+# the papers, listed by objCitations()
+setMethod("methodCitation", "reinhardImageProcessParam", function(x, ...) {
+    utils::bibentry("Article",
+        author = c("Erik Reinhard", "Michael Ashikhmin", "Bruce Gooch",
+            "Peter Shirley"),
+        title = "Color transfer between images",
+        journal = "IEEE Computer Graphics and Applications", year = 2001,
+        volume = 21, number = 5, pages = "34--41",
+        doi = "10.1109/38.946629")
+})
+
+setMethod("methodCitation", "deconvolveImageProcessParam", function(x, ...) {
+    utils::bibentry("Article",
+        author = c("Arnout C. Ruifrok", "Dennis A. Johnston"),
+        title = paste("Quantification of histochemical staining by color",
+            "deconvolution"),
+        journal = "Analytical and Quantitative Cytology and Histology",
+        year = 2001, volume = 23, number = 4, pages = "291--299")
+})
+
+setMethod("methodCitation", "claheImageProcessParam", function(x, ...) {
+    utils::bibentry("InCollection",
+        author = "Karel Zuiderveld",
+        title = "Contrast limited adaptive histogram equalization",
+        booktitle = "Graphics Gems IV", publisher = "Academic Press",
+        year = 1994, pages = "474--485")
+})
+
 .pixel_op <- function(...) {
     package_check("tilework", repository = "github:drieslab/tilework")
     tilework::pixelOp(...)
@@ -365,18 +433,13 @@ setMethod("asPixelOp", signature("ANY"), function(param, x = NULL, ...) {
 
 # whether the image holds integers (one histogram bin per value is exact)
 .image_is_int <- function(x) {
-    r <- if (inherits(x, "giottoLargeImage")) x[] else x
-    if (inherits(r, "SpatRaster")) {
-        dt <- unique(terra::datatype(r))
-        if (length(dt) && all(grepl("^INT", dt))) return(TRUE)
-    }
-    if (inherits(x, "giottoLargeImage")) return(isTRUE(x@is_int))
-    FALSE
+    if (!inherits(x, c("giottoLargeImage", "SpatRaster"))) return(FALSE)
+    isTRUE(attr(imageValueRange(x), "integer"))
 }
 
 # image layer names of `x`
 .image_layer_names <- function(x) {
-    if (inherits(x, "giottoLargeImage")) return(names(x@raster_object))
+    if (inherits(x, "giottoLargeImage")) return(names(x[]))
     if (inherits(x, "SpatRaster")) return(names(x))
     NULL
 }
@@ -792,22 +855,20 @@ setMethod("asPixelOp", signature("claheImageProcessParam"),
     do.call(pmin, lapply(1:3, function(k) v[, k])) < tissue_max / 255 * max
 }
 
-# Lab mean / sd of the tissue pixels of an image, from a regular sample
-.reinhard_target <- function(target, tissue_max) {
+# Lab mean / sd of the tissue pixels of an image, from a regular sample of
+# `size` pixels. A file is read as any Giotto image (OME-TIFF, JPEG 2000).
+.reinhard_target <- function(target, tissue_max, size = 1e6) {
     if (is.list(target) && !inherits(target, c("giottoLargeImage",
             "SpatRaster"))) {
         return(list(mean = as.numeric(target$mean),
             sd = as.numeric(target$sd)))
     }
-    r <- if (inherits(target, "giottoLargeImage")) {
-        target@raster_object
-    } else if (is.character(target)) {
-        terra::rast(target, noflip = TRUE)
-    } else {
-        target
+    if (is.character(target)) {
+        target <- createGiottoLargeImage(target, verbose = FALSE)
     }
-    mx <- imageValueRange(r)[[2L]]
-    v <- as.matrix(terra::spatSample(r[[1:3]], size = 1e6,
+    mx <- imageValueRange(target)[[2L]]
+    r <- if (inherits(target, "giottoLargeImage")) target[] else target
+    v <- as.matrix(terra::spatSample(r[[1:3]], size = size,
         method = "regular", na.rm = TRUE))
     lab <- .rgb_to_lab(v[.he_tissue(v, tissue_max, mx), , drop = FALSE], mx)
     list(mean = colMeans(lab), sd = apply(lab, 2L, stats::sd))
@@ -817,7 +878,8 @@ setMethod("asPixelOp", signature("claheImageProcessParam"),
 #' @export
 setMethod("asPixelOp", signature("reinhardImageProcessParam"),
     function(param, x = NULL, ...) {
-        tgt <- .reinhard_target(param$target, param$tissue_max)
+        tgt <- .reinhard_target(param$target, param$tissue_max,
+            size = param$sample_size)
         .pixel_op("reinhard",
             params = list(target = tgt, tissue_max = param$tissue_max,
                 max = .image_value_max(param, x)),
@@ -933,7 +995,7 @@ setMethod("asPixelOp", signature("binarizeThreshParam"),
     function(param, x = NULL, ...) {
         thr <- param$threshold
         if (is.null(thr) || identical(thr, "kmeans")) {
-            r <- if (inherits(x, "giottoLargeImage")) x@raster_object else x
+            r <- if (inherits(x, "giottoLargeImage")) x[] else x
             if (!inherits(r, "SpatRaster")) {
                 stop("[binarize] an automatic threshold needs the image",
                     call. = FALSE)
@@ -978,28 +1040,22 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
 # processing images ####
 
 # Whether every param has a pixel op (then the image streams through
-# tilework); otherwise processData() keeps its in-memory path.
+# tilework); otherwise processData() keeps its in-memory path. A method for
+# the param's class or a superclass counts; the ANY fallback does not.
 .has_pixel_op <- function(params) {
     all(vapply(params, function(p) {
-        m <- methods::selectMethod("asPixelOp", class(p)[[1L]])
-        !identical(as.character(m@defined[[1L]]), "ANY")
+        any(vapply(methods::is(p), function(cl) {
+            methods::existsMethod("asPixelOp", cl)
+        }, logical(1L)))
     }, logical(1L)))
 }
 
 # ops whose output stays in the input's integer range, so an integer image
 # keeps its datatype
-.int_safe_params <- c("afSubtractImageProcessParam", "selectImageProcessParam",
-    "percentileStretchImageProcessParam", "gammaImageProcessParam",
-    "medianImageProcessParam", "tophatImageProcessParam",
-    "claheImageProcessParam", "reinhardImageProcessParam",
-    "minmaxThreshParam", "binarizeThreshParam")
-
 .image_out_datatype <- function(r, params) {
     dt <- unique(terra::datatype(r))
     int_in <- length(dt) == 1L && grepl("^INT", dt)
-    int_ok <- all(vapply(params, function(p) {
-        inherits(p, .int_safe_params)
-    }, logical(1L)))
+    int_ok <- all(vapply(params, preservesValueRange, logical(1L)))
     if (int_in && int_ok) dt else "FLT4S"
 }
 
@@ -1018,7 +1074,7 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
     parallel_params = list(), stats = NULL, verbose = FALSE) {
     package_check("tilework", repository = "github:drieslab/tilework")
     route <- match.arg(route)
-    r <- x@raster_object
+    r <- x[]
     params_in <- params
     # a leading select is a read: only those layers are read from disk
     layers <- NULL
@@ -1051,20 +1107,17 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
         stats = stats)
 
     out <- x
-    out@raster_object <- res$raster
-    out@file_path <- filename
+    out[] <- res$raster
+    imageFile(out) <- filename
     objName(out) <- name
     md <- imageMetadata(x)
-    ch <- md$channels
-    new_names <- names(res$raster)
-    ch <- if (identical(ch$name, new_names)) ch else {
-        keep <- match(new_names, ch$name)
-        if (!anyNA(keep)) ch[keep, , drop = FALSE] else
-            data.frame(name = new_names)
-    }
+    # the channel table follows layers kept by name; new layers (stains,
+    # renamed outputs) start a fresh one
+    keep <- match(names(res$raster), md$channels$name)
+    ch <- if (!anyNA(keep)) md$channels[keep, , drop = FALSE]
     record <- list(
         op = c(if (length(params_in) > length(params)) "select",
-            vapply(ops, function(o) o@name, character(1L))),
+            vapply(ops, function(o) o$name, character(1L))),
         params = lapply(params_in, function(p) {
             pl <- p@param
             pl[!vapply(pl, function(e) is.function(e) ||
@@ -1072,7 +1125,7 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
                 logical(1L))]
         }),
         stats = .compact_stats(res$stats),
-        input = x@file_path %null% "",
+        input = imageFile(x) %null% "",
         output = filename,
         time = format(Sys.time(), "%Y-%m-%d %H:%M:%S")
     )
@@ -1139,6 +1192,12 @@ setMethod("processData",
 #' @param parallel_params list. Parallel settings for `.vrt` output, see
 #'   [tilework::parallel_params].
 #' @param tile_size integer. Tile edge for `.vrt` output.
+#' @section Options:
+#' * `giotto.image_dir`: folder for processed images when no `filename`
+#'   is given (default `tempdir()`, which is removed with the session; set
+#'   it, or save the object, to keep the images).
+#' * `giotto.image_memory_gb`: memory budget of a block of pixels
+#'   (default 4).
 #' @param stats optional list with the reduced statistics of each op from an
 #'   earlier run (`attr(<image>, "stats")` of [processData()]), to process
 #'   this image exactly like that one.

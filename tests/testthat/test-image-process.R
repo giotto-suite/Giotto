@@ -119,7 +119,7 @@ test_that("percentile_stretch works on float images and wide integer types", {
     # float 0..1: the range is 0..1, not 0..65535 rounded into integer bins
     fl <- createGiottoLargeImage(img@raster_object[["CD3"]] / 4000,
         use_rast_ext = TRUE, verbose = FALSE)
-    expect_equal(imageValueRange(fl), c(0, 1))
+    expect_equal(imageValueRange(fl), c(0, 1), ignore_attr = TRUE)
     out <- processData(fl, imageProcessParam("percentile_stretch",
         lower = 2, upper = 98), datatype = "FLT4S")
     lo <- unname(stats::quantile(v / 4000, 0.02, type = 1))
@@ -347,4 +347,21 @@ test_that("processImages stores the new image and records the param", {
         "tophatImageProcessParam")
     expect_error(processImages(g, "mif", param = normParam("log")),
         "pixel op")
+})
+
+test_that("value range preservation is a method, extensible by class", {
+    expect_true(preservesValueRange(imageProcessParam("gamma", gamma = 2)))
+    expect_false(preservesValueRange(imageProcessParam("deconvolve")))
+    expect_false(preservesValueRange(list()))
+    setClass("myRangeParam", contains = "imageProcessParam",
+        where = globalenv())
+    on.exit(removeClass("myRangeParam", where = globalenv()), add = TRUE)
+    p <- new("myRangeParam", param = list())
+    expect_false(preservesValueRange(p))
+    expect_false(.has_pixel_op(list(p)))
+    expect_true(.has_pixel_op(list(imageProcessParam("gamma", gamma = 2))))
+    for (m in c("reinhard", "deconvolve", "clahe")) {
+        expect_s3_class(methodCitation(imageProcessParam(m,
+            target = list(mean = c(1, 1, 1), sd = c(1, 1, 1)))), "bibentry")
+    }
 })

@@ -1,6 +1,6 @@
 # Giotto 4.3.9 (in development)
 
-Requires GiottoClass 0.8.0.
+Requires GiottoClass 0.8.5.
 
 ## breaking changes
 - The ONTraC v1 functions are removed: `installGiottoONTraCEnvironment()`,
@@ -116,6 +116,17 @@ Requires GiottoClass 0.8.0.
   (`misc$weights`) and the object history. An existing `h5_file` is an
   error unless `overwrite = TRUE`. Image features computed in memory are
   stored as a dense `Matrix` (they were converted to a sparse one).
+- Image modules are extensible by dispatch: timm engines have their own
+  `analyzeData()` method, `h5_file` works for every tile engine (custom
+  ones too), `preservesValueRange()` (a generic with methods per param
+  class) decides whether processing keeps an integer datatype, and
+  morphology without an image is its own method. The timm worker and
+  `GiottoClass::imageTileApply()` cut tiles with the same
+  `tilework::pointTileApply()`. `methodCitation()` covers timm models
+  (PyTorch Image Models), Reinhard normalisation, colour deconvolution and
+  CLAHE. Reinhard targets given as a file are read like any Giotto image,
+  sampled at `sample_size` pixels. Morphology is computed for all polygons
+  at once.
 - Image processing out of core: `processImages()` (and `processData()` on a
   `giottoLargeImage`) runs pixel operations as one fused pass through
   tilework's `rasterApply()` (each block read and written once, halos with
@@ -135,7 +146,7 @@ Requires GiottoClass 0.8.0.
   `asPixelOp()` turns a param into its pixel operation, so other packages
   can add methods. The pixel params `normParam("arcsinh")`,
   `thresholdParam("binarize")` and `thresholdParam("minmax")` stream the
-  same way (they ran in memory before). Requires tilework >= 1.0.0.9005.
+  same way (they ran in memory before). Requires tilework >= 1.0.0.9006.
 - Image features of polygons (cells, nuclei, `tessellate()` tiles) from a
   `giottoLargeImage` or `giottoAffineImage`, stored as the expression of
   the spatial unit (`feat_type = "image_<method>"`), ready for `runPCA()`,

@@ -6,6 +6,8 @@
 \alias{analyzeData,giottoPolygon,morphologyImageFeatParam-method}
 \alias{analyzeData,SpatVector,morphologyImageFeatParam-method}
 \alias{analyzeData,giottoLargeImage,tileImageFeatParam-method}
+\alias{analyzeData,giottoLargeImage,timmTileImageFeatParam-method}
+\alias{analyzeData,giotto,morphologyImageFeatParam-method}
 \alias{analyzeData,giotto,imageFeatParam-method}
 \alias{analyzeData,array,customTileImageFeatParam-method}
 \alias{analyzeData,array,timmTileImageFeatParam-method}
@@ -18,6 +20,10 @@
 \S4method{analyzeData}{SpatVector,morphologyImageFeatParam}(x, param, ...)
 
 \S4method{analyzeData}{giottoLargeImage,tileImageFeatParam}(x, param, polygons, verbose = NULL, ...)
+
+\S4method{analyzeData}{giottoLargeImage,timmTileImageFeatParam}(x, param, polygons, verbose = NULL, ...)
+
+\S4method{analyzeData}{giotto,morphologyImageFeatParam}(x, param, spat_unit = NULL, verbose = NULL, ...)
 
 \S4method{analyzeData}{giotto,imageFeatParam}(x, param, spat_unit = NULL, image_name = NULL, verbose = NULL, ...)
 

@@ -156,9 +156,9 @@ calculateMorphology <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #'   tile model param (`tileImageFeatParam`, e.g. from another package),
 #'   used as is. See [image_feat_param].
 #' @param tile_um numeric. side of the tile centred on each polygon, in the
-#'   polygons' units (microns)
-#' @param batch_size integer. tiles per call of the model
-#' @param h5_file character. For `timm` models: path of an HDF5 file
+#'   polygons' units (microns). `NULL`: 112.
+#' @param batch_size integer. tiles per call of the model. `NULL`: 64.
+#' @param h5_file character. Path of an HDF5 file
 #'   (`.h5`) the embeddings are written to as they are computed (float32).
 #'   The expression is then HDF5-backed instead of held in memory, for
 #'   large numbers of cells. Needs the HDF5Array package. An existing file
@@ -169,7 +169,7 @@ calculateMorphology <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #'   on first use ([GiottoUtils::py_run()]).
 #' @export
 calculateImageEmbedding <- function(gobject, spat_unit = NULL, image_name,
-        model = "uni2", channels = NULL, tile_um = 112, batch_size = 64L,
+        model = "uni2", channels = NULL, tile_um = NULL, batch_size = NULL,
         python_env = NULL, feat_type = NULL, name = "raw",
         add_centroids = TRUE, return_gobject = TRUE, verbose = NULL,
         h5_file = NULL, ...) {

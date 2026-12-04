@@ -373,8 +373,8 @@ test_that("the timm worker cuts the same tiles and masks as imageTileApply", {
     p <- imageFeatParam("timm", model = "stub", tile_um = 40,
         block_px = 64L, batch_size = 3L)
     plan <- imageTilePlan(f$img, polygons = f$polys, tile_um = 40, rgb = TRUE)
-    args <- c(list(raster = Giotto:::.image_feat_raster_spec(plan$raster),
-        coords = plan$plan$coords, tile_px = plan$tile_px,
+    args <- c(list(raster = tilework::rasterSpec(plan$raster),
+        plan = plan$plan,
         polygons = terra::wrap(plan$polygons), lyr = plan$lyr,
         fill = plan$fill, value_range = plan$value_range, batch_size = 3L,
         block = 64L, module_dir = dir),
@@ -464,13 +464,42 @@ test_that("timm params take weights and an HDF5 output", {
         h5_file = tempfile(fileext = ".csv")))
     expect_error(imageFeatParam("timm", model = "x",
         h5_file = "/no/such/dir/e.h5"))
-    # h5_file is for the timm engines
+})
+
+test_that("any tile engine writes its features to h5_file", {
+    skip_if_not_installed("HDF5Array")
+    skip_if_not_installed("rhdf5")
     f <- .img_fixture()
+    fun <- function(tiles, masks, um_per_px, polys) {
+        cbind(red = tiles[, 3, 3, 1], area = apply(masks, 1, sum))
+    }
+    ref <- analyzeData(f$img, imageFeatParam("custom", tile_um = 40,
+        fun = fun), polygons = f$polys)
+    h5 <- tempfile(fileext = ".h5")
+    got <- analyzeData(f$img, imageFeatParam("custom", tile_um = 40,
+        fun = fun, h5_file = h5, batch_size = 2L), polygons = f$polys)
+    expect_s4_class(got, "DelayedMatrix")
+    expect_equal(as.matrix(got), unclass(ref), ignore_attr = TRUE)
+    expect_equal(dimnames(got), dimnames(ref))
+    expect_equal(as.vector(HDF5Array::HDF5Array(h5, "cell_ids")),
+        f$polys[]$poly_ID)
     expect_error(analyzeData(f$img, imageFeatParam("custom", tile_um = 40,
-        fun = function(tiles, masks, um_per_px, polys) {
-            matrix(1, dim(tiles)[1], 1)
-        }, h5_file = file.path(tempdir(), "c.h5")), polygons = f$polys),
-        "for timm engines")
+        fun = fun, h5_file = h5), polygons = f$polys), "exists")
+})
+
+test_that("morphology elongation matches the per-polygon covariance", {
+    f <- .img_fixture()
+    sv <- f$polys[]
+    sv <- rbind(sv, terra::vect("POLYGON ((0 0, 10 0, 10 2, 0 2, 0 0))"))
+    sv$poly_ID[nrow(sv)] <- "rect"
+    m <- analyzeData(sv, imageFeatParam("morphology"))
+    ref <- vapply(seq_len(nrow(sv)), function(i) {
+        xy <- unique(terra::geom(sv[i])[, c("x", "y")])
+        ev <- eigen(stats::cov(xy), symmetric = TRUE)$values
+        sqrt(ev[1] / ev[2])
+    }, numeric(1))
+    expect_equal(unname(m[, "elongation"]), ref)
+    expect_gt(m["rect", "elongation"], 4)
 })
 
 test_that("an HDF5-backed timm result keeps its weights in the recipe", {
@@ -504,7 +533,7 @@ test_that("the timm worker gets the image's value range and the batch size", {
     local_mocked_bindings(.image_feat_timm_py = function(param, data,
             verbose = NULL) {
         got <<- data
-        n <- if (is.null(data$tiles)) nrow(data$coords) else
+        n <- if (is.null(data$tiles)) length(data$plan) else
             dim(data$tiles)[1L]
         matrix(0, n, 2L, dimnames = list(NULL, c("f1", "f2")))
     })

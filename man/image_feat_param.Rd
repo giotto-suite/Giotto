@@ -59,7 +59,7 @@ single channel is repeated, only the first three of more are used).}
 pixels square, read once each (default 2048).}
 \item{\code{name}}{short name of the model, used for the default feature
 type \code{"image_<name>"}.}
-\item{\code{h5_file}}{\code{"timm"} engines: write the embeddings to this HDF5
+\item{\code{h5_file}}{any tile engine: write the embeddings to this HDF5
 file (dataset \code{"embedding"}, float32, polygons x features, plus
 \code{"cell_ids"}) as they are computed, instead of returning them in
 memory. The result is an HDF5-backed \code{DelayedMatrix}: the

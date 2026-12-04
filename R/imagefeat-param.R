@@ -69,7 +69,7 @@
 #'     pixels square, read once each (default 2048).}
 #'   \item{`name`}{short name of the model, used for the default feature
 #'     type `"image_<name>"`.}
-#'   \item{`h5_file`}{`"timm"` engines: write the embeddings to this HDF5
+#'   \item{`h5_file`}{any tile engine: write the embeddings to this HDF5
 #'     file (dataset `"embedding"`, float32, polygons x features, plus
 #'     `"cell_ids"`) as they are computed, instead of returning them in
 #'     memory. The result is an HDF5-backed `DelayedMatrix`: the
@@ -192,11 +192,18 @@ imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
     new("morphologyImageFeatParam", param = list(...))
 }
 
+# defaults of the tile settings, shared by the tile params and
+# exportImageTiles(): 112 um tiles (UNI2-h's training field of view at
+# 0.5 um/px), model batches of 64 tiles, windows of 2048 px
+.image_tile_defaults <- list(tile_um = 112, batch_size = 64L,
+    block_px = 2048L)
+
 # shared tile settings
 .image_feat_param_tile <- function(p) {
-    p$tile_um <- as.numeric(p$tile_um %null% 112)
-    p$batch_size <- as.integer(p$batch_size %null% 64L)
-    p$block_px <- as.integer(p$block_px %null% 2048L)
+    d <- .image_tile_defaults
+    p$tile_um <- as.numeric(p$tile_um %null% d$tile_um)
+    p$batch_size <- as.integer(p$batch_size %null% d$batch_size)
+    p$block_px <- as.integer(p$block_px %null% d$block_px)
     checkmate::assert_number(p$tile_um, lower = 0)
     checkmate::assert_int(p$batch_size, lower = 1L)
     checkmate::assert_int(p$block_px, lower = 1L)
@@ -294,6 +301,20 @@ imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
     class(param)[[1L]]
 }
 
+# timm models: the library that provides them (a model's own paper is
+# named by its hub card)
+setMethod("methodCitation", "timmTileImageFeatParam", function(x, ...) {
+    utils::bibentry(
+        bibtype = "Misc",
+        author = "Ross Wightman",
+        title = "PyTorch Image Models",
+        year = 2019,
+        publisher = "GitHub",
+        doi = "10.5281/zenodo.4414861",
+        url = "https://github.com/huggingface/pytorch-image-models"
+    )
+})
+
 # the paper, shown once per session and listed by objCitations()
 setMethod("methodCitation", "uni2TileImageFeatParam", function(x, ...) {
     utils::bibentry(
@@ -354,10 +375,12 @@ setMethod("analyzeData",
     signature(x = "giottoLargeImage", param = "intensityImageFeatParam"),
     function(x, param, polygons, verbose = NULL, ...) {
         polygons <- .image_feat_polygons(polygons)
-        x <- .image_feat_channels(x, param$channels)
+        if (!is.null(param$channels)) {
+            x <- x[[imageLayerIndex(x, param$channels)]]
+        }
         ov <- calculateOverlap(polygons, x, name_overlap = ".image_feat",
             fun = param$fun, progress = isTRUE(verbose), verbose = FALSE)
-        dt <- ov@overlaps$intensity[[".image_feat"]][]
+        dt <- overlaps(ov, ".image_feat")[]
         ids <- polygons[]$poly_ID
         m <- as.matrix(dt[, -1L])
         m <- m[match(ids, dt$poly_ID), , drop = FALSE]
@@ -394,14 +417,7 @@ setMethod("analyzeData",
         if (!nzchar(terra::crs(x))) terra::crs(x) <- "local" # planar units
         area <- terra::expanse(x, transform = FALSE)
         perim <- terra::perim(x)
-        elong <- vapply(seq_len(nrow(x)), function(i) {
-            # vertices once each (a ring repeats its first at the end)
-            xy <- unique(terra::geom(x[i])[, c("x", "y"), drop = FALSE])
-            if (nrow(xy) < 3L) return(NA_real_)
-            ev <- eigen(stats::cov(xy), symmetric = TRUE,
-                only.values = TRUE)$values
-            sqrt(max(ev[1L], 0) / max(ev[2L], 1e-12))
-        }, numeric(1L))
+        elong <- .polygon_elongation(x)
         m <- cbind(area = area, perimeter = perim,
             circularity = 4 * pi * area / pmax(perim, 1e-12)^2,
             elongation = elong)
@@ -411,6 +427,23 @@ setMethod("analyzeData",
             method = "morphology", param = .image_feat_param_list(param)))
     }
 )
+
+# Elongation of each polygon: sqrt of the ratio of the eigenvalues of the
+# covariance of its vertices (each once; a ring repeats its first), from
+# one geometry table, NA below 3 vertices.
+.polygon_elongation <- function(x) {
+    g <- data.table::as.data.table(terra::geom(x)[, c("geom", "x", "y")])
+    g <- unique(g)
+    st <- g[, list(n = .N, sxx = stats::var(x), syy = stats::var(y),
+        sxy = stats::cov(x, y)), by = "geom"]
+    half_tr <- (st$sxx + st$syy) / 2
+    disc <- sqrt(pmax(half_tr^2 - (st$sxx * st$syy - st$sxy^2), 0))
+    e <- sqrt(pmax(half_tr + disc, 0) / pmax(half_tr - disc, 1e-12))
+    e[st$n < 3L] <- NA_real_
+    out <- rep(NA_real_, nrow(x))
+    out[st$geom] <- e
+    out
+}
 
 # analyzeData(<image>, tileImageFeatParam) ####
 # Dispatches on the VIRTUAL tile class: tiles and masks come from
@@ -428,26 +461,8 @@ setMethod("analyzeData",
         vmsg(.v = verbose, sprintf(paste(
             "[calculateImageFeatures] %d polygons, tiles of %d px",
             "(%.3g per px)"), length(ids), plan$tile_px, plan$um_per_px))
-        if (methods::is(param, "timmTileImageFeatParam")) {
-            # one Python worker cuts and embeds every tile (the model loads
-            # once); see .image_feat_timm_worker()
-            m <- .image_feat_timm_image(plan, param, ids = ids,
-                verbose = verbose)
-            # read before renaming: dimnames<- on an HDF5-backed
-            # DelayedMatrix returns a new object without them
-            weights <- attr(m, "weights")
-            py_versions <- attr(m, "py_versions")
-            rownames(m) <- ids
-            return(.image_feat_check_contract(m, ids, recipe = c(
-                .image_feat_recipe(param, x),
-                list(tile_um = param$tile_um, tile_px = plan$tile_px,
-                    weights = weights, py_versions = py_versions))))
-        }
-        if (!is.null(param$h5_file)) {
-            stop("[calculateImageFeatures] `h5_file` is for timm engines",
-                call. = FALSE)
-        }
-        m <- NULL
+        .image_feat_h5_check(param)
+        sink <- .image_feat_sink(ids, param$h5_file)
         imageTileApply(plan, batch_size = param$batch_size,
             block = param$block_px, FUN = function(k, tiles, masks) {
                 f <- analyzeData(tiles, param, masks = masks,
@@ -457,17 +472,108 @@ setMethod("analyzeData",
                         "return a polygons x features matrix with one row ",
                         "per tile.", call. = FALSE)
                 }
-                if (is.null(m)) {
-                    m <<- matrix(NA_real_, length(ids), ncol(f),
-                        dimnames = list(ids, colnames(f) %null%
-                            paste0("f", seq_len(ncol(f)))))
-                }
-                m[k, ] <<- f
+                sink$put(k, f)
                 invisible()
             })
+        m <- sink$result()
+        rownames(m) <- ids
         .image_feat_check_contract(m, ids, recipe = c(
             .image_feat_recipe(param, x),
             list(tile_um = param$tile_um, tile_px = plan$tile_px)))
+    }
+)
+
+# timm engines: one Python worker cuts and embeds every tile (the model
+# loads once); see .image_feat_timm_worker()
+#' @rdname image_feat_methods
+#' @export
+setMethod("analyzeData",
+    signature(x = "giottoLargeImage", param = "timmTileImageFeatParam"),
+    function(x, param, polygons, verbose = NULL, ...) {
+        polygons <- .image_feat_polygons(polygons)
+        ids <- polygons[]$poly_ID
+        plan <- imageTilePlan(x, polygons = polygons, tile_um = param$tile_um,
+            channels = param$channels, rgb = is.null(param$channels))
+        vmsg(.v = verbose, sprintf(paste(
+            "[calculateImageFeatures] %d polygons, tiles of %d px",
+            "(%.3g per px)"), length(ids), plan$tile_px, plan$um_per_px))
+        .image_feat_h5_check(param)
+        m <- .image_feat_timm_image(plan, param, ids = ids,
+            verbose = verbose)
+        # read before renaming: dimnames<- on an HDF5-backed
+        # DelayedMatrix returns a new object without them
+        weights <- attr(m, "weights")
+        py_versions <- attr(m, "py_versions")
+        rownames(m) <- ids
+        .image_feat_check_contract(m, ids, recipe = c(
+            .image_feat_recipe(param, x),
+            list(tile_um = param$tile_um, tile_px = plan$tile_px,
+                weights = weights, py_versions = py_versions)))
+    }
+)
+
+# An existing h5_file is replaced only with overwrite = TRUE
+.image_feat_h5_check <- function(param) {
+    if (!is.null(param$h5_file) && file.exists(param$h5_file)) {
+        if (!isTRUE(param$overwrite)) {
+            stop("[calculateImageFeatures] ", param$h5_file, " exists; use ",
+                "overwrite = TRUE", call. = FALSE)
+        }
+        unlink(param$h5_file)
+    }
+}
+
+# Where batches of features go: an in-memory matrix, or (h5_file) the same
+# HDF5 layout as the timm worker writes: dataset "embedding" (polygons x
+# features for row-major readers, float32) and "cell_ids". `put(k, f)` writes
+# rows `k`; `result()` gives polygons x features (HDF5-backed for a file).
+.image_feat_sink <- function(ids, h5_file = NULL) {
+    m <- NULL
+    n <- length(ids)
+    if (is.null(h5_file)) {
+        return(list(
+            put = function(k, f) {
+                if (is.null(m)) {
+                    m <<- matrix(NA_real_, n, ncol(f), dimnames = list(NULL,
+                        colnames(f) %null% paste0("f", seq_len(ncol(f)))))
+                }
+                m[k, ] <<- f
+            },
+            result = function() m
+        ))
+    }
+    package_check(c("rhdf5", "HDF5Array"), repository = c("Bioc", "Bioc"))
+    nm <- NULL
+    list(
+        put = function(k, f) {
+            if (is.null(nm)) {
+                nm <<- colnames(f) %null% paste0("f", seq_len(ncol(f)))
+                rhdf5::h5createFile(h5_file)
+                rhdf5::h5createDataset(h5_file, "embedding",
+                    dims = c(ncol(f), n), H5type = "H5T_IEEE_F32LE",
+                    chunk = c(ncol(f), min(n, 1024L)))
+                rhdf5::h5write(as.character(ids), h5_file, "cell_ids")
+            }
+            rhdf5::h5write(t(f), h5_file, "embedding",
+                index = list(NULL, as.integer(k)))
+        },
+        result = function() {
+            out <- t(HDF5Array::HDF5Array(h5_file, "embedding"))
+            colnames(out) <- nm
+            out
+        }
+    )
+}
+
+# analyzeData(<giotto>, morphologyImageFeatParam): no image ####
+#' @rdname image_feat_methods
+setMethod("analyzeData",
+    signature(x = "giotto", param = "morphologyImageFeatParam"),
+    function(x, param, spat_unit = NULL, verbose = NULL, ...) {
+        spat_unit <- set_default_spat_unit(gobject = x, spat_unit = spat_unit)
+        polys <- getPolygonInfo(x, name = spat_unit,
+            return_giottoPolygon = TRUE, verbose = FALSE)
+        analyzeData(polys, param, verbose = verbose, ...)
     }
 )
 
@@ -484,9 +590,6 @@ setMethod("analyzeData",
         spat_unit <- set_default_spat_unit(gobject = x, spat_unit = spat_unit)
         polys <- getPolygonInfo(x, name = spat_unit,
             return_giottoPolygon = TRUE, verbose = FALSE)
-        if (methods::is(param, "morphologyImageFeatParam")) {
-            return(analyzeData(polys, param, verbose = verbose, ...))
-        }
         if (is.null(image_name)) {
             stop("[calculateImageFeatures] method '",
                 .image_feat_method(param), "' needs an image_name.",
@@ -550,17 +653,10 @@ setMethod("analyzeData",
 # embed every tile of an imageTilePlan in one worker
 .image_feat_timm_image <- function(plan, param, ids = NULL,
     verbose = NULL) {
-    # the worker creates the file with h5py mode "w", which replaces it
-    if (!is.null(param$h5_file) && file.exists(param$h5_file) &&
-            !isTRUE(param$overwrite)) {
-        stop("[calculateImageFeatures] ", param$h5_file, " exists; use ",
-            "overwrite = TRUE", call. = FALSE)
-    }
     data <- list(
         h5_file = param$h5_file, ids = if (!is.null(param$h5_file)) ids,
-        raster = .image_feat_raster_spec(plan$raster),
-        coords = plan$plan$coords,
-        tile_px = plan$tile_px,
+        raster = tilework::rasterSpec(plan$raster),
+        plan = plan$plan,
         polygons = if (!is.null(plan$polygons)) terra::wrap(plan$polygons),
         lyr = plan$lyr, fill = plan$fill,
         value_range = plan$value_range %null% imageValueRange(plan$raster),
@@ -594,36 +690,15 @@ setMethod("analyzeData",
     out
 }
 
-# How a worker reopens `r` exactly as it is here: the files with the
-# orientation they were opened with (terra flips an image without
-# georeferencing unless noflip = TRUE), the layers in use and the extent.
-# In-memory rasters travel packed.
-.image_feat_raster_spec <- function(r) {
-    src <- terra::sources(r, bands = TRUE)
-    if (any(!nzchar(src$source))) return(list(packed = terra::wrap(r)))
-    files <- unique(src$source)
-    flip_sid <- terra::is.flipped(r)
-    flip_lyr <- if (length(flip_sid) == max(src$sid)) flip_sid[src$sid] else
-        rep(any(flip_sid), nrow(src))
-    noflip <- !vapply(files, function(f) any(flip_lyr[src$source == f]),
-        logical(1L), USE.NAMES = FALSE)
-    nl <- vapply(seq_along(files), function(k) {
-        terra::nlyr(terra::rast(files[[k]], noflip = noflip[[k]]))
-    }, numeric(1L))
-    offset <- cumsum(c(0, utils::head(nl, -1L)))
-    list(files = files, noflip = noflip,
-        lyr = as.integer(offset[match(src$source, files)] + src$bands),
-        ext = as.vector(terra::ext(r)))
-}
-
 # Runs in the worker. Self-contained (py_run(package = FALSE)): it uses only
 # terra, tilework and reticulate. Loading Giotto would load data.table,
 # whose OpenMP runtime crashes PyTorch. Two modes: `tiles` (+ `masks`) given,
-# or an image (`raster`, `coords`, ...) whose tiles are cut here with
-# tilework, as GiottoClass::imageTileApply() does.
+# or an image (`raster`, a tilework::rasterSpec(), and its pointTilePlan
+# `plan`) whose tiles are cut here with tilework::pointTileApply(), the
+# same function GiottoClass::imageTileApply() runs on.
 .image_feat_timm_worker <- function(module_dir, model, model_args, device,
         threads, input_px, mean, std, pooling, tiles = NULL, masks = NULL,
-        raster = NULL, coords = NULL, tile_px = NULL, polygons = NULL,
+        raster = NULL, plan = NULL, polygons = NULL,
         lyr = NULL, fill = 255L, value_range = NULL, batch_size = 64L,
         block = 2048L,
         checkpoint = NULL, strict = TRUE, revision = NULL, h5_file = NULL,
@@ -683,39 +758,18 @@ setMethod("analyzeData",
         return(out)
     }
 
-    r <- if (!is.null(raster$packed)) terra::unwrap(raster$packed) else {
-        rl <- lapply(seq_along(raster$files), function(k) {
-            terra::rast(raster$files[[k]], noflip = raster$noflip[[k]])
-        })
-        r <- if (length(rl) == 1L) rl[[1L]] else terra::rast(rl)
-        r <- r[[raster$lyr]]
-        terra::ext(r) <- raster$ext
-        r
-    }
-    plan <- tilework::pointTilePlan(input = "spatial", output = "pixel",
-        coords = coords, width = tile_px, height = tile_px)
-    plan$rast_dims <- dim(r)[1:2]
-    plan$extent <- terra::ext(r)
-    tg <- tilework::blockGroup(plan, block = block, raster = r)
-    token <- function(x) {
-        methods::new(methods::getClass("token",
-            where = asNamespace("tilework")), data = x)
-    }
+    r <- tilework::rasterFromSpec(raster)
+    n <- length(plan)
     out <- NULL
-    a <- list(token(r), tiles = tg, merge_read = TRUE,
-        batch_size = batch_size,
-        # outside pixels read as NA and get the fill after rescaling
-        get_params_x = list(lyr = lyr, fill = NA),
-        parallel_params = list(method = "sequential"))
     if (is.null(h5_file)) {
         keep <- function(f, k) {
-            if (is.null(out)) out <<- matrix(NA_real_, nrow(coords), ncol(f))
+            if (is.null(out)) out <<- matrix(NA_real_, n, ncol(f))
             out[k, ] <<- f
             NULL
         }
     } else {
         # embeddings go from Python straight to the file, never through R
-        py$h5_open(h5_file, nrow(coords), ids = ids)
+        py$h5_open(h5_file, n, ids = ids)
         on.exit(py$h5_close(h5_file), add = TRUE)
         embed <- function(t, m, rescale) list(t = t, m = m)
         keep <- function(f, k) {
@@ -725,18 +779,12 @@ setMethod("analyzeData",
             NULL
         }
     }
-    if (is.null(polygons)) {
-        a$FUN <- function(tl, .I) keep(embed(tl, NULL, TRUE), .I)
-    } else {
-        a$y <- token(terra::unwrap(polygons))
-        a$get_params_y <- list(field = ".idx", background = 0L)
-        # labels hold polygon indices; `.I` recycles over the first (tile)
-        # dimension, giving each tile its own polygon's mask
-        a$FUN <- function(tl, lab, .I) {
-            keep(embed(tl, lab == .I, TRUE), .I)
-        }
-    }
-    do.call(tilework::tileApply, a)
+    # outside pixels read as NA and get the fill after rescaling
+    tilework::pointTileApply(r, plan,
+        FUN = function(tiles, masks, i) keep(embed(tiles, masks, TRUE), i),
+        y = if (is.null(polygons)) NULL else terra::unwrap(polygons),
+        field = ".idx", lyr = lyr, fill = NA, batch_size = batch_size,
+        block = block)
     if (!is.null(h5_file)) {
         py$h5_close(h5_file)
         out <- list(h5_file = h5_file)
@@ -759,31 +807,6 @@ setMethod("analyzeData",
     polygons
 }
 
-# Keep only `channels` (names or indices) of the image's raster; the other
-# slots (extent, affine) stay valid and nothing is resampled. Layers without
-# unique names get channel_<i>.
-.image_feat_channels <- function(img, channels = NULL) {
-    r <- img[]
-    nms <- names(r)
-    if (is.null(nms) || anyDuplicated(nms) || !all(nzchar(nms))) {
-        nms <- sprintf("channel_%d", seq_len(terra::nlyr(r)))
-        names(r) <- nms
-    }
-    if (!is.null(channels)) {
-        idx <- if (is.numeric(channels)) as.integer(channels) else
-            match(channels, nms)
-        bad <- is.na(idx) | idx < 1L | idx > length(nms)
-        if (any(bad)) {
-            stop("[calculateImageFeatures] channels not in the image: ",
-                toString(channels[bad]), ". It has: ", toString(nms),
-                call. = FALSE)
-        }
-        r <- r[[idx]]
-    }
-    img@raster_object <- r
-    img
-}
-
 # the param's settings for the recipe; functions (a custom model) are left
 # out, since a stored closure would carry its whole environment
 .image_feat_param_list <- function(param) {
@@ -796,7 +819,7 @@ setMethod("analyzeData",
         param = .image_feat_param_list(param),
         image_class = class(img)[[1L]], channels = names(img[]),
         um_per_px = pixelSize(img))
-    if (inherits(img, "giottoAffineImage")) rec$affine <- img@affine$affine
+    if (inherits(img, "giottoAffineImage")) rec$affine <- affine(img)[]
     rec
 }
 

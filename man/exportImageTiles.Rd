@@ -9,14 +9,14 @@ exportImageTiles(
   spat_unit = NULL,
   image_name,
   file,
-  tile_um = 112,
+  tile_um = NULL,
   channels = NULL,
   labels = NULL,
   feat_type = NULL,
   cell_ids = NULL,
   mask = TRUE,
-  batch_size = 64L,
-  block_px = 2048L,
+  batch_size = NULL,
+  block_px = NULL,
   compression = 4L,
   overwrite = FALSE,
   verbose = NULL
@@ -31,7 +31,8 @@ exportImageTiles(
 
 \item{file}{character. Path of the \code{.h5} file to write.}
 
-\item{tile_um}{numeric. Tile side, in the polygons' units (microns).}
+\item{tile_um}{numeric. Tile side, in the polygons' units (microns).
+\code{NULL}: 112, as for \code{\link[=calculateImageEmbedding]{calculateImageEmbedding()}}.}
 
 \item{channels}{image layers (names or indices). \code{NULL} (default): the
 image as RGB (a single channel is repeated, only the first three of
@@ -51,10 +52,10 @@ columns (default: the object's default for \code{spat_unit}), e.g.
 
 \item{mask}{logical. Write the masks.}
 
-\item{batch_size}{integer. Tiles cut per batch.}
+\item{batch_size}{integer. Tiles cut per batch. \code{NULL}: 64.}
 
 \item{block_px}{integer. Tiles whose centres fall in one \code{block_px}
-square are cut from one window read.}
+square are cut from one window read. \code{NULL}: 2048.}
 
 \item{compression}{integer 0-9. gzip level of the tile and mask
 datasets.}
