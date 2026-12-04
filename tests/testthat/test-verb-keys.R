@@ -34,8 +34,11 @@ test_that("clusterData takes its input as a key; old selectors alias it", {
     by_old <- clusterData(g, p, what = "dimension_reduction",
         output = "data.table")
     expect_identical(by_key, by_old)
-    expect_error(clusterData(g, p, key = "@expression/rna/normalized/",
-        expression_values = "raw"), "not both")
+    # the call's selector wins over a key
+    set.seed(1)
+    by_both <- clusterData(g, p, key = "@expression/rna/normalized/",
+        what = "dimension_reduction", output = "data.table")
+    expect_identical(by_both, by_key)
 
     leiden <- clusterParam("leiden_igraph")
     set.seed(1)

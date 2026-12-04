@@ -621,17 +621,13 @@ setMethod("clusterData", signature("gAny", "NNClusParam"), function(x, param,
     return(x)
 })
 
-# The input of an object-level clusterData() (adr/0013): `key`, else the key
-# the deprecated selectors in `old` describe, else the method's default.
-# Passing both is an error; a selector warns once as deprecated.
+# The input of an object-level clusterData() (adr/0013): the key the
+# deprecated selectors in `old` describe, else `key`, else the method's
+# default. A key loses to whatever the call says beside it, being possibly
+# stale; a selector warns once as deprecated.
 .cluster_input_key <- function(key, old, build, default) {
     old <- old[!vapply(old, is.null, logical(1L))]
     if (length(old) == 0L) return(if (is.null(key)) default else gkey(key))
-    if (!is.null(key)) {
-        stop("[clusterData] pass `key`, or the deprecated ",
-            paste(sprintf("`%s`", names(old)), collapse = ", "), ", not both",
-            call. = FALSE)
-    }
     deprecate_soft("4.3.10", sprintf("clusterData(%s = )", names(old)[[1L]]),
         "clusterData(key = )")
     build(old)
