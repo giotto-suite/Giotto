@@ -359,7 +359,12 @@ spatialAutoCor <- function(gobject,
         .param_route(param, "spatAutoCorParam", "analyzeData",
             fn = "spatialAutoCor",
             ignored = c("method", "null", "covariate")[
-                !c(missing(method), missing(null), missing(covariate))])
+                !c(missing(method), missing(null), missing(covariate))],
+            forwarded = c(
+                c("expression_values", "spatial_network_name", "feats")[
+                    c(!is.null(expression_values),
+                        !missing(spatial_network_name), !is.null(feats))],
+                names(list(...))))
         args <- list(gobject, param, spat_unit = spat_unit,
             feat_type = feat_type, spatial_network_name = spatial_network_name,
             feats = feats, ...)

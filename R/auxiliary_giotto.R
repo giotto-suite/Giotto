@@ -977,11 +977,14 @@ findNetworkNeighbors <- function(gobject,
 # - the engine has a `verb` method on a giotto object, which reads its own
 #   inputs (an engine from another package without one runs through its own
 #   wrapper);
-# - the command's own settings that `param` replaces are named when given.
+# - the command's own settings that `param` replaces are named when given;
+# - inputs the user gave (`forwarded`) that the engine's giotto method does
+#   not take are named too, rather than vanishing into its `...`.
 # A new task command with `param =` calls this before dispatching.
 #' @keywords internal
 #' @noRd
-.param_route <- function(param, family, verb, fn, ignored = character()) {
+.param_route <- function(param, family, verb, fn, ignored = character(),
+    forwarded = character()) {
     if (!methods::is(param, family)) {
         stop(sprintf("[%s] `param` must be a %s engine (see ?%s)", fn, family,
             paste0("`", family, "-class`")), call. = FALSE)
@@ -996,6 +999,12 @@ findNetworkNeighbors <- function(gobject,
     if (length(ignored)) {
         message(sprintf("[%s] `param` is given; ignoring %s.", fn,
             paste0("`", ignored, "`", collapse = ", ")))
+    }
+    unused <- setdiff(forwarded,
+        names(formals(methods::unRematchDefinition(m))))
+    if (length(unused)) {
+        message(sprintf("[%s] %s does not use %s; ignoring it.", fn,
+            class(param)[[1L]], paste0("`", unused, "`", collapse = ", ")))
     }
     invisible(param)
 }

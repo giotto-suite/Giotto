@@ -278,3 +278,29 @@ test_that("HMRF wrappers return the results with return_gobject = FALSE", {
     # nothing was written to the object
     expect_false("hmrf_k4_b2" %in% names(pDataDT(g)))
 })
+
+test_that("findSpatialDomains(param = ) names inputs the engine does not take", {
+    skip_if_not_installed("GiottoData")
+    g <- GiottoData::loadGiottoMini("visium")
+    # an engine whose giotto method reads only a dimension reduction
+    setClass("toyDomainParam", contains = "spatialDomainParam",
+        where = globalenv())
+    setMethod("clusterData", signature("giotto", "toyDomainParam"),
+        function(x, param, spat_unit = NULL, feat_type = NULL,
+            dim_reduction_to_use = NULL, ...) {
+            ids <- spatIDs(x)
+            data.table::data.table(cell_ID = ids,
+                cluster = rep_len(1:2, length(ids)))
+        }, where = globalenv())
+    on.exit({
+        removeMethod("clusterData", signature("giotto", "toyDomainParam"),
+            where = globalenv())
+        removeClass("toyDomainParam", where = globalenv())
+    }, add = TRUE)
+    p <- new("toyDomainParam", param = list())
+    expect_message(findSpatialDomains(g, param = p,
+        feats_to_use = head(featIDs(g), 5), return_gobject = FALSE),
+        "toyDomainParam does not use `feats_to_use`; ignoring it")
+    expect_no_message(findSpatialDomains(g, param = p,
+        dim_reduction_to_use = "pca", return_gobject = FALSE))
+})

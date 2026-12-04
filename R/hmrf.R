@@ -279,8 +279,8 @@ setMethod("clusterData", signature("giotto", "hmrfParam"),
     spatial_network_name = NULL, ...) {
         dim_reduction_to_use <- .hmrf_input(dim_reduction_to_use,
             spat_enr_name, feats_to_use, fn = "clusterData")
-        if (is.null(param@param$zscore)) {
-            param@param$zscore <- .hmrf_zscore(NULL, spat_enr_name,
+        if (is.null(param$zscore)) {
+            param$zscore <- .hmrf_zscore(NULL, spat_enr_name,
                 dim_reduction_to_use)
         }
         .hmrf_engine_check()
@@ -305,14 +305,17 @@ setMethod("clusterData", signature("giotto", "hmrfParam"),
 .spatial_domains_param <- function(gobject, param, ignored, spat_unit,
     feat_type, feats_to_use, dim_reduction_to_use, dim_reduction_name,
     spat_enr_name, ...) {
-    .param_route(param, "spatialDomainParam", "clusterData",
-        fn = "findSpatialDomains", ignored = ignored)
     args <- list(spat_unit = spat_unit, feat_type = feat_type,
         feats_to_use = feats_to_use,
         dim_reduction_to_use = dim_reduction_to_use,
         dim_reduction_name = dim_reduction_name,
         spat_enr_name = spat_enr_name)
     args <- args[!vapply(args, is.null, logical(1L))]
+    # the inputs the user chose (spat_unit and feat_type are always set)
+    .param_route(param, "spatialDomainParam", "clusterData",
+        fn = "findSpatialDomains", ignored = ignored,
+        forwarded = setdiff(c(names(args), names(list(...))),
+            c("spat_unit", "feat_type")))
     do.call(clusterData, c(list(gobject, param), args, list(...)))
 }
 

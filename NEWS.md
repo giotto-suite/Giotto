@@ -1,6 +1,6 @@
-# Giotto 4.3.10 (in development)
+# Giotto 4.3.11 (in development)
 
-Requires GiottoClass 0.8.6 (with the `spatialDomainParam` family).
+Requires GiottoClass 0.8.6 (with the Param family classes).
 
 ## breaking changes
 - HMRF's input defaults to the stored PCA in `runHMRF()`,
@@ -13,6 +13,50 @@ Requires GiottoClass 0.8.6 (with the `spatialDomainParam` family).
 - `analyzeData(<giotto>, <spatAutoCorParam>)` always returns the result
   table; its `return_gobject` argument is removed. Use `spatialAutoCor()`,
   which writes the results to the feature metadata as before.
+
+## changes
+- `spatCellCellcom(param = )` stops with a clear message for an engine
+  that has no `giotto` method (such as CellChat, which runs through
+  `runCellChat()` in GiottoConnect).
+- The virtual `markersParam` and `cccParam` family classes are now defined
+  in GiottoClass too. The `giotto` method of `analyzeData()` for
+  cell-cell communication is set on `lrmapCccParam`, the lrmap engine,
+  rather than on the family.
+- `findSpatialDomains()` takes `param =`: an engine of the spatial domain
+  family (`GiottoClass::spatialDomainParam`), also from other packages:
+  `hmrfParam()` or `GiottoConnect::bayesspaceParam()`. `hmrfParam` extends
+  this family instead of `bluster::BlusterParam`, whose methods cluster the
+  rows of a matrix without the spatial context; k-means or Leiden run through
+  `clusterData()` and `doLeidenCluster()`. `clusterData()` has a `giotto`
+  method for `hmrfParam` that reads its input and spatial network, shared
+  with `runHMRF()`.
+- `runHMRF()` and `findSpatialDomains()` gain `return_gobject` (default
+  `TRUE`), like the other wrappers: `FALSE` returns the domains (for
+  `runHMRF()`, one table per setting) without writing them.
+- The `param =` routes of `spatialAutoCor()`, `findSpatialDomains()` and
+  `spatCellCellcom()` share their checks: the engine must belong to the
+  command's family and have a method for a `giotto` object, and inputs
+  given to the command that the engine's method does not take are named
+  as ignored.
+- `spatialAutoCor()` records its step and Param in the history when it
+  writes to the object, so engines' citations show in `objCitations()`.
+  `analyzeData(<giotto>, <spatAutoCorParam>)` stops when given
+  `return_gobject`, pointing to `spatialAutoCor()`.
+- `spatialAutoCor()` takes `param =`: any engine of the spatial
+  autocorrelation family, also from other packages
+  (`spatialAutoCor(g, param = GiottoConnect::nnsvgParam())`). Its
+  `expression_values` default is now `NULL`, which means `"normalized"` for
+  `method` (as before) and the engine's own default for `param`.
+- The virtual `spatAutoCorParam` family class is now defined in GiottoClass,
+  so other packages can add engines to it. `moranParam`, `gearyParam` and
+  `binSpectParam` stay here and work as before; their `analyzeData()`
+  methods are set on each engine rather than on the family.
+
+# Giotto 4.3.10
+
+Requires GiottoClass 0.8.0.
+
+## breaking changes
 - The ONTraC v1 functions are removed: `installGiottoONTraCEnvironment()`,
   `getONTraCv1Input()`, `runONTraCV1()` and `loadOntraCResults()`. Use
   `GiottoConnect::runONTraC()`, which installs ONTraC on first use and stores
@@ -195,40 +239,6 @@ Requires GiottoClass 0.8.6 (with the `spatialDomainParam` family).
   metadata columns to load (ignored with a warning without one).
 
 ## changes
-- `spatCellCellcom(param = )` stops with a clear message for an engine
-  that has no `giotto` method (such as CellChat, which runs through
-  `runCellChat()` in GiottoConnect).
-- The virtual `markersParam` and `cccParam` family classes are now defined
-  in GiottoClass too. The `giotto` method of `analyzeData()` for
-  cell-cell communication is set on `lrmapCccParam`, the lrmap engine,
-  rather than on the family.
-- `findSpatialDomains()` takes `param =`: an engine of the spatial domain
-  family (`GiottoClass::spatialDomainParam`), also from other packages:
-  `hmrfParam()` or `GiottoConnect::bayesspaceParam()`. `hmrfParam` extends
-  this family instead of `bluster::BlusterParam`, whose methods cluster the
-  rows of a matrix without the spatial context; k-means or Leiden run through
-  `clusterData()` and `doLeidenCluster()`. `clusterData()` has a `giotto`
-  method for `hmrfParam` that reads its input and spatial network, shared
-  with `runHMRF()`.
-- `runHMRF()` and `findSpatialDomains()` gain `return_gobject` (default
-  `TRUE`), like the other wrappers: `FALSE` returns the domains (for
-  `runHMRF()`, one table per setting) without writing them.
-- The `param =` routes of `spatialAutoCor()`, `findSpatialDomains()` and
-  `spatCellCellcom()` share their checks: the engine must belong to the
-  command's family and have a method for a `giotto` object.
-- `spatialAutoCor()` records its step and Param in the history when it
-  writes to the object, so engines' citations show in `objCitations()`.
-  `analyzeData(<giotto>, <spatAutoCorParam>)` stops when given
-  `return_gobject`, pointing to `spatialAutoCor()`.
-- `spatialAutoCor()` takes `param =`: any engine of the spatial
-  autocorrelation family, also from other packages
-  (`spatialAutoCor(g, param = GiottoConnect::nnsvgParam())`). Its
-  `expression_values` default is now `NULL`, which means `"normalized"` for
-  `method` (as before) and the engine's own default for `param`.
-- The virtual `spatAutoCorParam` family class is now defined in GiottoClass,
-  so other packages can add engines to it. `moranParam`, `gearyParam` and
-  `binSpectParam` stay here and work as before; their `analyzeData()`
-  methods are set on each engine rather than on the family.
 - `findSpatialDomains(method = "hmrf")` fits the input it is given and
   stops with the steps when there is none, instead of falling back to the
   HVFs or all features. The recommended input is made beforehand: spatially
