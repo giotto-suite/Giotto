@@ -107,7 +107,8 @@ Requires GiottoClass 0.8.0.
   expression as an HDF5-backed `DelayedMatrix` that `runPCA()` and other
   functions read in blocks. With GiottoDisk installed, `runPCA()` (method
   `"auto"`) uses GiottoDisk's gram-eigen PCA on such dense on-disk
-  matrices: two block passes instead of one per Lanczos iteration. timm params gain `revision` (pin hub weights to
+  matrices (GiottoDisk registers that routing for `DelayedArray`): two
+  block passes instead of one per Lanczos iteration. timm params gain `revision` (pin hub weights to
   a commit, branch or tag; also for timm names whose weights are on the
   hub) and `checkpoint` (a local weights file, e.g. a fine-tuned model,
   with `checkpoint_strict`). The weights used (hub commit, checkpoint
