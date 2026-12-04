@@ -137,8 +137,13 @@ setMethod("reduceData",
         knobs <- as.list(param@param)
         knobs$method  <- NULL   # auto sentinel; concrete factory sets it
         knobs$dry_run <- NULL   # not a concrete-flavor arg
-        resolved <- do.call(pcaParam,
-            c(list(method = "irlba"), knobs))
+        resolved <- if (.pca_use_gram(x, param)) {
+            # dense on-disk matrix: two block passes instead of one per
+            # Lanczos iteration (GiottoDisk's gram-eigen PCA)
+            do.call(GiottoDisk::gramEigenPcaParam, knobs)
+        } else {
+            do.call(pcaParam, c(list(method = "irlba"), knobs))
+        }
         if (isTRUE(param$dry_run)) return(resolved)
         reduceData(x, resolved, ...)
     }
@@ -163,6 +168,21 @@ setMethod("reduceData",
     }
 )
 
+
+# A dense DelayedArray (an HDF5-backed image embedding) is read in blocks
+# twice by GiottoDisk's gram-eigen PCA, where irlba would read it once per
+# iteration. Taken when GiottoDisk is installed and the features x features
+# gram fits `giottodisk.pca_auto_budget_gb` (default 5 GB, as for parquet
+# stores).
+.pca_use_gram <- function(x, param) {
+    if (!inherits(x, "DelayedArray")) return(FALSE)
+    if (DelayedArray::is_sparse(x)) return(FALSE)
+    if (!requireNamespace("GiottoDisk", quietly = TRUE)) return(FALSE)
+    p <- if (is.null(param$feats_to_use)) nrow(x) else
+        length(param$feats_to_use)
+    budget <- getOption("giottodisk.pca_auto_budget_gb", 5)
+    as.numeric(p)^2 * 8 < budget * 1e9
+}
 
 # ---- Default methods on allMatrix ------------------------------------------
 # Wraps the existing .run_pca_biocsingular helper. Returns a list with the

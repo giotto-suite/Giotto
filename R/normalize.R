@@ -989,32 +989,8 @@ setMethod("processData",
 )
 
 # * giottoLargeImage ####
-
-# TODO make these delayed operations
-
-#' @rdname processData
-setMethod("processData",
-    signature(x = "giottoLargeImage", param = "list"),
-    function(x, param, name = NULL, ...) {
-        x[] <- processData(x[], param, ...)
-        if (!is.null(name)) {
-            objName(x) <- name
-        }
-        x
-    }
-)
-
-#' @rdname processData
-setMethod("processData",
-    signature(x = "giottoLargeImage", param = "processParam"),
-    function(x, param, name = NULL, ...) {
-        x[] <- processData(x[], param, ...)
-        if (!is.null(name)) {
-            objName(x) <- name
-        }
-        x
-    }
-)
+# processData() on images streams through tilework: see
+# image-process-param.R
 
 # * exprObj ####
 

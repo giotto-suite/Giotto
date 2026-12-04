@@ -94,6 +94,14 @@ Requires GiottoClass 0.8.0.
   budget, the streaming engine otherwise (`dry_run = TRUE` shows the
   choice). `runNMF()` is a thin wrapper over it, with
   `method = "auto"` by default: in-memory results are unchanged.
+- `exportImageTiles()` writes training data for image models: a tile
+  centred on each polygon, its mask, centroids and labels (cell metadata
+  columns, or data.frames and matrices such as cell type proportions) to one
+  HDF5 file laid out for Python readers (`tiles` is `(n, h, w, c)`, `uint8`
+  or `uint16` for integer images), with the image, tile size, pixel size and
+  package versions as attributes. The tiles are the ones
+  `calculateImageEmbedding()` embeds, cut in batches with one image read per
+  block of tiles.
 - `filterParam("variance")` removes features without variance across cells
   (or with variance up to `min_var`) and keeps every cell. `filterGiotto()`
   takes it through a new `param` argument, which replaces the detection
@@ -106,6 +114,62 @@ Requires GiottoClass 0.8.0.
   gene as `count`. It cannot be combined with `load_binpoints`. With
   `backend =` it needs a GiottoDisk whose Stereo-seq reader takes
   `load_transcripts`.
+- Image embeddings at scale and with traceable weights:
+  `calculateImageEmbedding(h5_file = )` (or `imageFeatParam(h5_file = )`
+  for timm engines) writes the embeddings to an HDF5 file (float32) as the
+  Python worker computes them, never through R's memory, and stores the
+  expression as an HDF5-backed `DelayedMatrix` that `runPCA()` and other
+  functions read in blocks. With GiottoDisk installed, `runPCA()` (method
+  `"auto"`) uses GiottoDisk's gram-eigen PCA on such dense on-disk
+  matrices: two block passes instead of one per Lanczos iteration. timm params gain `revision` (pin hub weights to
+  a commit, branch or tag; also for timm names whose weights are on the
+  hub) and `checkpoint` (a local weights file, e.g. a fine-tuned model,
+  with `checkpoint_strict`). The weights used (hub commit, checkpoint
+  sha256, parameter count, timm version) are recorded in the recipe
+  (`misc$weights`) and the object history.
+- Image processing out of core: `processImages()` (and `processData()` on a
+  `giottoLargeImage`) runs pixel operations as one fused pass through
+  tilework's `rasterApply()` (each block read and written once, halos with
+  replicated edges, global statistics passes, so results do not depend on
+  the tiling) and stores a new file-backed image in the same frame, with
+  the steps recorded in its `imageMetadata()` history. `imageProcessParam()`
+  methods: `"af_subtract"` (autofluorescence subtraction, ratios given or
+  from channel exposure times), `"select"`, `"percentile_stretch"` (exact
+  global percentiles), `"gamma"`, `"gaussian"`, `"median"`, `"tophat"`
+  (background subtraction, cost independent of the radius), `"clahe"`
+  (seamless), `"reinhard"` (H&E stain normalisation to a reference image)
+  and `"deconvolve"` (H&E/DAB colour deconvolution), plus `"custom"`
+  kernels. The kernels are ported from the mifr multiplex IF prototype.
+  `asPixelOp()` turns a param into its pixel operation, so other packages
+  can add methods. The pixel params `normParam("arcsinh")`,
+  `thresholdParam("binarize")` and `thresholdParam("minmax")` stream the
+  same way (they ran in memory before). Requires tilework >= 1.0.0.9005.
+- Image features of polygons (cells, nuclei, `tessellate()` tiles) from a
+  `giottoLargeImage` or `giottoAffineImage`, stored as the expression of
+  the spatial unit (`feat_type = "image_<method>"`), ready for `runPCA()`,
+  clustering, `runWNN()` or `runNucleusDeconv()`:
+  `calculateImageIntensity()` (coverage-weighted statistic per channel
+  through `calculateOverlap()`, any number of channels),
+  `calculateMorphology()` (area, perimeter, circularity, elongation in
+  microns) and `calculateImageEmbedding()` (a model on tiles centred on
+  each polygon, pooled over its mask: any model the Python package `timm`
+  builds, such as Hugging Face pathology models, with `"uni2"` (UNI2-h) as
+  a preset; an R function of the tiles and masks; or a tile param from
+  another package, since each engine is an `analyzeData()` method on the
+  tile array), with `calculateImageFeatures()` as the umbrella. timm models
+  run through `GiottoUtils::py_run()`: one worker per image reads the
+  tiles with tilework and loads the model once, in an environment (`torch`,
+  `timm`, `pillow`) built on first use, or an own Python via `python_env` /
+  `options(giotto.py_python = list(timm = ))`; the versions used are kept
+  in the object's history.
+  Each method is an `imageFeatParam()` with `analyzeData()` methods on
+  plain images and polygons (no giotto object needed) and on a giotto
+  object. Tiles come from `GiottoClass::imageTilePlan()` (tilework); affine
+  images are read through their transform without resampling, and the
+  pixel size comes from the image (`GiottoClass::pixelSize()`). The recipe
+  (method, parameters, image, channels, pixel size, transform) is kept with
+  the features and the param in the object's history. Adds the polygons'
+  centroids as spatial locations when the unit has none.
 - `runHMRF()` and `runNeighborhoodPCA()` declare their papers
   (`methodCitation()`; Zhu et al. 2018 and BANKSY, Singhal et al. 2024): the
   citation is shown once per session and `objCitations()` lists it.
