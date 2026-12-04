@@ -110,3 +110,24 @@ test_that("matrix labels, subsets and value types", {
         image_name = "he", file = tempfile(fileext = ".h5"), tile_um = 10,
         labels = "nope"), "not cell metadata")
 })
+
+test_that("labels are read from the metadata of the given feat_type", {
+    x <- .export_fixture()
+    g <- setGiotto(x$g, createExprObj(matrix(1, 2, 5,
+        dimnames = list(c("f1", "f2"), x$ids)), name = "raw",
+        spat_unit = "cell", feat_type = "image_emb", provenance = "cell"),
+        verbose = FALSE)
+    g <- addCellMetadata(g, spat_unit = "cell", feat_type = "image_emb",
+        new_metadata = data.table::data.table(cell_ID = x$ids,
+            img_clus = c(1L, 2L, 1L, 3L, 2L)), by_column = TRUE,
+        column_cell_ID = "cell_ID")
+    f <- tempfile(fileext = ".h5")
+    expect_error(exportImageTiles(g, spat_unit = "cell", image_name = "he",
+        file = f, tile_um = 10, labels = "img_clus"), "img_clus")
+    man <- exportImageTiles(g, spat_unit = "cell", image_name = "he",
+        file = f, tile_um = 10, labels = "img_clus", feat_type = "image_emb")
+    expect_equal(man$img_clus, c(1L, 2L, 1L, 3L, 2L))
+    expect_equal(as.vector(rhdf5::h5read(f, "labels/img_clus")),
+        c(1L, 2L, 1L, 3L, 2L))
+    rhdf5::h5closeAll()
+})

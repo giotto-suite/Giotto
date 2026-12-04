@@ -12,6 +12,7 @@ exportImageTiles(
   tile_um = 112,
   channels = NULL,
   labels = NULL,
+  feat_type = NULL,
   cell_ids = NULL,
   mask = TRUE,
   batch_size = 64L,
@@ -41,6 +42,10 @@ of cell metadata columns of \code{spat_unit}, a data.frame with a \code{cell_ID}
 column (its other columns are the labels), or a named list of such
 data.frames and numeric matrices with cell IDs as row names (stored as
 \verb{(n, k)}). Polygons without a label get \code{NA}.}
+
+\item{feat_type}{feature type whose cell metadata holds the \code{labels}
+columns (default: the object's default for \code{spat_unit}), e.g.
+\code{"image_uni2"} for clusters of an image embedding.}
 
 \item{cell_ids}{character. Polygons to export (default all).}
 
