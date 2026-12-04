@@ -3,6 +3,8 @@
 \name{processData}
 \alias{processData}
 \alias{processData,ANY,list-method}
+\alias{processData,gAny,processParam-method}
+\alias{processData,gAny,list-method}
 \alias{processData,giottoLargeImage,list-method}
 \alias{processData,giottoLargeImage,processParam-method}
 \alias{processData,exprObj,list-method}
@@ -14,6 +16,28 @@
 \title{Composable Data Processing}
 \usage{
 \S4method{processData}{ANY,list}(x, param, ...)
+
+\S4method{processData}{gAny,processParam}(
+  x,
+  param,
+  key = NULL,
+  name = NULL,
+  spat_unit = NULL,
+  feat_type = NULL,
+  return_gobject = TRUE,
+  ...
+)
+
+\S4method{processData}{gAny,list}(
+  x,
+  param,
+  key = NULL,
+  name = NULL,
+  spat_unit = NULL,
+  feat_type = NULL,
+  return_gobject = TRUE,
+  ...
+)
 
 \S4method{processData}{giottoLargeImage,list}(x, param, name = NULL, ...)
 
@@ -40,6 +64,10 @@ as a pipeline.}
 
 \item{\dots}{additional params to pass}
 
+\item{key}{[GiottoClass::gkey()], or its string form, naming the input on
+a `giotto` object. `NULL` (default) is the `raw` expression. Keys it
+leaves out come from `spat_unit` and `feat_type`}
+
 \item{name}{character (optional). \link[GiottoClass:giotto_schema]{Object name}
 to assign to the output. Default \code{name} changes based on \code{param} input:
 \itemize{
@@ -49,15 +77,23 @@ to assign to the output. Default \code{name} changes based on \code{param} input
 \item when \code{param} is \code{osmFISHNormParam}: \code{name = "custom"}
 \item when \code{param} is \code{pearsonResidNormParam}: \code{name = "scaled"}
 }}
+
+\item{spat_unit, feat_type}{character (optional). On an object, the spatial
+unit and feature type of the input}
+
+\item{return_gobject}{logical. On an object, whether to return it with
+the result set (default), or the processed subobject}
 }
 \value{
-The same class as \code{x}
+The same class as \code{x}; on an object, the object with the result
+set, or with \code{return_gobject = FALSE} the processed subobject
 }
 \description{
 Perform data transformations, or set up chains of transformations and
-operations to be applied to matrix type data. \code{processData()} is a generic
-for which methods can be defined off both \code{x} (the data to transform),
-and \code{param} (the transform operation).
+operations to be applied to matrix type data or to a \code{giotto} object.
+\code{processData()} is a generic for which methods can be defined off both \code{x}
+(the data to transform), and \code{param} (the transform operation). On an
+object, \verb{key =} names the input, which is processed and set back.
 }
 \examples{
 m <- matrix(c(0, 0, 3, 2, 0, 5, 4, 0, 0, 1, 12, 0), nrow = 3)
@@ -74,11 +110,16 @@ zscore_cols <- scaleParam("zscore")
 # this is essentially the same as the default giotto normalization
 # only difference is the library norm scalefactor change.
 processData(m, list(lib_norm, log_norm, zscore_rows, zscore_cols))
+
+# on a giotto object: the raw expression by default, set back
+g <- GiottoData::loadGiottoMini("visium")
+g <- processData(g, normParam("library"), name = "library")
+# another input, named by its key
+processData(g, normParam("log"),
+    key = gkey(slot = "expression", name = "library"),
+    return_gobject = FALSE)
 }
 \seealso{
 \link{process_param} for processing operations that can be performed
 through \code{processData()}
-
-\code{\link[=processExpression]{processExpression()}} for the way to use this framework with the
-\code{giotto} object
 }

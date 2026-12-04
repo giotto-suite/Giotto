@@ -1,0 +1,47 @@
+# The verbs' object-level methods name their input with `key =` (adr/0013).
+
+g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+
+test_that("processData on an object reads raw by default and sets the result", {
+    p <- normParam("library")
+    by_key <- processData(g, p, key = "@expression/rna/raw/", name = "lib")
+    by_default <- processData(g, p, name = "lib")
+    expect_identical(getExpression(by_key, values = "lib")[],
+        getExpression(by_default, values = "lib")[])
+    expect_s4_class(processData(g, p, name = "lib", return_gobject = FALSE),
+        "exprObj")
+    # a pipeline of params, as processExpression() took
+    out <- processData(g, list(normParam("library"), normParam("log")),
+        name = "loglib")
+    expect_true("loglib" %in% list_expression_names(out, "cell", "rna"))
+})
+
+test_that("processExpression() is a deprecated wrapper over processData()", {
+    rlang::local_options(lifecycle_verbosity = "warning")
+    expect_warning(old <- processExpression(g, normParam("library"),
+        name = "lib"), "deprecated")
+    new <- processData(g, normParam("library"), name = "lib")
+    expect_identical(getExpression(old, values = "lib")[],
+        getExpression(new, values = "lib")[])
+})
+
+test_that("clusterData takes its input as a key; old selectors alias it", {
+    p <- clusterParam("kmeans", centers = 3)
+    set.seed(1)
+    by_key <- clusterData(g, p, key = gkey(slot = "dimension_reduction",
+        reduction_method = "pca", name = "pca"), output = "data.table")
+    set.seed(1)
+    by_old <- clusterData(g, p, what = "dimension_reduction",
+        output = "data.table")
+    expect_identical(by_key, by_old)
+    expect_error(clusterData(g, p, key = "@expression/rna/normalized/",
+        expression_values = "raw"), "not both")
+
+    leiden <- clusterParam("leiden_igraph")
+    set.seed(1)
+    a <- clusterData(g, leiden, output = "data.table")
+    set.seed(1)
+    b <- clusterData(g, leiden, key = "@nn_network/rna/sNN.pca/sNN",
+        output = "data.table")
+    expect_identical(a, b)
+})

@@ -90,16 +90,17 @@
 \S4method{clusterData}{gAny,BlusterParam}(
   x,
   param,
-  what = c("expression", "dimension_reduction", "spatial_enrichment"),
+  what = NULL,
   name = paste(class(param), "clusters", sep = "_"),
-  dim_reduction_to_use = "pca",
-  dim_reduction_name = "pca",
-  expression_values = "normalized",
+  dim_reduction_to_use = NULL,
+  dim_reduction_name = NULL,
+  expression_values = NULL,
   spat_enr_name = NULL,
   spat_unit = NULL,
   feat_type = NULL,
   output = c("gobject", "data.table", "factor", "full"),
   .n = 1L,
+  key = NULL,
   ...
 )
 
@@ -107,12 +108,13 @@
   x,
   param,
   name = paste(class(param), "clusters", sep = "_"),
-  nn_network_to_use = "sNN",
-  network_name = "sNN.pca",
+  nn_network_to_use = NULL,
+  network_name = NULL,
   spat_unit = NULL,
   feat_type = NULL,
   output = c("gobject", "data.table", "factor"),
   .n = 1L,
+  key = NULL,
   ...
 )
 }
@@ -180,10 +182,19 @@ of interest. Set to a large negative number (e.g. -1000) to avoid recording
 altogether (useful when there is another record call elsewhere in the stack
 you want to use.)}
 
+\item{key}{[GiottoClass::gkey()], or its string form, naming what to
+cluster on an object: for a `BlusterParam` an expression matrix, dimension
+reduction or spatial enrichment, for an `NNClusParam` a nearest-neighbour
+network. `NULL` (default) reads what the method always has: the
+`normalized` expression, and the `sNN.pca` network. Keys it leaves out
+come from `spat_unit` and `feat_type`}
+
 \item{nn_network_to_use}{character. Type of nearest neighbor network to use.
 Currently one of \code{"sNN"} or \code{"kNN"}.}
 
 \item{network_name}{character. Name of nearest neighbor network to use.}
+
+\item{what, dim_reduction_to_use, dim_reduction_name, expression_values, spat_enr_name, nn_network_to_use, network_name}{`r lifecycle::badge("deprecated")` pick the input; use `key` instead}
 }
 \description{
 \pkg{Giotto} provides several options for clustering using the
