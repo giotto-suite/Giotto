@@ -430,12 +430,15 @@ setMethod("analyzeData",
             # once); see .image_feat_timm_worker()
             m <- .image_feat_timm_image(plan, param, ids = ids,
                 verbose = verbose)
+            # read before renaming: dimnames<- on an HDF5-backed
+            # DelayedMatrix returns a new object without them
+            weights <- attr(m, "weights")
+            py_versions <- attr(m, "py_versions")
             rownames(m) <- ids
             return(.image_feat_check_contract(m, ids, recipe = c(
                 .image_feat_recipe(param, x),
                 list(tile_um = param$tile_um, tile_px = plan$tile_px,
-                    weights = attr(m, "weights"),
-                    py_versions = attr(m, "py_versions")))))
+                    weights = weights, py_versions = py_versions))))
         }
         if (!is.null(param$h5_file)) {
             stop("[calculateImageFeatures] `h5_file` is for timm engines",

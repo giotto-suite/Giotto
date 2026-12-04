@@ -471,3 +471,28 @@ test_that("timm params take weights and an HDF5 output", {
         }, h5_file = file.path(tempdir(), "c.h5")), polygons = f$polys),
         "for timm engines")
 })
+
+test_that("an HDF5-backed timm result keeps its weights in the recipe", {
+    skip_if_not_installed("HDF5Array")
+    f <- .img_fixture()
+    h5 <- tempfile(fileext = ".h5")
+    w <- list(hub_commit = "abc123", n_params = 10L)
+    # stand-in for the Python worker in h5 mode: the attributes sit on a
+    # DelayedMatrix that analyzeData() then renames
+    local_mocked_bindings(.image_feat_timm_image = function(plan, param,
+            ids, verbose) {
+        HDF5Array::writeHDF5Array(matrix(as.numeric(seq_len(8L)), 2L,
+            length(ids)), h5, "embedding")
+        out <- t(HDF5Array::HDF5Array(h5, "embedding"))
+        colnames(out) <- c("f1", "f2")
+        attr(out, "weights") <- w
+        attr(out, "py_versions") <- c(python = "3.12")
+        out
+    })
+    p <- imageFeatParam("timm", model = "resnet18", tile_um = 20,
+        h5_file = h5)
+    m <- analyzeData(f$img, p, polygons = f$polys)
+    expect_s4_class(m, "DelayedMatrix")
+    expect_identical(attr(m, "recipe")$weights, w)
+    expect_identical(attr(m, "recipe")$py_versions, c(python = "3.12"))
+})
