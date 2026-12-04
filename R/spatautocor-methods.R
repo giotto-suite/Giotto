@@ -356,23 +356,10 @@ spatialAutoCor <- function(gobject,
             spatial_network_name = spatial_network_name,
             feats = feats)
     } else {
-        if (!methods::is(param, "spatAutoCorParam")) {
-            stop("[spatialAutoCor] `param` must be a spatAutoCorParam engine ",
-                "(see ?GiottoClass::`spatAutoCorParam-class`)", call. = FALSE)
-        }
-        m <- methods::selectMethod("analyzeData",
-            c("giotto", class(param)[[1L]]), optional = TRUE)
-        if (is.null(m)) {
-            stop("[spatialAutoCor] ", class(param)[[1L]], " has no ",
-                "analyzeData() method for a giotto object; run its own ",
-                "wrapper (for example run<Tool>()).", call. = FALSE)
-        }
-        ignored <- c("method", "null", "covariate")[
-            !c(missing(method), missing(null), missing(covariate))]
-        if (length(ignored)) {
-            message("[spatialAutoCor] `param` is given; ignoring ",
-                paste0("`", ignored, "`", collapse = ", "), ".")
-        }
+        .param_route(param, "spatAutoCorParam", "analyzeData",
+            fn = "spatialAutoCor",
+            ignored = c("method", "null", "covariate")[
+                !c(missing(method), missing(null), missing(covariate))])
         args <- list(gobject, param, spat_unit = spat_unit,
             feat_type = feat_type, spatial_network_name = spatial_network_name,
             feats = feats, ...)
