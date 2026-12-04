@@ -122,6 +122,9 @@ exportImageTiles <- function(gobject, spat_unit = NULL, image_name, file,
     # keep the image's own integer type
     h5type <- .export_tile_type(img, rgb = isTRUE(plan$rgb))
     rhdf5::h5createFile(file)
+    # a failed export leaves no partial file behind
+    done <- FALSE
+    on.exit(if (!done) unlink(file), add = TRUE)
     chunk_n <- 1L
     rhdf5::h5createDataset(file, "tiles", dims = c(nch, tp, tp, n),
         H5type = h5type$type, storage.mode = h5type$mode,
@@ -181,7 +184,7 @@ exportImageTiles <- function(gobject, spat_unit = NULL, image_name, file,
         giottoclass_version = as.character(
             utils::packageVersion("GiottoClass"))
     ))
-    rhdf5::h5closeAll()
+    done <- TRUE
 
     manifest <- data.table::data.table(cell_ID = ids, row = seq_len(n),
         x = cen[, "x"], y = cen[, "y"])

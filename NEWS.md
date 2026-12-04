@@ -147,7 +147,9 @@ Requires GiottoClass 0.8.0.
   hub) and `checkpoint` (a local weights file, e.g. a fine-tuned model,
   with `checkpoint_strict`). The weights used (hub commit, checkpoint
   sha256, parameter count, timm version) are recorded in the recipe
-  (`misc$weights`) and the object history.
+  (`misc$weights`) and the object history. An existing `h5_file` is an
+  error unless `overwrite = TRUE`. Image features computed in memory are
+  stored as a dense `Matrix` (they were converted to a sparse one).
 - Image processing out of core: `processImages()` (and `processData()` on a
   `giottoLargeImage`) runs pixel operations as one fused pass through
   tilework's `rasterApply()` (each block read and written once, halos with

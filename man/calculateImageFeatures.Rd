@@ -123,7 +123,8 @@ on first use ([GiottoUtils::py_run()]).}
 \item{h5_file}{character. For `timm` models: path of an HDF5 file
 (`.h5`) the embeddings are written to as they are computed (float32).
 The expression is then HDF5-backed instead of held in memory, for
-large numbers of cells. Needs the HDF5Array package.}
+large numbers of cells. Needs the HDF5Array package. An existing file
+is an error unless `overwrite = TRUE` is given (in `...`).}
 }
 \value{
 the giotto object with expression \code{name} of \code{spat_unit} and

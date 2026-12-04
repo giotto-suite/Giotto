@@ -161,7 +161,8 @@ calculateMorphology <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #' @param h5_file character. For `timm` models: path of an HDF5 file
 #'   (`.h5`) the embeddings are written to as they are computed (float32).
 #'   The expression is then HDF5-backed instead of held in memory, for
-#'   large numbers of cells. Needs the HDF5Array package.
+#'   large numbers of cells. Needs the HDF5Array package. An existing file
+#'   is an error unless `overwrite = TRUE` is given (in `...`).
 #' @param python_env path of an own Python executable for `timm` models
 #'   (incl. `"uni2"`) with `torch`, `timm` and `pillow`. `NULL` (default):
 #'   option `giotto.py_python` (`list(timm = )`), else an environment built
@@ -221,7 +222,12 @@ calculateImageEmbedding <- function(gobject, spat_unit = NULL, image_name,
         image_name = image_name, verbose = verbose)
     if (!return_gobject) return(res)
 
-    ex <- createExprObj(t(res),
+    # image features are dense: a base matrix would be stored as a sparse
+    # dgCMatrix (about 1.5x the memory, sparse code paths); a dense Matrix
+    # or a disk-backed matrix is kept as it is
+    fm <- t(res)
+    if (is.matrix(fm)) fm <- Matrix::Matrix(fm, sparse = FALSE)
+    ex <- createExprObj(fm,
         name = name,
         spat_unit = spat_unit,
         feat_type = feat_type %null% paste0("image_",

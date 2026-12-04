@@ -76,6 +76,8 @@
 #'     expression of a million cells by 1536 features never enters R's
 #'     memory and is read in blocks by `runPCA()` and other functions.
 #'     Needs the HDF5Array package.}
+#'   \item{`overwrite`}{replace an existing `h5_file` (default `FALSE`:
+#'     an existing file is an error).}
 #' }
 #' Engines:
 #' \describe{
@@ -203,6 +205,7 @@ imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
         checkmate::assert_directory_exists(dirname(p$h5_file))
         p$h5_file <- normalizePath(p$h5_file, mustWork = FALSE)
     }
+    p$overwrite <- isTRUE(p$overwrite)
     if (!is.null(p$name)) {
         checkmate::assert_string(p$name, pattern = "^[A-Za-z0-9_.-]+$")
     }
@@ -547,6 +550,12 @@ setMethod("analyzeData",
 # embed every tile of an imageTilePlan in one worker
 .image_feat_timm_image <- function(plan, param, ids = NULL,
     verbose = NULL) {
+    # the worker creates the file with h5py mode "w", which replaces it
+    if (!is.null(param$h5_file) && file.exists(param$h5_file) &&
+            !isTRUE(param$overwrite)) {
+        stop("[calculateImageFeatures] ", param$h5_file, " exists; use ",
+            "overwrite = TRUE", call. = FALSE)
+    }
     data <- list(
         h5_file = param$h5_file, ids = if (!is.null(param$h5_file)) ids,
         raster = .image_feat_raster_spec(plan$raster),
