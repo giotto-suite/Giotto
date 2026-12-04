@@ -113,6 +113,54 @@ test_that("percentile_stretch uses exact global percentiles", {
     expect_equal(unname(.vals(out)[, "DAPI"]), unname(v[, "DAPI"]))
 })
 
+test_that("percentile_stretch works on float images and wide integer types", {
+    img <- .mif_img()
+    v <- .vals(img)[, "CD3"]
+    # float 0..1: the range is 0..1, not 0..65535 rounded into integer bins
+    fl <- createGiottoLargeImage(img@raster_object[["CD3"]] / 4000,
+        use_rast_ext = TRUE, verbose = FALSE)
+    expect_equal(imageValueRange(fl), c(0, 1))
+    out <- processData(fl, imageProcessParam("percentile_stretch",
+        lower = 2, upper = 98), datatype = "FLT4S")
+    lo <- unname(stats::quantile(v / 4000, 0.02, type = 1))
+    hi <- unname(stats::quantile(v / 4000, 0.98, type = 1))
+    ref <- pmin(pmax((v / 4000 - lo) / (hi - lo), 0), 1)
+    # 65536 bins over 0..1: within a bin width of the exact percentiles
+    expect_equal(unname(.vals(out)[, 1]), ref, tolerance = 1e-3)
+    expect_equal(range(.vals(out)), c(0, 1))
+
+    # a uint32 range gets 65536 bins, not 2^32
+    b <- .hist_bins(c(0, 2^32 - 1), is_int = TRUE)
+    expect_identical(b$n, 65536L)
+    expect_false(b$int)
+    expect_identical(.hist_bins(c(0, 255), is_int = TRUE)$n, 256L)
+})
+
+test_that("clahe and reinhard follow the value range", {
+    he <- .he_img()
+    v8 <- .vals(he)
+    f16 <- tempfile(fileext = ".tif")
+    terra::writeRaster(he@raster_object * 257, f16, datatype = "INT2U")
+    he16 <- createGiottoLargeImage(f16, use_rast_ext = TRUE, verbose = FALSE)
+    tgt <- list(mean = c(60, 20, -10), sd = c(10, 5, 4))
+    r8 <- processData(he, imageProcessParam("reinhard", target = tgt),
+        datatype = "FLT4S")
+    r16 <- processData(he16, imageProcessParam("reinhard", target = tgt),
+        datatype = "FLT4S")
+    expect_equal(unname(.vals(r16)) / 257, unname(.vals(r8)),
+        tolerance = 1e-4)
+
+    c8 <- processData(he, imageProcessParam("clahe", tiles = 2),
+        datatype = "FLT4S")
+    fl <- createGiottoLargeImage(he@raster_object / 255,
+        use_rast_ext = TRUE, verbose = FALSE)
+    imageMetadata(fl) <- list(value_range = c(0, 1))
+    cf <- processData(fl, imageProcessParam("clahe", tiles = 2,
+        nbins = 256), datatype = "FLT4S")
+    expect_lte(max(.vals(cf)), 1)
+    expect_gt(stats::cor(as.vector(.vals(cf)), as.vector(.vals(c8))), 0.99)
+})
+
 test_that("gamma follows its formula", {
     img <- .mif_img()
     v <- .vals(img)
@@ -207,7 +255,7 @@ test_that("deconvolve separates hematoxylin from eosin", {
     r <- terra::rast(nrows = 1, ncols = 2, nlyrs = 3, extent = c(0, 2, 0, 1))
     terra::values(r) <- rgb
     img <- createGiottoLargeImage(r, use_rast_ext = TRUE, verbose = FALSE)
-    img@max_window <- 255
+    imageMetadata(img) <- list(value_range = c(0, 255))
     out <- processData(img, imageProcessParam("deconvolve", stains = "HED"))
     o <- .vals(out)
     expect_equal(colnames(o), c("hematoxylin", "eosin", "dab"))

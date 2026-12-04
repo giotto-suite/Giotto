@@ -111,6 +111,29 @@ test_that("matrix labels, subsets and value types", {
         labels = "nope"), "not cell metadata")
 })
 
+test_that("RGB tiles of a 16-bit image are uint8, as for image models", {
+    x <- .export_fixture(datatype = "INT2U", mx = 60000)
+    f <- tempfile(fileext = ".h5")
+    exportImageTiles(x$g, spat_unit = "cell", image_name = "he", file = f,
+        tile_um = 9, mask = FALSE)
+    ls <- rhdf5::h5ls(f, datasetinfo = TRUE)
+    expect_match(ls$dclass[ls$name == "tiles"], "INTEGER")
+    t5 <- rhdf5::h5read(f, "tiles")
+    if (is.raw(t5)) t5 <- array(as.integer(t5), dim(t5))
+    expect_lte(max(t5), 255)
+    expect_gt(max(t5), 200)
+    expect_equal(as.vector(rhdf5::h5readAttributes(f, "/")$value_range),
+        c(0, 65535))
+    # the same tiles as imageTileApply() gives a model
+    plan <- imageTilePlan(x$img, polygons = getPolygonInfo(x$g, "cell"),
+        tile_um = 9, rgb = TRUE)
+    ref <- imageTileApply(plan, function(k, tiles, masks) {
+        tiles[order(k), , , , drop = FALSE]
+    })[[1]]
+    expect_equal(aperm(t5, 4:1), ref, ignore_attr = TRUE)
+    rhdf5::h5closeAll()
+})
+
 test_that("labels are read from the metadata of the given feat_type", {
     x <- .export_fixture()
     g <- setGiotto(x$g, createExprObj(matrix(1, 2, 5,

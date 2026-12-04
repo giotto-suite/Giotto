@@ -68,7 +68,8 @@ histograms, bilinear interpolation).
 Methods for brightfield (H&E) RGB images:
 \itemize{
 \item \code{"reinhard"}: stain normalisation to a \code{target}: the CIE Lab mean and
-standard deviation of the tissue pixels (\code{min(R, G, B) < tissue_max})
+standard deviation of the tissue pixels (\code{min(R, G, B) < tissue_max},
+on the 8-bit scale, default 220, and scaled to the image's value range)
 are matched to those of a reference image (a \code{giottoLargeImage},
 \code{SpatRaster} or file) or to \code{list(mean = , sd = )} in Lab units. Glass
 is left as it is.
@@ -87,8 +88,10 @@ Any method:
 other layers pass through unchanged.
 }
 
-\code{max}, where used, is the top of the value range; by default the image's
-bit depth range (\code{255} for 8-bit, \code{65535} for 16-bit images).
+\code{max}, where used, is the top of the value range; by default that of
+\code{\link[GiottoClass:imageValueRange]{GiottoClass::imageValueRange()}}: the image's bit depth range (\code{255} for
+8-bit, \code{65535} for 16-bit images), \code{1} for float images in \verb{0..1}, or a
+range set with \code{imageMetadata(x) <- list(value_range = )}.
 
 The existing pixel params \code{\link[=normParam]{normParam()}} \code{("arcsinh")} and
 \code{\link[=thresholdParam]{thresholdParam()}} \verb{("binarize", "minmax")} stream the same way.

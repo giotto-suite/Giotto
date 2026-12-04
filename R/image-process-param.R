@@ -101,7 +101,8 @@ setClass("customImageProcessParam", contains = "imageProcessParam")
 #'
 #' Methods for brightfield (H&E) RGB images:
 #' * `"reinhard"`: stain normalisation to a `target`: the CIE Lab mean and
-#'   standard deviation of the tissue pixels (`min(R, G, B) < tissue_max`)
+#'   standard deviation of the tissue pixels (`min(R, G, B) < tissue_max`,
+#'   on the 8-bit scale, default 220, and scaled to the image's value range)
 #'   are matched to those of a reference image (a `giottoLargeImage`,
 #'   `SpatRaster` or file) or to `list(mean = , sd = )` in Lab units. Glass
 #'   is left as it is.
@@ -117,8 +118,10 @@ setClass("customImageProcessParam", contains = "imageProcessParam")
 #'   `tophat`, `clahe` and `custom`, the layer names to apply the op to;
 #'   other layers pass through unchanged.
 #'
-#' `max`, where used, is the top of the value range; by default the image's
-#' bit depth range (`255` for 8-bit, `65535` for 16-bit images).
+#' `max`, where used, is the top of the value range; by default that of
+#' [GiottoClass::imageValueRange()]: the image's bit depth range (`255` for
+#' 8-bit, `65535` for 16-bit images), `1` for float images in `0..1`, or a
+#' range set with `imageMetadata(x) <- list(value_range = )`.
 #'
 #' The existing pixel params [normParam()] `("arcsinh")` and
 #' [thresholdParam()] `("binarize", "minmax")` stream the same way.
@@ -343,23 +346,32 @@ setMethod("asPixelOp", signature("ANY"), function(param, x = NULL, ...) {
     tilework::pixelOpLayers(op, param$channels)
 }
 
-# top of the value range: the param's `max`, else the image's bit depth range
-.image_value_max <- function(param, x) {
-    if (!is.null(param$max)) return(param$max)
-    r <- if (inherits(x, "giottoLargeImage")) x@raster_object else x
+# Value range of the image: GiottoClass::imageValueRange() (metadata, the
+# file's integer type, else the values), with the param's `max` on top.
+# Without an image (asPixelOp(param) alone) `max` must be given.
+.image_value_range <- function(param, x) {
+    vr <- if (inherits(x, c("giottoLargeImage", "SpatRaster"))) {
+        imageValueRange(x)
+    }
+    if (!is.null(param$max)) vr <- c(vr[1L] %null% 0, param$max)
+    if (is.null(vr)) {
+        stop(wrap_txt("[processImages] no image to take the value range",
+            "from: give `max` or the image"), call. = FALSE)
+    }
+    vr
+}
+
+.image_value_max <- function(param, x) .image_value_range(param, x)[[2L]]
+
+# whether the image holds integers (one histogram bin per value is exact)
+.image_is_int <- function(x) {
+    r <- if (inherits(x, "giottoLargeImage")) x[] else x
     if (inherits(r, "SpatRaster")) {
         dt <- unique(terra::datatype(r))
-        if (length(dt) == 1L && !is.na(dt)) {
-            m <- switch(dt, INT1U = 255, INT2U = 65535, INT4U = 2^32 - 1,
-                INT1S = 127, INT2S = 32767, INT4S = 2^31 - 1, NULL)
-            if (!is.null(m)) return(m)
-        }
+        if (length(dt) && all(grepl("^INT", dt))) return(TRUE)
     }
-    if (inherits(x, "giottoLargeImage") && length(x@max_window) &&
-            is.finite(x@max_window)) {
-        return(x@max_window)
-    }
-    65535
+    if (inherits(x, "giottoLargeImage")) return(isTRUE(x@is_int))
+    FALSE
 }
 
 # image layer names of `x`
@@ -449,17 +461,41 @@ setMethod("asPixelOp", signature("selectImageProcessParam"),
     }
 )
 
-# Exact per-layer histogram over the integers 0..max: the stats pass behind
-# percentile ops. Mergeable by addition and exact for integer data whatever
-# the tiling. Other values are rounded; values outside land in the end bins.
-.hist_stats <- function(max) {
-    force(max)
+# Histogram bins over a value range: one bin per value for integer images
+# (exact percentiles whatever the tiling) while that is at most `max_bins`
+# bins, else `max_bins` equal bins. Values outside land in the end bins.
+.hist_bins <- function(range, is_int, max_bins = 65536L) {
+    lo <- range[[1L]]
+    hi <- range[[2L]]
+    if (is_int && hi - lo + 1 <= max_bins) {
+        return(list(lo = lo, width = 1, n = as.integer(hi - lo + 1),
+            int = TRUE))
+    }
+    list(lo = lo, width = (hi - lo) / max_bins, n = as.integer(max_bins),
+        int = FALSE)
+}
+
+# 0-based bin of each value
+.hist_bin <- function(v, b) {
+    i <- if (b$int) round(v - b$lo) else floor((v - b$lo) / b$width)
+    i <- pmin(pmax(i, 0), b$n - 1L)
+    as.integer(i)
+}
+
+# value of 0-based bin `i`: the integer, or the bin's centre
+.hist_value <- function(i, b) {
+    b$lo + if (b$int) i else (i + 0.5) * b$width
+}
+
+# Per-layer histogram: the stats pass behind percentile ops, mergeable by
+# addition.
+.hist_stats <- function(bins) {
+    force(bins)
     list(
         map = function(v, ctx) {
             vapply(seq_len(ncol(v)), function(k) {
-                b <- as.integer(round(pmin(pmax(v[, k], 0), max)))
-                tabulate(b + 1L, nbins = max + 1L)
-            }, numeric(max + 1L))
+                tabulate(.hist_bin(v[, k], bins) + 1L, nbins = bins$n)
+            }, numeric(bins$n))
         },
         reduce = function(parts) Reduce(`+`, parts)
     )
@@ -467,11 +503,11 @@ setMethod("asPixelOp", signature("selectImageProcessParam"),
 
 # value at percentile `p` (0-100) of each layer of a histogram matrix
 # (bins x layers): quantile(x, p / 100, type = 1)
-.hist_percentile <- function(h, p) {
+.hist_percentile <- function(h, p, bins) {
     vapply(seq_len(ncol(h)), function(k) {
         cs <- cumsum(h[, k])
         target <- max(1, ceiling(p / 100 * cs[length(cs)]))
-        which(cs >= target)[1L] - 1
+        .hist_value(which(cs >= target)[1L] - 1, bins)
     }, numeric(1L))
 }
 
@@ -479,15 +515,16 @@ setMethod("asPixelOp", signature("selectImageProcessParam"),
 #' @export
 setMethod("asPixelOp", signature("percentileStretchImageProcessParam"),
     function(param, x = NULL, ...) {
-        mx <- as.integer(.image_value_max(param, x))
-        op <- .pixel_op("percentile_stretch", stats = .hist_stats(mx),
+        vr <- .image_value_range(param, x)
+        bins <- .hist_bins(vr, .image_is_int(x))
+        op <- .pixel_op("percentile_stretch", stats = .hist_stats(bins),
             params = list(lower = param$lower, upper = param$upper,
-                out_max = param$out_max %null% mx),
+                out_max = param$out_max %null% vr[[2L]], bins = bins),
             kernel = function(v, ctx) {
                 p <- ctx$params
-                lo <- .hist_percentile(ctx$stats, p$lower)
-                hi <- .hist_percentile(ctx$stats, p$upper)
-                span <- pmax(hi - lo, 1)
+                lo <- .hist_percentile(ctx$stats, p$lower, p$bins)
+                hi <- .hist_percentile(ctx$stats, p$upper, p$bins)
+                span <- pmax(hi - lo, p$bins$width)
                 out <- sweep(sweep(v, 2L, lo), 2L, span, "/")
                 pmin(pmax(out, 0), 1) * p$out_max
             })
@@ -631,15 +668,19 @@ setMethod("asPixelOp", signature("tophatImageProcessParam"),
         hi = hi, w = w)
 }
 
+# 0-based CLAHE bin of each value: `nbins` equal bins over the value range
+# (an integer range counts its top value as a whole step)
 .clahe_bin <- function(v, p) {
-    as.integer(pmin(pmax(v, 0), p$max) / (p$max + 1) * p$nbins)
+    i <- floor((v - p$lo) / p$span * p$nbins)
+    as.integer(pmin(pmax(i, 0), p$nbins - 1L))
 }
 
 #' @rdname asPixelOp
 #' @export
 setMethod("asPixelOp", signature("claheImageProcessParam"),
     function(param, x = NULL, ...) {
-        mx <- .image_value_max(param, x)
+        vr <- .image_value_range(param, x)
+        span <- vr[[2L]] - vr[[1L]] + if (.image_is_int(x)) 1 else 0
         tiles <- rep_len(as.integer(param$tiles), 2L)
         nbins <- as.integer(param$nbins)
         nreg <- prod(tiles)
@@ -662,7 +703,8 @@ setMethod("asPixelOp", signature("claheImageProcessParam"),
         )
         op <- .pixel_op("clahe", stats = stats,
             params = list(tiles = tiles, clip_limit = param$clip_limit,
-                nbins = nbins, max = mx, out_max = param$out_max %null% mx),
+                nbins = nbins, lo = vr[[1L]], span = span,
+                out_max = param$out_max %null% vr[[2L]]),
             kernel = function(v, ctx) {
                 p <- ctx$params
                 rows <- pmin(pmax(ctx$r0 - ctx$pad + seq_len(ctx$nrow) - 1L,
@@ -712,9 +754,9 @@ setMethod("asPixelOp", signature("claheImageProcessParam"),
     }
 )
 
-# sRGB (0..255) <-> CIE Lab (D65), rows are pixels
-.rgb_to_lab <- function(v) {
-    c <- v / 255
+# sRGB (0..max) <-> CIE Lab (D65), rows are pixels
+.rgb_to_lab <- function(v, max = 255) {
+    c <- v / max
     c <- ifelse(c > 0.04045, ((c + 0.055) / 1.055)^2.4, c / 12.92)
     m <- matrix(c(
         0.4124564, 0.3575761, 0.1804375,
@@ -728,7 +770,7 @@ setMethod("asPixelOp", signature("claheImageProcessParam"),
         b = 200 * (f[, 2L] - f[, 3L]))
 }
 
-.lab_to_rgb <- function(lab) {
+.lab_to_rgb <- function(lab, max = 255) {
     fy <- (lab[, 1L] + 16) / 116
     f <- cbind(fy + lab[, 2L] / 500, fy, fy - lab[, 3L] / 200)
     xyz <- ifelse(f^3 > 216 / 24389, f^3, (116 * f - 16) / (24389 / 27))
@@ -741,12 +783,13 @@ setMethod("asPixelOp", signature("claheImageProcessParam"),
     c <- xyz %*% t(m)
     c <- pmin(pmax(c, 0), 1)
     c <- ifelse(c > 0.0031308, 1.055 * c^(1 / 2.4) - 0.055, 12.92 * c)
-    c * 255
+    c * max
 }
 
-# tissue pixels of an RGB block: not glass
-.he_tissue <- function(v, tissue_max) {
-    do.call(pmin, lapply(1:3, function(k) v[, k])) < tissue_max
+# tissue pixels of an RGB block with values 0..max: not glass.
+# `tissue_max` is on the 8-bit scale.
+.he_tissue <- function(v, tissue_max, max = 255) {
+    do.call(pmin, lapply(1:3, function(k) v[, k])) < tissue_max / 255 * max
 }
 
 # Lab mean / sd of the tissue pixels of an image, from a regular sample
@@ -763,9 +806,10 @@ setMethod("asPixelOp", signature("claheImageProcessParam"),
     } else {
         target
     }
+    mx <- imageValueRange(r)[[2L]]
     v <- as.matrix(terra::spatSample(r[[1:3]], size = 1e6,
         method = "regular", na.rm = TRUE))
-    lab <- .rgb_to_lab(v[.he_tissue(v, tissue_max), , drop = FALSE])
+    lab <- .rgb_to_lab(v[.he_tissue(v, tissue_max, mx), , drop = FALSE], mx)
     list(mean = colMeans(lab), sd = apply(lab, 2L, stats::sd))
 }
 
@@ -775,11 +819,13 @@ setMethod("asPixelOp", signature("reinhardImageProcessParam"),
     function(param, x = NULL, ...) {
         tgt <- .reinhard_target(param$target, param$tissue_max)
         .pixel_op("reinhard",
-            params = list(target = tgt, tissue_max = param$tissue_max),
+            params = list(target = tgt, tissue_max = param$tissue_max,
+                max = .image_value_max(param, x)),
             stats = list(
                 map = function(v, ctx) {
-                    tis <- .he_tissue(v, ctx$params$tissue_max)
-                    lab <- .rgb_to_lab(v[tis, 1:3, drop = FALSE])
+                    p <- ctx$params
+                    tis <- .he_tissue(v, p$tissue_max, p$max)
+                    lab <- .rgb_to_lab(v[tis, 1:3, drop = FALSE], p$max)
                     rbind(n = sum(tis), s = colSums(lab),
                         ss = colSums(lab^2))
                 },
@@ -798,14 +844,14 @@ setMethod("asPixelOp", signature("reinhardImageProcessParam"),
                     stop("[reinhard] needs an RGB image", call. = FALSE)
                 }
                 if (is.integer(v)) storage.mode(v) <- "double"
-                tis <- which(.he_tissue(v, p$tissue_max))
+                tis <- which(.he_tissue(v, p$tissue_max, p$max))
                 if (length(tis)) {
-                    lab <- .rgb_to_lab(v[tis, 1:3, drop = FALSE])
+                    lab <- .rgb_to_lab(v[tis, 1:3, drop = FALSE], p$max)
                     lab <- sweep(lab, 2L, ctx$stats$mean)
                     lab <- sweep(lab, 2L, pmax(ctx$stats$sd, 1e-8), "/")
                     lab <- sweep(lab, 2L, p$target$sd, "*")
                     lab <- sweep(lab, 2L, p$target$mean, "+")
-                    v[tis, 1:3] <- .lab_to_rgb(lab)
+                    v[tis, 1:3] <- .lab_to_rgb(lab, p$max)
                 }
                 v
             })
@@ -847,7 +893,9 @@ setMethod("asPixelOp", signature("deconvolveImageProcessParam"),
                 if (ncol(v) < 3L) {
                     stop("[deconvolve] needs an RGB image", call. = FALSE)
                 }
-                od <- -log10(pmax(v[, 1:3, drop = FALSE], 1) / p$max)
+                # floor at one 8-bit step: OD at most log10(255)
+                od <- -log10(pmax(v[, 1:3, drop = FALSE], p$max / 255) /
+                    p$max)
                 out <- od %*% p$inv
                 colnames(out) <- p$names
                 out
