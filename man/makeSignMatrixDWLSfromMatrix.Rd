@@ -43,7 +43,6 @@ makeSignMatrixDWLSfromMatrix(
 
 Other spatial deconvolution:
 \code{\link{deconv_dwls}},
-\code{\link{deconv_nucleus}},
 \code{\link{deconv_param}},
 \code{\link[=hierarchicalCellTypes]{hierarchicalCellTypes()}},
 \code{\link[=makeSignMatrixDWLS]{makeSignMatrixDWLS()}},

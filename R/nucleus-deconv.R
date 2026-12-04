@@ -270,12 +270,12 @@ runNucleusDeconv <- function(gobject,
 #' ([deconvParam()]`("nucleus")`): train a cell typing model from spot-level
 #' targets and type every cell. [runNucleusDeconv()] is the giotto object
 #' wrapper and describes the method.
+#' @inheritParams deconvolution_params
 #' @param x cell features, features x cells: a matrix, `Matrix` or
 #'   `DelayedMatrix` (read `chunk_size` cells at a time).
 #' @param param a `nucleusDeconvParam`
 #' @param groups data.frame with columns `group` (spot ID) and `cell_ID`:
 #'   the spot each cell lies in.
-#' @param sign_matrix cell type signature, features x cell types
 #' @param spot_expr spot expression, log-scaled (base `param$logbase`),
 #'   features x spots. Needed for the `dwls` loss.
 #' @param cell_clusters cluster of each spot, named by spot ID. Needed for
@@ -288,7 +288,9 @@ runNucleusDeconv <- function(gobject,
 #' @returns a `data.table` of `cell_ID` and one probability column per cell
 #'   type, for every cell of `x`; the fitted model (a `bagModel`, see
 #'   [predict.bagModel()]) is its `"model"` attribute.
-#' @family spatial deconvolution
+#' @seealso [runNucleusDeconv()], the wrapper on a giotto object, in the
+#'   spatial deconvolution family
+#' @md
 #' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "nucleusDeconvParam"),

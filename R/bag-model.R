@@ -275,6 +275,7 @@
 #' @param ... unused
 #' @returns matrix of cells x cell types, rows summing to 1
 #' @seealso [runNucleusDeconv()]
+#' @md
 #' @export
 predict.bagModel <- function(object, newdata, chunk_size = 20000L, ...) {
     checkmate::assert_int(chunk_size, lower = 1L)

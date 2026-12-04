@@ -17,50 +17,46 @@
 )
 }
 \arguments{
-\item{x}{cell features, features x cells: a matrix, `Matrix` or
-`DelayedMatrix` (read `chunk_size` cells at a time).}
+\item{x}{cell features, features x cells: a matrix, \code{Matrix} or
+\code{DelayedMatrix} (read \code{chunk_size} cells at a time).}
 
-\item{param}{a `nucleusDeconvParam`}
+\item{param}{a \code{nucleusDeconvParam}}
 
 \item{...}{unused}
 
-\item{groups}{data.frame with columns `group` (spot ID) and `cell_ID`:
+\item{groups}{data.frame with columns \code{group} (spot ID) and \code{cell_ID}:
 the spot each cell lies in.}
 
-\item{sign_matrix}{cell type signature, features x cell types}
+\item{sign_matrix}{matrix of mean expression per cell type: signature
+features (rows) by cell type (columns). Build one with
+\code{\link{makeSignMatrixDWLS}} or
+\code{\link{makeSignMatrixDWLSfromMatrix}}. This is not the binary matrix
+the enrichment methods take.}
 
-\item{spot_expr}{spot expression, log-scaled (base `param$logbase`),
-features x spots. Needed for the `dwls` loss.}
+\item{spot_expr}{spot expression, log-scaled (base \code{param$logbase}),
+features x spots. Needed for the \code{dwls} loss.}
 
 \item{cell_clusters}{cluster of each spot, named by spot ID. Needed for
-the `dwls` loss.}
+the \code{dwls} loss.}
 
 \item{start_props}{starting cell type proportions of the spots: a
-data.frame with `cell_ID` (spot ID) and one column per cell type, or a
-spots x types matrix with row names. Needed for the `proportion` loss.}
+data.frame with \code{cell_ID} (spot ID) and one column per cell type, or a
+spots x types matrix with row names. Needed for the \code{proportion} loss.}
 
 \item{verbose}{be verbose}
 }
 \value{
-a `data.table` of `cell_ID` and one probability column per cell
-  type, for every cell of `x`; the fitted model (a `bagModel`, see
-  [predict.bagModel()]) is its `"model"` attribute.
+a \code{data.table} of \code{cell_ID} and one probability column per cell
+type, for every cell of \code{x}; the fitted model (a \code{bagModel}, see
+\code{\link[=predict.bagModel]{predict.bagModel()}}) is its \code{"model"} attribute.
 }
 \description{
-The [analyzeData()] method for a `nucleusDeconvParam`
-([deconvParam()]`("nucleus")`): train a cell typing model from spot-level
-targets and type every cell. [runNucleusDeconv()] is the giotto object
+The \code{\link[=analyzeData]{analyzeData()}} method for a \code{nucleusDeconvParam}
+(\code{\link[=deconvParam]{deconvParam()}}\code{("nucleus")}): train a cell typing model from spot-level
+targets and type every cell. \code{\link[=runNucleusDeconv]{runNucleusDeconv()}} is the giotto object
 wrapper and describes the method.
 }
 \seealso{
-Other spatial deconvolution:
-\code{\link{deconv_dwls}},
-\code{\link{deconv_param}},
-\code{\link[=hierarchicalCellTypes]{hierarchicalCellTypes()}},
-\code{\link[=makeSignMatrixDWLS]{makeSignMatrixDWLS()}},
-\code{\link[=makeSignMatrixDWLSfromMatrix]{makeSignMatrixDWLSfromMatrix()}},
-\code{\link[=runDWLSDeconv]{runDWLSDeconv()}},
-\code{\link[=runNucleusDeconv]{runNucleusDeconv()}},
-\code{\link[=runSpatialDeconv]{runSpatialDeconv()}}
+\code{\link[=runNucleusDeconv]{runNucleusDeconv()}}, the wrapper on a giotto object, in the
+spatial deconvolution family
 }
-\concept{spatial deconvolution}
