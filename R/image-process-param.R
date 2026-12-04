@@ -346,6 +346,15 @@ setMethod("asPixelOp", signature("ANY"), function(param, x = NULL, ...) {
 # top of the value range: the param's `max`, else the image's bit depth range
 .image_value_max <- function(param, x) {
     if (!is.null(param$max)) return(param$max)
+    r <- if (inherits(x, "giottoLargeImage")) x@raster_object else x
+    if (inherits(r, "SpatRaster")) {
+        dt <- unique(terra::datatype(r))
+        if (length(dt) == 1L && !is.na(dt)) {
+            m <- switch(dt, INT1U = 255, INT2U = 65535, INT4U = 2^32 - 1,
+                INT1S = 127, INT2S = 32767, INT4S = 2^31 - 1, NULL)
+            if (!is.null(m)) return(m)
+        }
+    }
     if (inherits(x, "giottoLargeImage") && length(x@max_window) &&
             is.finite(x@max_window)) {
         return(x@max_window)

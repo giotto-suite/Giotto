@@ -215,6 +215,21 @@ test_that("deconvolve separates hematoxylin from eosin", {
     expect_equal(unname(o[2, ]), c(0, 1.5, 0), tolerance = 0.02)
 })
 
+test_that("an 8-bit file defaults to max 255: glass deconvolves to ~0", {
+    f <- tempfile(fileext = ".tif")
+    r <- terra::rast(nrows = 1, ncols = 2, nlyrs = 3, extent = c(0, 2, 0, 1))
+    # 254: terra writes 255 as the INT1U NoData flag
+    terra::values(r) <- rbind(c(254, 254, 254), c(120, 60, 200))
+    terra::writeRaster(r, f, datatype = "INT1U")
+    img <- createGiottoLargeImage(f, use_rast_ext = TRUE, verbose = FALSE)
+    expect_identical(.image_value_max(imageProcessParam("deconvolve",
+        stains = "HE"), img), 255)
+    o <- .vals(processData(img, imageProcessParam("deconvolve",
+        stains = "HE")))
+    expect_true(all(abs(o[1, ]) < 0.01))
+    expect_gt(o[2, "hematoxylin"], 0)
+})
+
 test_that("custom kernels, with stats, run on chosen channels", {
     img <- .mif_img()
     v <- .vals(img)
