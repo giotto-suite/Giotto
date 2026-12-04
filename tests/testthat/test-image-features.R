@@ -517,3 +517,24 @@ test_that("the timm worker gets the image's value range and the batch size", {
     analyzeData(array(0L, c(2L, 5L, 5L, 3L)), p)
     expect_identical(got$batch_size, 7L)
 })
+
+test_that("an existing h5_file is not replaced without overwrite = TRUE", {
+    f <- .img_fixture()
+    h5 <- tempfile(fileext = ".h5")
+    writeLines("keep", h5)
+    p <- imageFeatParam("timm", model = "resnet18", tile_um = 20,
+        h5_file = h5)
+    expect_error(analyzeData(f$img, p, polygons = f$polys), "exists")
+    expect_identical(readLines(h5), "keep")
+    expect_true(imageFeatParam("timm", model = "resnet18", h5_file = h5,
+        overwrite = TRUE)$overwrite)
+})
+
+test_that("in-memory image features are stored as a dense matrix", {
+    f <- .img_fixture()
+    g <- calculateImageFeatures(f$g, spat_unit = "nucleus",
+        image_name = "he", method = "morphology", verbose = FALSE)
+    m <- getExpression(g, spat_unit = "nucleus",
+        feat_type = "image_morphology", output = "matrix")
+    expect_s4_class(m, "dgeMatrix")
+})

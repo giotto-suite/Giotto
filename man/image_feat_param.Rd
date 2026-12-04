@@ -66,6 +66,8 @@ memory. The result is an HDF5-backed \code{DelayedMatrix}: the
 expression of a million cells by 1536 features never enters R's
 memory and is read in blocks by \code{runPCA()} and other functions.
 Needs the HDF5Array package.}
+\item{\code{overwrite}}{replace an existing \code{h5_file} (default \code{FALSE}:
+an existing file is an error).}
 }
 Engines:
 \describe{

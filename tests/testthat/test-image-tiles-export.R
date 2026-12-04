@@ -154,3 +154,12 @@ test_that("labels are read from the metadata of the given feat_type", {
         c(1L, 2L, 1L, 3L, 2L))
     rhdf5::h5closeAll()
 })
+
+test_that("a failed export leaves no file", {
+    x <- .export_fixture()
+    f <- tempfile(fileext = ".h5")
+    local_mocked_bindings(.export_tile_attrs = function(...) stop("boom"))
+    expect_error(exportImageTiles(x$g, spat_unit = "cell", image_name = "he",
+        file = f, tile_um = 9), "boom")
+    expect_false(file.exists(f))
+})
