@@ -368,7 +368,7 @@ test_that("protein without RNA expression keeps protein cells with polygons", {
     expect_identical(spatIDs(g), rev(setdiff(fx$cells$cell, "c_1_1_4")))
     expect_match(grep("not loaded", res$warnings, value = TRUE),
                  "1 with expression but no polygon")
-    expect_identical(list_expression(g)$feat_type,
+    expect_identical(objManifest(g, slots = "expression", output = "data.table")$feat_type,
                      c("protein", "protein_neg"))
 })
 
@@ -379,9 +379,9 @@ test_that("without protein, RNA cells are matched to the polygons", {
     a <- ra$value
     b <- .mo_gobject(fx, load_expression = TRUE, load_protein = FALSE)$value
     expect_false(any(c("protein", "protein_neg") %in%
-        list_expression(a)$feat_type))
+        objManifest(a, slots = "expression", output = "data.table")$feat_type))
     expect_false(any(c("protein", "protein_neg") %in%
-        list_expression(b)$feat_type))
+        objManifest(b, slots = "expression", output = "data.table")$feat_type))
     ids <- intersect(fx$cells$cell[fx$cells$cell != "c_1_2_3"],
         fx$cells$cell[fx$cells$cell != "c_1_1_4"])
     expect_setequal(spatIDs(a), ids)

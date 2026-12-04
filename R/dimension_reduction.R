@@ -2276,9 +2276,10 @@ plotDimCovariateCor <- function(gobject,
     }
 
     if (is.null(dim_reduction_name)) {
-        avail <- list_dim_reductions(gobject, spat_unit = spat_unit,
-                                     feat_type = feat_type)
-        avail <- avail[avail$dim_type == dim_reduction_to_use, ]
+        avail <- objManifest(gobject, slots = "dimension_reduction",
+                             spat_unit = spat_unit, feat_type = feat_type,
+                             reduction_method = dim_reduction_to_use,
+                             output = "data.table")
         if (!nrow(avail)) {
             stop(fname, " no '", dim_reduction_to_use, "' reduction for [",
                  spat_unit, "][", feat_type, "]", call. = FALSE)
@@ -4029,13 +4030,14 @@ runGiottoHarmony <- function(gobject,
 
     # return giotto object or harmony results
     if (isTRUE(return_gobject)) {
-        harmony_names <- list_dim_reductions_names(
-            gobject = gobject,
-            data_type = reduction,
+        harmony_names <- objManifest(gobject,
+            slots = "dimension_reduction",
+            reduction = reduction,
             spat_unit = spat_unit,
             feat_type = feat_type,
-            dim_type = "harmony"
-        )
+            reduction_method = "harmony",
+            output = "data.table"
+        )$name
 
         if (name %in% harmony_names) {
             cat(
@@ -4449,8 +4451,9 @@ runIterativeLSI <- function(
     }
 
     nets <- tryCatch(
-        GiottoClass::list_nearest_networks(gobject, spat_unit = spat_unit,
-            feat_type = feat_type),
+        GiottoClass::objManifest(gobject, slots = "nn_network",
+            spat_unit = spat_unit, feat_type = feat_type,
+            output = "data.table"),
         error = function(e) NULL
     )
     if (is.null(nets) || !nrow(nets) ||

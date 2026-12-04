@@ -643,7 +643,8 @@ setMethod(
             # polygon centroids are preferred. With no polygons loaded there
             # are none to derive, so fall back to the centroids recorded in
             # the cell metadata file.
-            spat_units_to_calc <- list_spatial_info_names(g)
+            spat_units_to_calc <- objManifest(g, slots = "spatial_info",
+                output = "data.table")$name
             if (length(spat_units_to_calc) > 0L) {
                 vmsg(.v = verbose, "calculating centroids")
                 g <- addSpatialCentroidLocations(g,

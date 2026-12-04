@@ -1950,9 +1950,11 @@ sweepClusterK <- function(gobject = NULL,
             values_to_use,
             dim_reduction = {
                 if (is.null(dim_reduction_name)) {
-                    avail <- list_dim_reductions(gobject, spat_unit = spat_unit,
-                                                 feat_type = feat_type)
-                    avail <- avail[avail$dim_type == dim_reduction_to_use, ]
+                    avail <- objManifest(gobject,
+                        slots = "dimension_reduction", spat_unit = spat_unit,
+                        feat_type = feat_type,
+                        reduction_method = dim_reduction_to_use,
+                        output = "data.table")
                     if (!nrow(avail)) {
                         stop(fname, " no '", dim_reduction_to_use,
                              "' reduction for [", spat_unit, "][", feat_type,
@@ -1970,9 +1972,9 @@ sweepClusterK <- function(gobject = NULL,
             },
             spatial_enrichment = {
                 if (is.null(spat_enr_name)) {
-                    avail <- list_spatial_enrichments(gobject,
-                                                      spat_unit = spat_unit,
-                                                      feat_type = feat_type)
+                    avail <- objManifest(gobject,
+                        slots = "spatial_enrichment", spat_unit = spat_unit,
+                        feat_type = feat_type, output = "data.table")
                     if (is.null(avail) || !nrow(avail)) {
                         stop(fname, " no spatial enrichment stored for [",
                              spat_unit, "][", feat_type, "]", call. = FALSE)

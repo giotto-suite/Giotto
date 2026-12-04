@@ -718,9 +718,9 @@ setMethod("analyzeData",
         return(list(enrObj = enrObj, detail = detail))
     }
 
-    spenr_names <- list_spatial_enrichments_names(
-        gobject = gobject, spat_unit = spat_unit, feat_type = feat_type
-    )
+    spenr_names <- objManifest(gobject, slots = "spatial_enrichment",
+        spat_unit = spat_unit, feat_type = feat_type,
+        output = "data.table")$name
     for (nm in intersect(names(objs), spenr_names)) {
         cat(nm, " has already been used, will be overwritten")
     }

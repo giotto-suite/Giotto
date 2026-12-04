@@ -186,8 +186,7 @@ test_that("p_value = TRUE stores scores, p-values and adjusted p-values", {
     g <- runPAGEEnrich(f$g, sign_matrix = f$sm, p_value = TRUE,
                        verbose = FALSE)
     expect_true(all(c("PAGE", "PAGE_p", "PAGE_padj") %in%
-        list_spatial_enrichments_names(g, spat_unit = "cell",
-                                       feat_type = "rna")))
+        objManifest(g, slots = "spatial_enrichment", spat_unit = "cell", feat_type = "rna", output = "data.table")$name))
     get <- function(n) getSpatialEnrichment(g, name = n,
                                             output = "spatEnrObj")
     expect_equal(get("PAGE")[], plain[])
@@ -273,9 +272,7 @@ test_that("the enrichment result lands in the gobject", {
 
     g2 <- runPAGEEnrich(f$g, sign_matrix = f$sm, verbose = FALSE)
     expect_s4_class(g2, "giotto")
-    expect_true("PAGE" %in% list_spatial_enrichments_names(
-        g2, spat_unit = "cell", feat_type = "rna"
-    ))
+    expect_true("PAGE" %in% objManifest(g2, slots = "spatial_enrichment", spat_unit = "cell", feat_type = "rna", output = "data.table")$name)
 
     enr <- getSpatialEnrichment(g2, name = "PAGE", output = "spatEnrObj")
     direct <- runPAGEEnrich(f$g, sign_matrix = f$sm,
@@ -549,9 +546,7 @@ test_that("another package could contribute an enrichment method", {
         gobject = f$g, param = param, sign_matrix = f$sm,
         method = "fake", name = "fake", return_gobject = TRUE
     )$gobject
-    expect_true("fake" %in% list_spatial_enrichments_names(
-        g2, spat_unit = "cell", feat_type = "rna"
-    ))
+    expect_true("fake" %in% objManifest(g2, slots = "spatial_enrichment", spat_unit = "cell", feat_type = "rna", output = "data.table")$name)
 })
 
 

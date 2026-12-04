@@ -13,7 +13,7 @@ test_that("processData on an object reads raw by default and sets the result", {
     # a pipeline of params, as processExpression() took
     out <- processData(g, list(normParam("library"), normParam("log")),
         name = "loglib")
-    expect_true("loglib" %in% list_expression_names(out, "cell", "rna"))
+    expect_true("loglib" %in% objManifest(out, slots = "expression", spat_unit = "cell", feat_type = "rna", output = "data.table")$name)
 })
 
 test_that("processExpression() is a deprecated wrapper over processData()", {
