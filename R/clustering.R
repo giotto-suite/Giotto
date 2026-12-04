@@ -509,8 +509,9 @@ setMethod("clusterData", signature("igraph", "LeidenIgraphClusParam"), function(
 #'   cluster on an object: for a `BlusterParam` an expression matrix, dimension
 #'   reduction or spatial enrichment, for an `NNClusParam` a nearest-neighbour
 #'   network. `NULL` (default) reads what the method always has: the
-#'   `normalized` expression, and the `sNN.pca` network. Keys it leaves out
-#'   come from `spat_unit` and `feat_type`
+#'   `normalized` expression, and the `sNN.pca` network. `spat_unit` and
+#'   `feat_type`, when given, take precedence over the key's, and the
+#'   clusters are written to the input's spatial unit and feature type
 #' @param what,dim_reduction_to_use,dim_reduction_name,expression_values,spat_enr_name,nn_network_to_use,network_name
 #'   `r lifecycle::badge("deprecated")` pick the input; use `key` instead
 #' @export
@@ -530,12 +531,6 @@ setMethod("clusterData", signature("gAny", "BlusterParam"), function(x, param,
     output <- match.arg(output, 
         choices = c("gobject", "data.table", "factor", "full")
     )
-    spat_unit <- set_default_spat_unit(x,
-        spat_unit = spat_unit
-    )
-    feat_type <- set_default_feat_type(x,
-        spat_unit = spat_unit, feat_type = feat_type
-    )
     key <- .cluster_input_key(key, list(what = what,
             dim_reduction_to_use = dim_reduction_to_use,
             dim_reduction_name = dim_reduction_name,
@@ -543,8 +538,12 @@ setMethod("clusterData", signature("gAny", "BlusterParam"), function(x, param,
             spat_enr_name = spat_enr_name),
         build = .bluster_selector_key,
         default = gkey(slot = "expression", name = "normalized"))
+    # only what the caller gave overrides the key; the results go where
+    # the input came from
     data <- getGiotto(x, key = key, spat_unit = spat_unit,
         feat_type = feat_type)
+    spat_unit <- spatUnit(data)
+    feat_type <- featType(data)
     
     output2 <- output
     if (output == "gobject") output2 <- "data.table"
@@ -584,12 +583,6 @@ setMethod("clusterData", signature("gAny", "NNClusParam"), function(x, param,
     output <- match.arg(output, 
         choices = c("gobject", "data.table", "factor")
     )
-    spat_unit <- set_default_spat_unit(x,
-        spat_unit = spat_unit
-    )
-    feat_type <- set_default_feat_type(x,
-        spat_unit = spat_unit, feat_type = feat_type
-    )
     key <- .cluster_input_key(key, list(
             nn_network_to_use = nn_network_to_use,
             network_name = network_name),
@@ -599,8 +592,12 @@ setMethod("clusterData", signature("gAny", "NNClusParam"), function(x, param,
         },
         default = gkey(slot = "nn_network", nn_type = "sNN",
             name = "sNN.pca"))
+    # only what the caller gave overrides the key; the results go where
+    # the input came from
     data <- getGiotto(x, key = key, spat_unit = spat_unit,
         feat_type = feat_type)
+    spat_unit <- spatUnit(data)
+    feat_type <- featType(data)
     
     output2 <- output
     if (output == "gobject") output2 <- "data.table"

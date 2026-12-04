@@ -186,8 +186,9 @@ you want to use.)}
 cluster on an object: for a `BlusterParam` an expression matrix, dimension
 reduction or spatial enrichment, for an `NNClusParam` a nearest-neighbour
 network. `NULL` (default) reads what the method always has: the
-`normalized` expression, and the `sNN.pca` network. Keys it leaves out
-come from `spat_unit` and `feat_type`}
+`normalized` expression, and the `sNN.pca` network. `spat_unit` and
+`feat_type`, when given, take precedence over the key's, and the
+clusters are written to the input's spatial unit and feature type}
 
 \item{nn_network_to_use}{character. Type of nearest neighbor network to use.
 Currently one of \code{"sNN"} or \code{"kNN"}.}

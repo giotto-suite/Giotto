@@ -979,8 +979,8 @@ setMethod("processData",
 
 #' @rdname processData
 #' @param key [GiottoClass::gkey()], or its string form, naming the input on
-#'   a `giotto` object. `NULL` (default) is the `raw` expression. Keys it
-#'   leaves out come from `spat_unit` and `feat_type`
+#'   a `giotto` object. `NULL` (default) is the `raw` expression.
+#'   `spat_unit` and `feat_type`, when given, take precedence over the key's
 #' @param spat_unit,feat_type character (optional). On an object, the spatial
 #'   unit and feature type of the input
 #' @param return_gobject logical. On an object, whether to return it with

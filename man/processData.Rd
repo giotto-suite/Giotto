@@ -65,8 +65,8 @@ as a pipeline.}
 \item{\dots}{additional params to pass}
 
 \item{key}{[GiottoClass::gkey()], or its string form, naming the input on
-a `giotto` object. `NULL` (default) is the `raw` expression. Keys it
-leaves out come from `spat_unit` and `feat_type`}
+a `giotto` object. `NULL` (default) is the `raw` expression.
+`spat_unit` and `feat_type`, when given, take precedence over the key's}
 
 \item{name}{character (optional). \link[GiottoClass:giotto_schema]{Object name}
 to assign to the output. Default \code{name} changes based on \code{param} input:
