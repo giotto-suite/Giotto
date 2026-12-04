@@ -96,7 +96,9 @@ test_that("runNucleusDeconv() types the cells and writes results to their spatia
         f$nuc[is.na(spot)]$type), 0.7)
     expect_true(all(md$nucleusDeconv_confidence > 0 &
         md$nucleusDeconv_confidence <= 1))
-    expect_match(tail(names(g@parameters), 1), "_nucleus_deconvolution$")
+    expect_match(tail(names(g@parameters), 1), "_nucleus_deconv$")
+    expect_s4_class(enr@misc$param, "nucleusDeconvParam")
+    expect_true(is.finite(enr@misc$model$test_loss))
     # the spot unit is untouched
     expect_identical(pDataDT(g)$leiden_clus, pDataDT(f$g)$leiden_clus)
 })
@@ -122,6 +124,64 @@ test_that("runNucleusDeconv() returns the enrichment object and checks its input
     expect_error(runNucleusDeconv(f$g, spat_unit = "nucleus",
         spot_unit = "cell", sign_matrix = f$sig, deconv_name = NULL,
         loss_weights = c(dwls = 0)), "no loss")
+})
+
+test_that("analyzeData(nucleusDeconvParam) works on plain data", {
+    skip_if_no_dwls_loss()
+    f <- .nd_fixture()
+    feats <- getExpression(f$g, spat_unit = "nucleus", feat_type = "img",
+        output = "matrix")
+    groups <- data.table::data.table(group = f$nuc$spot,
+        cell_ID = f$nuc$cell_ID)[!is.na(group)]
+    start <- getSpatialEnrichment(f$g, name = "DWLS", output = "data.table")
+    p <- deconvParam("nucleus", loss_weights = c(proportion = 1,
+        confidence = 0.01), epochs = 60L, lr = 1e-2, batch_size = 16L,
+        chunk_size = 50L)
+    res <- analyzeData(feats, p, groups = groups, sign_matrix = f$sig,
+        start_props = start)
+    expect_s3_class(res, "data.table")
+    expect_identical(res$cell_ID, colnames(feats))
+    m <- attr(res, "model")
+    expect_s3_class(m, "bagModel")
+    expect_identical(m$features, rownames(feats))
+    # the model applies to other cells: same predictions, by feature name
+    P <- predict(m, t(feats)[, rev(rownames(feats))])
+    expect_equal(unname(P), unname(as.matrix(res[, f$types, with = FALSE])))
+    acc <- mean(f$types[max.col(P)] == f$nuc$type[match(rownames(P),
+        f$nuc$cell_ID)])
+    expect_gt(acc, 0.85)
+    expect_error(predict(m, t(feats)[, 1:3]), "lacks")
+    expect_error(analyzeData(feats, p, groups = groups, sign_matrix = f$sig),
+        "needs `start_props`")
+
+    # settings are params, checked when built
+    expect_error(deconvParam("nucleus", split = c(train = 0.9, val = 0.2)),
+        "sum to at")
+    expect_error(deconvParam("nucleus", loss_weights = c(foo = 1)), "among")
+    expect_error(deconvParam("nucleus", warm = 5L,
+        loss_weights = c(proportion = 1)), "warm")
+    expect_identical(deconvParam("nucleus", adam = c(beta2 = 0.99))$adam,
+        c(beta1 = 0.9, beta2 = 0.99, eps = 1e-8))
+    expect_s3_class(methodCitation(p), "bibentry")
+    expect_length(methodCitation(p), 2L)
+})
+
+test_that("runNucleusDeconv() trains on a dimension reduction", {
+    skip_if_no_dwls_loss()
+    f <- .nd_fixture()
+    g <- runPCA(f$g, spat_unit = "nucleus", feat_type = "img",
+        expression_values = "emb", feats_to_use = NULL, ncp = 5,
+        center = TRUE, scale_unit = FALSE, method = "exact", verbose = FALSE)
+    g <- runNucleusDeconv(g, spat_unit = "nucleus", spot_unit = "cell",
+        sign_matrix = f$sig, dim_reduction_to_use = "pca",
+        dimensions_to_use = 1:4, epochs = 60L, lr = 1e-2, batch_size = 16L,
+        verbose = FALSE)
+    enr <- getSpatialEnrichment(g, spat_unit = "nucleus", feat_type = "img",
+        name = "nucleusDeconv", output = "spatEnrObj")
+    expect_length(enr@misc$model$features, 4L)
+    md <- pDataDT(g, spat_unit = "nucleus", feat_type = "img")
+    md <- md[match(f$nuc$cell_ID, cell_ID)]
+    expect_gt(mean(md$nucleusDeconv_type == f$nuc$type), 0.8)
 })
 
 test_that("hierarchicalCellTypes() reports the lineage and a confident subtype", {

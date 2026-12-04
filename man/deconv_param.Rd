@@ -5,13 +5,22 @@
 \alias{deconv_param}
 \alias{deconvParam-class}
 \alias{dwlsDeconvParam-class}
+\alias{nucleusDeconvParam-class}
 \alias{deconvParam}
+\alias{methodCitation,dwlsDeconvParam-method}
+\alias{methodCitation,nucleusDeconvParam-method}
 \title{Deconvolution params}
 \usage{
-deconvParam(method = "DWLS", ...)
+deconvParam(method = c("DWLS", "nucleus"), ...)
+
+\S4method{methodCitation}{dwlsDeconvParam}(x, ...)
+
+\S4method{methodCitation}{nucleusDeconvParam}(x, ...)
 }
 \arguments{
-\item{method}{character. Only \code{"DWLS"} for now.}
+\item{method}{character. \code{"DWLS"} (spot proportions, \code{\link[=runDWLSDeconv]{runDWLSDeconv()}})
+or \code{"nucleus"} (cell types of the cells inside and between spots, from
+per-cell features, \code{\link[=runNucleusDeconv]{runNucleusDeconv()}}).}
 
 \item{...}{method-specific parameters; see Details.}
 }
@@ -39,6 +48,30 @@ the signature features) are \code{NA} by default; \code{TRUE} returns them as 0.
 param, and runs serially otherwise.}
 \item{\code{chunk_size}}{integer. spots per parallel task (default 256).}
 }
+
+nucleus (see \code{\link[=runNucleusDeconv]{runNucleusDeconv()}} for the method):
+\describe{
+\item{\code{logbase}}{numeric. log base of the spot expression (default 2).}
+\item{\code{loss_weights}}{named numeric: weights of the \code{dwls} (expression),
+\code{proportion} and \code{confidence} losses (default \code{c(dwls = 1, proportion = 0.99, confidence = 0.01)}).}
+\item{\code{warm}}{integer. epochs that use only the proportion loss before
+switching to the expression loss (default 0: both throughout).}
+\item{\code{learner}}{character. the classifier; \code{"linear"} (softmax
+regression).}
+\item{\code{epochs}, \code{lr}, \code{batch_size}, \code{weight_decay}}{training: passes
+over the training spots (100), Adam step size (1e-3), spots per batch
+(64), L2 penalty (0).}
+\item{\code{adam}}{named numeric \code{beta1}, \code{beta2}, \code{eps} (default 0.9, 0.999,
+1e-8).}
+\item{\code{split}}{named numeric: shares of the spots used to train and to
+choose the epoch (\code{c(train = 0.8, val = 0.1)}); the rest are test
+spots, scored once at the end (\code{misc$model$test_loss}).}
+\item{\code{min_groups}}{integer. fewest spots with cells to train on (10).}
+\item{\code{seed}}{integer. seed for the split, initialisation and batch
+order (1); the session's random state is left as it was.}
+\item{\code{chunk_size}}{integer. cells densified at a time when reading
+the features and predicting (20000).}
+}
 }
 \examples{
 p <- deconvParam("DWLS", n_cell = 20)
@@ -49,6 +82,7 @@ p$n_cell
 
 Other spatial deconvolution:
 \code{\link{deconv_dwls}},
+\code{\link{deconv_nucleus}},
 \code{\link[=hierarchicalCellTypes]{hierarchicalCellTypes()}},
 \code{\link[=makeSignMatrixDWLS]{makeSignMatrixDWLS()}},
 \code{\link[=makeSignMatrixDWLSfromMatrix]{makeSignMatrixDWLSfromMatrix()}},
