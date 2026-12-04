@@ -7,11 +7,11 @@
 \method{predict}{bagModel}(object, newdata, chunk_size = 20000L, ...)
 }
 \arguments{
-\item{object}{a `bagModel`}
+\item{object}{a \code{bagModel}}
 
-\item{newdata}{cells x features: a matrix, `Matrix` or `DelayedMatrix`
+\item{newdata}{cells x features: a matrix, \code{Matrix} or \code{DelayedMatrix}
 (read in chunks of rows). Giotto stores features x cells, so pass
-`t(getExpression(..., output = "matrix"))`. Columns are matched to the
+\code{t(getExpression(..., output = "matrix"))}. Columns are matched to the
 model's features by name when both have names.}
 
 \item{chunk_size}{integer. cells densified at a time}
@@ -22,11 +22,11 @@ model's features by name when both have names.}
 matrix of cells x cell types, rows summing to 1
 }
 \description{
-Cell type probabilities from a model fitted by [runNucleusDeconv()] (kept
-in the result's `misc$model`), for the same features of other cells: a
+Cell type probabilities from a model fitted by \code{\link[=runNucleusDeconv]{runNucleusDeconv()}} (kept
+in the result's \code{misc$model}), for the same features of other cells: a
 new section, or cells of another sample embedded with the same image
 model.
 }
 \seealso{
-[runNucleusDeconv()]
+\code{\link[=runNucleusDeconv]{runNucleusDeconv()}}
 }
