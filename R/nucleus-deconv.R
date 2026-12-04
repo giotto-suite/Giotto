@@ -106,8 +106,7 @@
 #' transcriptomic data. Genome Biology 22, 145.
 #' \doi{10.1186/s13059-021-02362-7}
 #' @family spatial deconvolution
-#' @seealso [calculateImageFeatures()] for the cell features from an image;
-#'   [hierarchicalCellTypes()] to report a lineage and a confident subtype;
+#' @seealso [hierarchicalCellTypes()] to report a lineage and a confident subtype;
 #'   [calculateLabelProportions()] for the spot composition from the typed
 #'   cells; [analyzeData()] with [deconvParam()]`("nucleus")` for the method
 #'   on plain data.

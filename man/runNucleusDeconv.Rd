@@ -44,7 +44,9 @@ the cell features; \code{NULL} takes the first of \code{spat_unit} and \code{fea
 \item{dim_reduction_to_use, dim_reduction_name, dimensions_to_use}{use a
 dimension reduction of the cells as their features instead of the
 expression, e.g. \code{"pca"} of HDF5-backed image embeddings: training then
-reads a small dense matrix instead of the full embeddings.}
+reads a small dense matrix instead of the full embeddings. \code{NULL} name:
+the first reduction of that type for \code{spat_unit} and \code{feat_type};
+\code{NULL} dimensions: all.}
 
 \item{spot_unit}{spatial unit of the spots. It needs polygons of the same
 name, the expression, the cluster column and the deconvolution.}
@@ -147,7 +149,6 @@ transcriptomic data. Genome Biology 22, 145.
 \doi{10.1186/s13059-021-02362-7}
 }
 \seealso{
-\code{\link[=calculateImageFeatures]{calculateImageFeatures()}} for the cell features from an image;
 \code{\link[=hierarchicalCellTypes]{hierarchicalCellTypes()}} to report a lineage and a confident subtype;
 \code{\link[GiottoClass:calculateLabelProportions]{calculateLabelProportions()}} for the spot composition from the typed
 cells; \code{\link[=analyzeData]{analyzeData()}} with \code{\link[=deconvParam]{deconvParam()}}\code{("nucleus")} for the method
