@@ -45,6 +45,9 @@
 #'   column (its other columns are the labels), or a named list of such
 #'   data.frames and numeric matrices with cell IDs as row names (stored as
 #'   `(n, k)`). Polygons without a label get `NA`.
+#' @param feat_type feature type whose cell metadata holds the `labels`
+#'   columns (default: the object's default for `spat_unit`), e.g.
+#'   `"image_uni2"` for clusters of an image embedding.
 #' @param cell_ids character. Polygons to export (default all).
 #' @param mask logical. Write the masks.
 #' @param batch_size integer. Tiles cut per batch.
@@ -65,9 +68,9 @@
 #' rhdf5::h5ls(f)
 #' @export
 exportImageTiles <- function(gobject, spat_unit = NULL, image_name, file,
-    tile_um = 112, channels = NULL, labels = NULL, cell_ids = NULL,
-    mask = TRUE, batch_size = 64L, block_px = 2048L, compression = 4L,
-    overwrite = FALSE, verbose = NULL) {
+    tile_um = 112, channels = NULL, labels = NULL, feat_type = NULL,
+    cell_ids = NULL, mask = TRUE, batch_size = 64L, block_px = 2048L,
+    compression = 4L, overwrite = FALSE, verbose = NULL) {
     package_check("rhdf5", repository = "Bioc")
     checkmate::assert_class(gobject, "giotto")
     checkmate::assert_string(image_name)
@@ -104,7 +107,8 @@ exportImageTiles <- function(gobject, spat_unit = NULL, image_name, file,
     n <- length(ids)
     tp <- plan$tile_px
     nch <- if (isTRUE(plan$rgb)) 3L else length(plan$lyr)
-    lab <- .export_tile_labels(gobject, spat_unit, labels, ids)
+    lab <- .export_tile_labels(gobject, spat_unit, labels, ids,
+        feat_type = feat_type)
     vmsg(.v = verbose, sprintf(
         "[exportImageTiles] %d tiles of %d px (%g per px), %d channel(s)",
         n, tp, plan$um_per_px, nch))
@@ -193,7 +197,8 @@ exportImageTiles <- function(gobject, spat_unit = NULL, image_name, file,
 
 # Labels as a named list aligned to `ids`: vectors (from metadata columns
 # or data.frame columns) and matrices (rows = ids).
-.export_tile_labels <- function(gobject, spat_unit, labels, ids) {
+.export_tile_labels <- function(gobject, spat_unit, labels, ids,
+    feat_type = NULL) {
     if (is.null(labels)) return(list())
     align_df <- function(df) {
         df <- data.table::as.data.table(df)
@@ -210,7 +215,7 @@ exportImageTiles <- function(gobject, spat_unit = NULL, image_name, file,
     }
     if (is.character(labels)) {
         meta <- getCellMetadata(gobject, spat_unit = spat_unit,
-            output = "data.table")
+            feat_type = feat_type, output = "data.table")
         miss <- setdiff(labels, names(meta))
         if (length(miss)) {
             stop("[exportImageTiles] not cell metadata columns: ",
