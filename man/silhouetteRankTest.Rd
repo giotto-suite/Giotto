@@ -36,7 +36,7 @@ silhouetteRankTest(
 
 \item{num_core}{number of cores to use}
 
-\item{parallel_path}{path to GNU parallel function}
+\item{parallel_path}{directory containing the GNU parallel executable}
 
 \item{output}{output directory}
 
