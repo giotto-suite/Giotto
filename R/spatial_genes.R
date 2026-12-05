@@ -1770,8 +1770,13 @@ silhouetteRankTest <- function(
         )
     }
 
+    if (!is.character(parallel_path) || length(parallel_path) != 1L ||
+        is.na(parallel_path) || !nzchar(parallel_path)) {
+        stop("'parallel_path' must name the directory containing GNU parallel.",
+             call. = FALSE)
+    }
     parallel <- file.path(parallel_path, "parallel")
-    if (file.access(parallel, mode = 1L) != 0L) {
+    if (dir.exists(parallel) || file.access(parallel, mode = 1L) != 0L) {
         stop("GNU parallel was not found or is not executable at '", parallel, "'.",
              call. = FALSE)
     }
