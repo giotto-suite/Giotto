@@ -1300,8 +1300,11 @@ findInteractionChangedFeats <- function(gobject,
     # An edge without a cluster label at either endpoint cannot be tested.
     annot_spatnetwork <- annot_spatnetwork[
         !is.na(annot_spatnetwork$from_cell_type) &
-            !is.na(annot_spatnetwork$to_cell_type)
+            !is.na(annot_spatnetwork$to_cell_type),
     ]
+    if (nrow(annot_spatnetwork) == 0L) {
+        stop("No annotated cell interactions are available.", call. = FALSE)
+    }
     all_interactions <- unique(annot_spatnetwork$unified_int)
 
     ## prepare function
