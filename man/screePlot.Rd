@@ -86,6 +86,9 @@ Screeplot works by plotting the explained variance of each
  significant contribution (a.k.a 'elbow method'). \cr
  Screeplot will use an available pca object, based on the parameter 'name',
  or it will create it if it's not available (see \code{\link{runPCA}})
+ PCA results with stored total variance are plotted relative to that total.
+ For results without a stored total, including projected PCA and older saved results,
+ the sum of the available eigenvalues is used.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

@@ -37,7 +37,7 @@
 \item{BPPARAM}{BiocParallelParam object}
 }
 \value{
-list of eigenvalues, loadings and pca coordinates
+list of eigenvalues, loadings, pca coordinates, and total variance
 }
 \description{
 Performs PCA based on the biocSingular package
