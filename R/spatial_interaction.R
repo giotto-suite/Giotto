@@ -984,6 +984,14 @@ NULL
         c(sub_spatnetwork$to_cell_type, sub_spatnetwork$from_cell_type)
     )
 
+    if (length(unique_cell_types) == 0) {
+        return(NULL)
+    }
+    if (length(unique_cell_types) > 2) {
+        stop("Interaction label '", sel_int,
+            "' represents multiple cell type pairs.", call. = FALSE)
+    }
+
     if (length(unique_cell_types) == 2) {
         first_cell_type <- unique_cell_types[1]
         second_cell_type <- unique_cell_types[2]
@@ -1253,12 +1261,12 @@ findInteractionChangedFeats <- function(gobject,
         output = "matrix"
     ) # as matrix (never set back)
 
-    ## test selected feats ##
     if (!is.null(selected_feats)) {
-        expr_values <- expr_values[rownames(expr_values) %in% selected_feats, ]
+        expr_values <- expr_values[rownames(expr_values) %in% selected_feats, , drop = FALSE]
+        if (nrow(expr_values) == 0) {
+            stop("No selected features are present in the expression matrix.", call. = FALSE)
+        }
     }
-
-    ## stop test selected feats ##
 
     # difference test
     diff_test <- match.arg(
@@ -1289,6 +1297,14 @@ findInteractionChangedFeats <- function(gobject,
         cluster_column = cluster_column
     )
 
+    # An edge without a cluster label at either endpoint cannot be tested.
+    annot_spatnetwork <- annot_spatnetwork[
+        !is.na(annot_spatnetwork$from_cell_type) &
+            !is.na(annot_spatnetwork$to_cell_type),
+    ]
+    if (nrow(annot_spatnetwork) == 0L) {
+        stop("No annotated cell interactions are available.", call. = FALSE)
+    }
     all_interactions <- unique(annot_spatnetwork$unified_int)
 
     ## prepare function
@@ -1327,6 +1343,10 @@ findInteractionChangedFeats <- function(gobject,
     }
 
     final_result <- do.call("rbind", fin_result)
+    if (is.null(final_result)) {
+        stop("No eligible cell interactions met the minimum cell counts.", call. = FALSE)
+    }
+
 
     # NSE variables
     spec_int <- cell_type <- int_cell_type <- type_int <- NULL
