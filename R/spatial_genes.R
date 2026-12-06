@@ -1731,7 +1731,7 @@ silhouetteRank <- function(
 #' @param examine_tops top fractions to evaluate with silhouette
 #' @param matrix_type type of matrix
 #' @param num_core number of cores to use
-#' @param parallel_path path to GNU parallel function
+#' @param parallel_path directory containing the GNU parallel executable
 #' @param output output directory
 #' @param query_sizes size of query
 #' @param verbose be verbose
@@ -1770,29 +1770,23 @@ silhouetteRankTest <- function(
         )
     }
 
-    ## test if python package is installed
-    module_test <- reticulate::py_module_available("silhouetteRank")
-    if (module_test == FALSE) {
-        warning("silhouetteRank python module is not installed:
-            install in the right environment or python path with:
-
-            'pip install silhouetteRank'
-
-            or from within R in the Giotto environment with:
-
-            conda_path = reticulate::miniconda_path()
-            conda_full_path = paste0(conda_path,'/','bin/conda')
-            full_envname = paste0(conda_path,'/envs/giotto_env')
-            reticulate::py_install(
-                packages = 'silhouetteRank',
-                envname = full_envname,
-                method = 'conda',
-                conda = conda_full_path,
-                pip = TRUE,
-                python_version = '3.6')")
+    if (!is.character(parallel_path) || length(parallel_path) != 1L ||
+        is.na(parallel_path) || !nzchar(parallel_path)) {
+        stop("'parallel_path' must name the directory containing GNU parallel.",
+             call. = FALSE)
+    }
+    parallel <- file.path(parallel_path, "parallel")
+    if (dir.exists(parallel) || file.access(parallel, mode = 1L) != 0L) {
+        stop("GNU parallel was not found or is not executable at '", parallel, "'.",
+             call. = FALSE)
     }
 
-
+    python_path <- readGiottoInstructions(gobject, param = "python_path")
+    reticulate::use_python(required = TRUE, python = python_path)
+    if (!reticulate::py_module_available("silhouetteRank")) {
+        stop("Install the silhouetteRank Python package in the configured Giotto Python environment.",
+             call. = FALSE)
+    }
 
     # expression values
     values <- match.arg(expression_values, c("normalized", "scaled", "custom"))
@@ -1883,9 +1877,7 @@ silhouetteRankTest <- function(
 
     expr_values_path <- paste0(silh_output_dir, "/", "expression.txt")
 
-    ## prepare python path and louvain script
-    python_path <- readGiottoInstructions(gobject, param = "python_path")
-    reticulate::use_python(required = TRUE, python = python_path)
+    ## Load the Python wrapper.
     python_silh_function <- system.file(
         "python", "silhouette_rank_wrapper.py",
         package = "Giotto"
