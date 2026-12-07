@@ -154,9 +154,9 @@ clustering results are appended to the cell metadata column designated by
 
 \item{\dots}{additional params to pass to underlying algorithms, if any.}
 
-\item{what}{character. One of \code{"expression"}, \code{"dimension_reduction"}, or
-\code{"spatial_enrichment"} indicating what data in \code{giotto} object to cluster.
-(matrix-like clustering only)}
+\item{what}{the slot to cluster from: `"expression"`,
+`"dimension_reduction"` or `"spatial_enrichment"`. Implied by the name
+params when they are given}
 
 \item{name}{character. When \code{output = "gobject"}, the name to assign the
 column of clustering results in cell metadata.}
@@ -195,7 +195,8 @@ Currently one of \code{"sNN"} or \code{"kNN"}.}
 
 \item{network_name}{character. Name of nearest neighbor network to use.}
 
-\item{what, dim_reduction_to_use, dim_reduction_name, expression_values, spat_enr_name, nn_network_to_use, network_name}{`r lifecycle::badge("deprecated")` pick the input; use `key` instead}
+\item{dim_reduction_to_use, dim_reduction_name, expression_values, spat_enr_name, nn_network_to_use, network_name}{name the input, refining `key` (see [GiottoClass::gkey()]). A name param
+in another slot than the key's starts from that slot's default}
 }
 \description{
 \pkg{Giotto} provides several options for clustering using the

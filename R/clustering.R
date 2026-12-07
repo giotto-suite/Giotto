@@ -512,8 +512,12 @@ setMethod("clusterData", signature("igraph", "LeidenIgraphClusParam"), function(
 #'   `normalized` expression, and the `sNN.pca` network. `spat_unit` and
 #'   `feat_type`, when given, take precedence over the key's, and the
 #'   clusters are written to the input's spatial unit and feature type
-#' @param what,dim_reduction_to_use,dim_reduction_name,expression_values,spat_enr_name,nn_network_to_use,network_name
-#'   `r lifecycle::badge("deprecated")` pick the input; use `key` instead
+#' @param what the slot to cluster from: `"expression"`,
+#'   `"dimension_reduction"` or `"spatial_enrichment"`. Implied by the name
+#'   params when they are given
+#' @param dim_reduction_to_use,dim_reduction_name,expression_values,spat_enr_name,nn_network_to_use,network_name
+#'   name the input, refining `key` (see [GiottoClass::gkey()]). A name param
+#'   in another slot than the key's starts from that slot's default
 #' @export
 setMethod("clusterData", signature("gAny", "BlusterParam"), function(x, param,
     what = NULL,
@@ -531,17 +535,26 @@ setMethod("clusterData", signature("gAny", "BlusterParam"), function(x, param,
     output <- match.arg(output, 
         choices = c("gobject", "data.table", "factor", "full")
     )
-    key <- .cluster_input_key(key, list(what = what,
-            dim_reduction_to_use = dim_reduction_to_use,
-            dim_reduction_name = dim_reduction_name,
-            expression_values = expression_values,
-            spat_enr_name = spat_enr_name),
-        build = .bluster_selector_key,
-        default = gkey(slot = "expression", name = "normalized"))
-    # only what the caller gave overrides the key; the results go where
-    # the input came from
+    implied <- .bluster_slot(what, expression_values = expression_values,
+        dim_reduction_to_use = dim_reduction_to_use,
+        dim_reduction_name = dim_reduction_name,
+        spat_enr_name = spat_enr_name)
+    key <- .cluster_input_key(key, implied, function(slot) {
+        switch(slot %||% "expression",
+            expression = gkey(slot = "expression", name = "normalized"),
+            dimension_reduction = {
+                m <- dim_reduction_to_use %||% "pca"
+                gkey(slot = "dimension_reduction", reduction = "cells",
+                    reduction_method = m, name = m)
+            },
+            spatial_enrichment = gkey(slot = "spatial_enrichment"))
+    })
+    # what the caller gave refines the key; the results go where the input
+    # came from
     data <- getGiotto(x, key = key, spat_unit = spat_unit,
-        feat_type = feat_type)
+        feat_type = feat_type, expression_values = expression_values,
+        dim_reduction_to_use = dim_reduction_to_use,
+        dim_reduction_name = dim_reduction_name, spat_enr_name = spat_enr_name)
     spat_unit <- spatUnit(data)
     feat_type <- featType(data)
     
@@ -583,19 +596,17 @@ setMethod("clusterData", signature("gAny", "NNClusParam"), function(x, param,
     output <- match.arg(output, 
         choices = c("gobject", "data.table", "factor")
     )
-    key <- .cluster_input_key(key, list(
-            nn_network_to_use = nn_network_to_use,
-            network_name = network_name),
-        build = function(old) {
-            gkey(slot = "nn_network", nn_type = old$nn_network_to_use %||%
-                "sNN", name = old$network_name %||% "sNN.pca")
-        },
-        default = gkey(slot = "nn_network", nn_type = "sNN",
-            name = "sNN.pca"))
-    # only what the caller gave overrides the key; the results go where
-    # the input came from
+    implied <- if (!is.null(nn_network_to_use) || !is.null(network_name)) {
+        "nn_network"
+    }
+    key <- .cluster_input_key(key, implied, function(slot) {
+        gkey(slot = "nn_network", nn_type = "sNN", name = "sNN.pca")
+    })
+    # what the caller gave refines the key; the results go where the input
+    # came from
     data <- getGiotto(x, key = key, spat_unit = spat_unit,
-        feat_type = feat_type)
+        feat_type = feat_type, nn_network_to_use = nn_network_to_use,
+        network_name = network_name)
     spat_unit <- spatUnit(data)
     feat_type <- featType(data)
     
@@ -621,40 +632,32 @@ setMethod("clusterData", signature("gAny", "NNClusParam"), function(x, param,
     return(x)
 })
 
-# The input of an object-level clusterData() (adr/0013): the key the
-# deprecated selectors in `old` describe, else `key`, else the method's
-# default. A key loses to whatever the call says beside it, being possibly
-# stale; a selector warns once as deprecated.
-.cluster_input_key <- function(key, old, build, default) {
-    old <- old[!vapply(old, is.null, logical(1L))]
-    if (length(old) == 0L) return(if (is.null(key)) default else gkey(key))
-    deprecate_soft("4.3.10", sprintf("clusterData(%s = )", names(old)[[1L]]),
-        "clusterData(key = )")
-    build(old)
+# The key an object-level clusterData() refines with its name params
+# (adr/0013 in GiottoClass): `key`, unless the params name another slot, in
+# which case that slot's default; with no key, the default.
+.cluster_input_key <- function(key, implied, default) {
+    if (!is.null(key)) {
+        key <- gkey(key)
+        if (is.null(implied) || identical(implied, key@slot)) return(key)
+    }
+    default(implied)
 }
 
-# The key `what` and its companion selectors named.
-.bluster_selector_key <- function(old) {
-    what <- old$what %||% if (!is.null(old$spat_enr_name)) {
-        "spatial_enrichment"
-    } else if (!is.null(old$dim_reduction_to_use) ||
-        !is.null(old$dim_reduction_name)) {
-        "dimension_reduction"
-    } else {
-        "expression"
+# The slot a BlusterParam input is read from: `what`, else the slot its name
+# params imply, else NULL for the default.
+.bluster_slot <- function(what, expression_values = NULL,
+    dim_reduction_to_use = NULL, dim_reduction_name = NULL,
+    spat_enr_name = NULL) {
+    if (!is.null(what)) {
+        return(match.arg(what,
+            c("expression", "dimension_reduction", "spatial_enrichment")))
     }
-    what <- match.arg(what,
-        c("expression", "dimension_reduction", "spatial_enrichment"))
-    switch(what,
-        expression = gkey(slot = "expression",
-            name = old$expression_values %||% "normalized"),
-        dimension_reduction = gkey(slot = "dimension_reduction",
-            reduction = "cells",
-            reduction_method = old$dim_reduction_to_use %||% "pca",
-            name = old$dim_reduction_name %||% "pca"),
-        spatial_enrichment = gkey(slot = "spatial_enrichment",
-            name = old$spat_enr_name)
-    )
+    if (!is.null(spat_enr_name)) return("spatial_enrichment")
+    if (!is.null(dim_reduction_to_use) || !is.null(dim_reduction_name)) {
+        return("dimension_reduction")
+    }
+    if (!is.null(expression_values)) return("expression")
+    NULL
 }
 
 

@@ -189,9 +189,8 @@ Requires GiottoClass 0.8.7.
   the `raw` expression by default, and the result is set back.
   `processExpression()` is deprecated in its favour.
 - `clusterData()` on an object takes `key =` naming what to cluster, the
-  same key `GiottoClass::getGiotto()` reads. `what`, `expression_values`,
-  `dim_reduction_to_use`, `dim_reduction_name`, `spat_enr_name`,
-  `nn_network_to_use` and `network_name` are deprecated in its favour.
+  same key `GiottoClass::getGiotto()` reads. Its name params, such as
+  `dim_reduction_name`, refine the key.
 - `findSpatialDomains(method = "hmrf")` fits the input it is given and
   stops with the steps when there is none, instead of falling back to the
   HVFs or all features. The recommended input is made beforehand: spatially

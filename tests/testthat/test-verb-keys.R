@@ -25,7 +25,7 @@ test_that("processExpression() is a deprecated wrapper over processData()", {
         getExpression(new, values = "lib")[])
 })
 
-test_that("clusterData takes its input as a key; old selectors alias it", {
+test_that("clusterData takes its input as a key; name params refine it", {
     p <- clusterParam("kmeans", centers = 3)
     set.seed(1)
     by_key <- clusterData(g, p, key = gkey(slot = "dimension_reduction",
@@ -46,5 +46,18 @@ test_that("clusterData takes its input as a key; old selectors alias it", {
     set.seed(1)
     b <- clusterData(g, leiden, key = "@nn_network/rna/sNN.pca/sNN",
         output = "data.table")
+    expect_identical(a, b)
+})
+
+test_that("a clusterData name param refines the key field by field", {
+    p <- clusterParam("kmeans", centers = 3)
+    k <- gkey(slot = "dimension_reduction", reduction_method = "pca",
+        name = "pca")
+    set.seed(1)
+    a <- clusterData(g, p, key = k, dim_reduction_name = "custom_pca",
+        output = "data.table")
+    set.seed(1)
+    b <- clusterData(g, p, key = gkey(slot = "dimension_reduction",
+        reduction_method = "pca", name = "custom_pca"), output = "data.table")
     expect_identical(a, b)
 })
