@@ -61,3 +61,13 @@ test_that("a clusterData name param refines the key field by field", {
         reduction_method = "pca", name = "custom_pca"), output = "data.table")
     expect_identical(a, b)
 })
+
+test_that("a clusterData key naming no slot refines the default input", {
+    p <- clusterParam("kmeans", centers = 3)
+    set.seed(1)
+    a <- clusterData(g, p, key = gkey(feat_type = "rna"),
+        what = "dimension_reduction", output = "data.table")
+    set.seed(1)
+    b <- clusterData(g, p, what = "dimension_reduction", output = "data.table")
+    expect_identical(a, b)
+})

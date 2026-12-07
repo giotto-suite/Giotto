@@ -638,6 +638,14 @@ setMethod("clusterData", signature("gAny", "NNClusParam"), function(x, param,
 .cluster_input_key <- function(key, implied, default) {
     if (!is.null(key)) {
         key <- gkey(key)
+        if (is.null(key@slot)) {
+            # a key naming no slot refines the default rather than search
+            # every slot
+            base <- default(implied)
+            fields <- as.list(key)
+            for (f in names(fields)) methods::slot(base, f) <- fields[[f]]
+            return(base)
+        }
         if (is.null(implied) || identical(implied, key@slot)) return(key)
     }
     default(implied)
