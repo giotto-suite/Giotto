@@ -106,6 +106,11 @@ Requires GiottoClass 0.8.0.
   gene as `count`. It cannot be combined with `load_binpoints`. With
   `backend =` it needs a GiottoDisk whose Stereo-seq reader takes
   `load_transcripts`.
+- `plotMultiviewModel()` draws the results of `runMultiviewModel()`
+  (`return_gobject = FALSE`), `analyzeData(<matrix>, multiviewModelParam())` or
+  `GiottoConnect::runMisty()`: the gain in R2 of each target, each view's share
+  of the meta-model, or the predictor x target importances per view, so the
+  results can be drawn without installing mistyR.
 - `runHMRF()` and `runNeighborhoodPCA()` declare their papers
   (`methodCitation()`; Zhu et al. 2018 and BANKSY, Singhal et al. 2024): the
   citation is shown once per session and `objCitations()` lists it.
@@ -196,14 +201,34 @@ Requires GiottoClass 0.8.0.
   unscaled.
 - `runHMRF()` warns when it fits more than 200 features directly: the time
   of a fit grows with the square of the number of features.
+- `runMisty()` is now `runMultiviewModel()`: a native reimplementation takes
+  a descriptive name, so the connection to the original tool can sit beside
+  it, as `runNeighborhoodPCA()` sits beside `GiottoConnect::runBanksy()`.
+  `GiottoConnect::runMisty()` runs the Bioconductor package mistyR.
+  `runMisty()` was added during 4.3.7 development and never released, so it
+  is removed rather than deprecated. The feature metadata columns are
+  `multiview_intra_R2`, `multiview_multi_R2` and `multiview_gain_R2` by
+  default (`name = "misty"` gives the earlier `misty_` names). The settings
+  are `multiviewModelParam()`, and
+  `analyzeData(<matrix>, multiviewModelParam())` fits the models from a
+  features x cells matrix and the cell positions, without a giotto object.
+  `runMultiviewModel()` keeps the param with its history step, and the param
+  declares the MISTy paper (Tanevski et al. 2022) with `methodCitation()`.
+  With `sample_by` it reports each sample's fit as it finishes. The
+  juxtaview uses the stored `"Delaunay_network"` when there is one (another
+  stored network with `juxta_network`) and triangulates the slide only
+  otherwise; a stored kNN network is used as directed. `param =` takes a
+  `multiviewModelParam()`, e.g. one kept in an object's history. Without
+  `targets` or `feats_to_use`, every feature is modelled up to 10,000; a
+  whole-transcriptome panel stops and asks for a selection.
 - `findSpatialDomains()` defaults to `method = "hmrf"`, and its BANKSY
   method is now called `"banksy"` (was `"neighborhood"`). BANKSY uses the
   HVFs by default, or all features when there is no `"hvf"` feature
   metadata column, instead of failing.
 - scater, Seurat and STexampleData are no longer in Suggests; no Giotto code
   used them.
-- `runMisty()` draws its cross-validation folds without caret (no longer in
-  Suggests); the folds are the same as before.
+- `runMultiviewModel()` draws its cross-validation folds without caret (no
+  longer in Suggests); the folds are the same as before.
 - Functions with a `cores` argument (`binSpect()` and the other spatial gene
   methods, the Visium reader) set data.table threads only while they run;
   they no longer change the session setting. Requires GiottoUtils 0.2.12.
@@ -340,11 +365,12 @@ Requires GiottoClass 0.8.0.
   `normParam("arcsinh", c =)` for `processData()`; each is cited on its help
   page (`?norm_clr`, `?norm_gamma_pearson`, `?norm_arcsinh`). `log(x + 1)`
   is `normParam("log", base = exp(1))`.
-- `runMisty()` explains each target feature (e.g. a protein) from views of
-  the same cell, its direct neighbours (juxtaview), the tissue around it
-  (paraview) and, optionally, the neighbourhood's cell-type composition and
-  other feature types (e.g. RNA), as MISTy (Tanevski et al. 2022) does. Views
-  are sparse network products and the meta-model's p-values are computed
+- `runMultiviewModel()` (added as `runMisty()`) explains each target feature
+  (e.g. a protein) from views of the same cell, its direct neighbours
+  (juxtaview), the tissue around it (paraview) and, optionally, the
+  neighbourhood's cell-type composition and other feature types (e.g. RNA),
+  as MISTy (Tanevski et al. 2022) does. Views are
+  sparse network products and the meta-model's p-values are computed
   without an N x N matrix, so it runs on whole slides and on GiottoDisk-backed
   objects. On the same views it gives mistyR's results (random forest through
   ranger, or linear models), writes mistyR's result files (read by
@@ -400,8 +426,8 @@ Requires GiottoClass 0.8.0.
   and rasters.
 - `findInteractionChangedFeats()` works on GiottoDisk-backed objects: the
   expression of `selected_feats` (all features when `NULL`) is read into
-  memory, as `runMisty()` and the intensity methods of `normalizeGiotto()`
-  read theirs.
+  memory, as `runMultiviewModel()` and the intensity methods of
+  `normalizeGiotto()` read theirs.
 - `runWNN(graph = "knn")` stops on embeddings with NA or infinite values, and
   on a feature type with one dimension with `l2_norm = TRUE`.
 - `createGiottoVisiumObject()` folder reading takes `tissue_positions.csv`

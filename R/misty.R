@@ -1,7 +1,307 @@
 # MISTy multiview spatial models ####
 
+# multiviewModelParam ####
+
+#' @title Multiview model parameters (MISTy)
+#' @name multiviewModelParam
+#' @description
+#' Parameters for [analyzeData()] that fit MISTy, the multiview model of
+#' Tanevski et al. (2022): for every target feature, how much of its
+#' variation is explained by the other features of the same cell
+#' (intraview), by their sum over the cell's immediate neighbours
+#' (juxtaview), by a distance-weighted sum over its wider neighbourhood
+#' (paraview) and, optionally, by the cell-type composition of both
+#' neighbourhoods and by other predictor sources. [runMultiviewModel()] runs
+#' it on a giotto object.
+#'
+#' This reimplements MISTy. **If you use it, please cite the original paper**
+#' (see References). `GiottoConnect::runMisty()` runs the original
+#' \pkg{mistyR} package.
+#' @param coord_scale numeric > 0. Factor that converts the spatial
+#'   coordinates to the units of `juxta_radius`, `para_l`, `para_cutoff` and
+#'   `para_zoi` (e.g. 0.12028 for CosMx pixels to micrometres).
+#' @param juxta_radius numeric or `NULL`. Juxtaview: sum over the Delaunay
+#'   neighbours (`deldir`, as mistyR) no farther than this distance. `NULL`:
+#'   no juxtaview.
+#' @param para_l numeric (one or more) or `NULL`. Paraview: sum over the other
+#'   cells weighted by `para_family` with length scale `para_l`, one paraview
+#'   per value. `NULL`: no paraview.
+#' @param para_family weight of a cell at distance d: `"gaussian"`
+#'   `exp(-d^2 / l^2)`, `"exponential"` `exp(-d / l)`, `"linear"`
+#'   `max(0, 1 - d / l)` or `"constant"` 1 (with `para_nn` nearest
+#'   neighbours, `round(l)` when `para_nn` is `NULL`), as mistyR's
+#'   `add_paraview()`.
+#' @param para_cutoff numeric or `NULL`. Cells farther than
+#'   `para_cutoff * para_l` are left out of the paraview (mistyR sums over all
+#'   cells). `NULL`: 4 for `"gaussian"` and 16 for `"exponential"` (weights
+#'   below 1.2e-7 are dropped), 1 for `"linear"` (exact).
+#' @param para_zoi numeric. Zone of indifference: cells closer than this get
+#'   weight 0 in the paraview (mistyR's `zoi`).
+#' @param para_nn integer or `NULL`. Limit the paraview to the `para_nn`
+#'   nearest neighbours of each cell (mistyR's `nn`).
+#' @param model view model: `"random_forest"` (ranger, mistyR's
+#'   `random_forest_model`: 100 trees, impurity importance, out-of-bag
+#'   predictions) or `"linear"` (mistyR's `linear_model`: least squares,
+#'   out-of-fold predictions, coefficients as importances).
+#' @param bypass_intra logical. Leave the intraview out of the meta-model
+#'   (mistyR's `bypass.intra`): the intraview model becomes a constant, so
+#'   multi.R2 is what the other views explain on their own.
+#' @param cv_folds integer. Folds of the cross-validated performance estimate
+#'   and of the linear view models' out-of-fold predictions.
+#' @param num_trees,mtry random forest: number of trees and of features tried
+#'   at each split (`NULL`: ranger's default, the square root of the number of
+#'   predictors).
+#' @param sample_fraction random forest: share of the cells drawn (with
+#'   replacement) for each tree. `NULL` (default) draws as many cells as there
+#'   are, as ranger and mistyR do; a smaller share such as 0.1 fits large data
+#'   several times faster.
+#' @param min_cells integer. With samples, samples with fewer cells (or
+#'   fewer than `cv_folds`) are left out.
+#' @param seed integer. Seed of the random forests and the folds (mistyR's
+#'   default 42). The caller's random number state is restored on exit.
+#' @returns A `multiviewModelParam` object.
+#' @references Tanevski J, Ramirez Flores RO, Gabor A, Schapiro D,
+#'   Saez-Rodriguez J. Explainable multiview framework for dissecting spatial
+#'   relationships from highly multiplexed data. *Genome Biology* 23, 97
+#'   (2022). \doi{10.1186/s13059-022-02663-5}
+#'
+#'   Cule E, De Iorio M. Ridge regression in prediction problems: automatic
+#'   choice of the ridge parameter. *Genetic Epidemiology* 37, 704–714
+#'   (2013). \doi{10.1002/gepi.21750}
+#' @seealso [runMultiviewModel()], `GiottoConnect::runMisty()`
+#' @examples
+#' p <- multiviewModelParam(juxta_radius = 15, para_l = 20, model = "linear")
+#' p$model
+#' @md
+#' @export
+multiviewModelParam <- function(coord_scale = 1,
+    juxta_radius = 15,
+    para_l = 20,
+    para_family = c("gaussian", "exponential", "linear", "constant"),
+    para_cutoff = NULL,
+    para_zoi = 0,
+    para_nn = NULL,
+    model = c("random_forest", "linear"),
+    bypass_intra = FALSE,
+    cv_folds = 10L,
+    num_trees = 100L,
+    mtry = NULL,
+    sample_fraction = NULL,
+    min_cells = 200L,
+    seed = 42L) {
+    fname <- "[multiviewModelParam]"
+    para_family <- match.arg(para_family)
+    model <- match.arg(model)
+    checkmate::assert_number(coord_scale, lower = 0, finite = TRUE)
+    checkmate::assert_number(juxta_radius, lower = 0, finite = TRUE,
+        null.ok = TRUE)
+    checkmate::assert_numeric(para_l, lower = 0, finite = TRUE,
+        any.missing = FALSE, min.len = 1L, unique = TRUE, null.ok = TRUE)
+    checkmate::assert_number(para_cutoff, lower = 0, finite = TRUE,
+        null.ok = TRUE)
+    checkmate::assert_number(para_zoi, lower = 0, finite = TRUE)
+    checkmate::assert_count(para_nn, positive = TRUE, null.ok = TRUE)
+    checkmate::assert_flag(bypass_intra)
+    checkmate::assert_int(cv_folds, lower = 2L)
+    checkmate::assert_count(num_trees, positive = TRUE)
+    checkmate::assert_count(mtry, positive = TRUE, null.ok = TRUE)
+    checkmate::assert_number(sample_fraction, lower = 1e-6, upper = 1,
+        null.ok = TRUE)
+    checkmate::assert_count(min_cells, positive = TRUE)
+    checkmate::assert_int(seed)
+    if (coord_scale <= 0) {
+        stop(fname, " `coord_scale` must be > 0", call. = FALSE)
+    }
+    if (any(para_l <= 0)) {
+        stop(fname, " `para_l` must be > 0", call. = FALSE)
+    }
+    p <- new("multiviewModelParam", param = list())
+    p$coord_scale <- coord_scale
+    p$juxta_radius <- juxta_radius
+    p$para_l <- para_l
+    p$para_family <- para_family
+    p$para_cutoff <- para_cutoff
+    p$para_zoi <- para_zoi
+    p$para_nn <- if (!is.null(para_nn)) as.integer(para_nn)
+    p$model <- model
+    p$bypass_intra <- bypass_intra
+    p$cv_folds <- as.integer(cv_folds)
+    p$num_trees <- as.integer(num_trees)
+    p$mtry <- if (!is.null(mtry)) as.integer(mtry)
+    p$sample_fraction <- sample_fraction
+    p$min_cells <- as.integer(min_cells)
+    p$seed <- as.integer(seed)
+    p
+}
+
+#' @rdname multiviewModelParam
+#' @exportClass multiviewModelParam
+setClass("multiviewModelParam", contains = "analyzeParam")
+
+setMethod("methodCitation", signature("multiviewModelParam"),
+    function(x, ...) {
+        utils::bibentry("Article",
+            author = c(utils::person("Jovan", "Tanevski"),
+                utils::person(c("Ricardo", "Omar"), "Ramirez Flores"),
+                utils::person("Attila", "Gabor"),
+                utils::person("Denis", "Schapiro"),
+                utils::person("Julio", "Saez-Rodriguez")),
+            title = paste("Explainable multiview framework for dissecting",
+                "spatial relationships from highly multiplexed data"),
+            journal = "Genome Biology", year = 2022, volume = 23,
+            pages = "97", doi = "10.1186/s13059-022-02663-5")
+    }
+)
+
+
+# analyzeData(allMatrix, multiviewModelParam) ####
+
+#' @rdname multiviewModelParam
+#' @param x features x cells values of the predictors (`matrix` or
+#'   `Matrix`), with feature and cell IDs as dimnames; the targets are among
+#'   its rows
+#' @param param a `multiviewModelParam`
+#' @param ... unused
+#' @param spatial_locs cells x 2 coordinates, with the cell IDs as row names
+#' @param targets rows of `x` to model. `NULL`: all rows.
+#' @param juxta_network,para_network `NULL` or the spatial network to take
+#'   the juxtaview or paraview neighbours from instead of building one: an
+#'   `igraph` or a `data.frame` with `from` and `to` cell IDs. A directed
+#'   network (kNN) gives each cell the neighbours it points to in the
+#'   paraview, an undirected one both ends of each edge; a `data.frame` is
+#'   read as directed. The juxtaview is always undirected. Edges longer than
+#'   `juxta_radius` (juxtaview) or the paraview cutoff are dropped and
+#'   paraview weights come from the distances.
+#' @param composition `NULL` or one label per cell, in the order of the
+#'   columns of `x` (e.g. cell types): adds the juxtaview and paraview(s) of
+#'   the one-hot labels.
+#' @param extra_views `NULL` or a named list of further predictor sources,
+#'   each a list of `data` (cells x features, the cell IDs as row names) and
+#'   `views`, a subset of `c("intra", "juxta", "para")` (default
+#'   `c("juxta", "para")`).
+#' @param samples `NULL` or one sample label per cell, in the order of the
+#'   columns of `x`: one model per target in each sample, on views built from
+#'   all cells.
+#' @param cores integer. Threads of each random forest.
+#' @param results_folder `NULL` or a folder to write mistyR's result files
+#'   to (one subfolder per sample).
+#' @param name the `sample` of a model fitted on all cells in the result
+#'   tables, unless `results_folder` is given
+#' @param verbose be verbose
+#' @details `analyzeData(x, param, spatial_locs = )` returns the list
+#'   `mistyR::collect_results()` returns: data.frames `improvements`,
+#'   `contributions`, `importances`, `improvements.stats`,
+#'   `contributions.stats` and `importances.aggregated`.
+#' @export
+setMethod("analyzeData",
+    signature(x = "allMatrix", param = "multiviewModelParam"),
+    function(x, param, ..., spatial_locs, targets = NULL,
+        juxta_network = NULL, para_network = NULL, composition = NULL,
+        extra_views = NULL, samples = NULL, cores = 1L,
+        results_folder = NULL, name = "multiview", verbose = NULL) {
+        fname <- "[multiviewModelParam]"
+        checkmate::assert_character(targets, min.len = 1L,
+            any.missing = FALSE, unique = TRUE, null.ok = TRUE)
+        checkmate::assert_vector(composition, any.missing = FALSE,
+            len = ncol(x), null.ok = TRUE)
+        checkmate::assert_list(extra_views, names = "unique", null.ok = TRUE)
+        checkmate::assert_vector(samples, any.missing = FALSE,
+            len = ncol(x), null.ok = TRUE)
+        checkmate::assert_count(cores, positive = TRUE)
+        checkmate::assert_string(results_folder, null.ok = TRUE)
+        checkmate::assert_string(name, min.chars = 1L)
+        if (is.null(rownames(x)) || is.null(colnames(x)) ||
+            is.null(rownames(spatial_locs))) {
+            stop(fname, " `x` needs feature and cell IDs as dimnames and ",
+                "`spatial_locs` the cell IDs as row names", call. = FALSE)
+        }
+        targets <- targets %null% rownames(x)
+        miss <- setdiff(targets, rownames(x))
+        if (length(miss)) {
+            stop(GiottoUtils::wrap_txt(fname, "`targets` not among the rows",
+                "of `x`:", paste(utils::head(miss, 5L), collapse = ", ")),
+                call. = FALSE)
+        }
+        if (param$model == "random_forest") {
+            package_check("ranger", repository = "CRAN")
+        }
+        GiottoUtils::local_seed(param$seed)
+
+        X <- t(as.matrix(x))
+        storage.mode(X) <- "double"
+        cells <- rownames(X)
+        n <- length(cells)
+        if (is.null(samples)) {
+            if (n < param$cv_folds) {
+                stop(fname, " fewer cells (", n, ") than `cv_folds`",
+                    call. = FALSE)
+            }
+            .misty_check_targets(X[, targets, drop = FALSE], param$cv_folds,
+                fname)
+        } else {
+            if (any(!is.finite(X[, targets]))) {
+                stop(fname, " the targets have missing or infinite values",
+                    call. = FALSE)
+            }
+            samples <- .misty_samples(samples,
+                max(param$min_cells, param$cv_folds), verbose, fname)
+        }
+
+        pos <- .misty_positions(as.matrix(spatial_locs), cells,
+            param$coord_scale, fname)
+        W <- .misty_weights(pos, param, juxta_network, para_network, verbose,
+            fname)
+        views <- .misty_build_views(X, W, composition, extra_views, fname)
+        rm(W)
+        abbrev <- vapply(views, `[[`, "", "abbrev")
+        if (!is.null(results_folder)) {
+            .misty_check_names(c(targets, abbrev, names(samples)), fname)
+        }
+        GiottoUtils::vmsg(.v = verbose, sprintf(
+            "%s %d targets, %d cells, views: %s", fname, length(targets), n,
+            paste(sprintf("%s (%d)", abbrev,
+                vapply(views, function(v) ncol(v$data), 1L)), collapse = ", ")))
+
+        t0 <- Sys.time()
+        if (is.null(samples)) {
+            fits <- list(.misty_fit_sample(X, views, targets, param$model,
+                param$bypass_intra, param$cv_folds, param$num_trees,
+                param$mtry, param$sample_fraction, param$seed, cores,
+                parallel = TRUE, verbose = verbose, fname = fname))
+            names(fits) <- name
+        } else {
+            fits <- .misty_fit_samples(samples, X, views, targets,
+                param$model, param$bypass_intra, param$cv_folds,
+                param$num_trees, param$mtry, param$sample_fraction,
+                param$seed, cores, verbose, fname)
+        }
+        rm(views)
+        GiottoUtils::vmsg(.v = verbose, sprintf("%s models fitted in %.1f s",
+            fname, as.numeric(difftime(Sys.time(), t0, units = "secs"))))
+        .misty_fit_notes(fits, targets, verbose, fname)
+
+        if (!is.null(results_folder)) {
+            dirs <- if (is.null(samples)) {
+                results_folder
+            } else {
+                file.path(results_folder, names(fits))
+            }
+            for (s in which(lengths(fits) > 0L)) {
+                .misty_write(dirs[s], names(fits[[s]]), abbrev, fits[[s]])
+            }
+            if (is.null(samples)) names(fits) <- normalizePath(results_folder)
+            GiottoUtils::vmsg(.v = verbose, fname, "results written to",
+                normalizePath(results_folder))
+        }
+        .misty_collect(fits, abbrev)
+    }
+)
+
+
+# runMultiviewModel ####
+
 #' @title Multiview spatial models of feature expression (MISTy)
-#' @name runMisty
+#' @name runMultiviewModel
 #' @description
 #' Fits MISTy, the multiview model of Tanevski et al. (2022, *Genome
 #' Biology* 23:97), on the cells of a Giotto object. For every target feature
@@ -23,43 +323,39 @@
 #' a sparse product (cost linear in the number of cells and edges), and the
 #' meta-model's p-values are computed in closed form (mistyR's
 #' `ridge::pvals()` forms an N x N matrix, which limits it to about 20,000
-#' cells).
+#' cells). The models are fitted by
+#' `analyzeData(<matrix>, multiviewModelParam())`; this function reads its
+#' inputs from the object and stores the results.
+#'
+#' This reimplements MISTy. **If you use it, please cite the original paper**
+#' (see References). `GiottoConnect::runMisty()` runs the original
+#' \pkg{mistyR} package with the same defaults, so the two can be compared
+#' directly.
 #' @param gobject giotto object
 #' @param spat_unit spatial unit
 #' @param feat_type feature type of the targets and of the intra-, juxta- and
 #'   paraview
 #' @param expression_values expression values of `feat_type` to model
 #' @param targets features of `feat_type` to model. `NULL` (default): all of
-#'   `feats_to_use`, or all features when both are `NULL`.
+#'   `feats_to_use`, or all features when both are `NULL` and there are at
+#'   most 10,000 (a targeted panel); a whole-transcriptome panel needs a
+#'   selection, e.g. the highly variable genes.
 #' @param feats_to_use features of `feat_type` in the intraview, juxtaview and
 #'   paraview, i.e. the predictors. Must include `targets`. `NULL` (default):
 #'   `targets`.
 #' @param spat_loc_name name of the spatial locations. `NULL`: the default.
-#' @param coord_scale numeric > 0. Factor that converts the spatial
-#'   coordinates to the units of `juxta_radius`, `para_l`, `para_cutoff` and
-#'   `para_zoi` (e.g. 0.12028 for CosMx pixels to micrometres).
-#' @param juxta_radius numeric or `NULL`. Juxtaview: sum over the Delaunay
-#'   neighbours (`deldir`, as mistyR) no farther than this distance. `NULL`:
-#'   no juxtaview.
-#' @param juxta_network name of a stored spatial network of `spat_unit` to use
-#'   for the juxtaview instead of a Delaunay network; its edges no longer than
-#'   `juxta_radius` are kept.
-#' @param para_l numeric (one or more) or `NULL`. Paraview: sum over the other
-#'   cells weighted by `para_family` with length scale `para_l`, one paraview
-#'   per value. `NULL`: no paraview.
-#' @param para_family weight of a cell at distance d: `"gaussian"`
-#'   `exp(-d^2 / l^2)`, `"exponential"` `exp(-d / l)`, `"linear"`
-#'   `max(0, 1 - d / l)` or `"constant"` 1 (with `para_nn` nearest
-#'   neighbours, `round(l)` when `para_nn` is `NULL`), as mistyR's
-#'   `add_paraview()`.
-#' @param para_cutoff numeric or `NULL`. Cells farther than
-#'   `para_cutoff * para_l` are left out of the paraview (mistyR sums over all
-#'   cells). `NULL`: 4 for `"gaussian"` and 16 for `"exponential"` (weights
-#'   below 1.2e-7 are dropped), 1 for `"linear"` (exact).
-#' @param para_zoi numeric. Zone of indifference: cells closer than this get
-#'   weight 0 in the paraview (mistyR's `zoi`).
-#' @param para_nn integer or `NULL`. Limit the paraview to the `para_nn`
-#'   nearest neighbours of each cell (mistyR's `nn`).
+#' @param coord_scale,juxta_radius,para_l,para_family,para_cutoff,para_zoi
+#'   see [multiviewModelParam()]
+#' @param para_nn,model,bypass_intra,cv_folds,num_trees,mtry,sample_fraction
+#'   see [multiviewModelParam()]
+#' @param min_cells,seed see [multiviewModelParam()]
+#' @param param `NULL` or a [multiviewModelParam()], e.g. one kept in an
+#'   object's history. Given, it is used and the arguments from `coord_scale`
+#'   to `seed` are ignored.
+#' @param juxta_network name of a stored spatial network of `spat_unit` for
+#'   the juxtaview; its edges no longer than `juxta_radius` are kept. `NULL`
+#'   (default): the stored `"Delaunay_network"`, or a new Delaunay
+#'   triangulation (`deldir`, as mistyR) when there is none.
 #' @param para_network name of a stored spatial network of `spat_unit` to use
 #'   for the paraview neighbours instead of building one. Weights come from the
 #'   distances; a kNN network is used as directed.
@@ -78,24 +374,6 @@
 #'   `NULL` fits one model per target on all cells (the whole slide); a column
 #'   fits one model per target in each of its groups (samples), on views built
 #'   from the whole slide. See Details.
-#' @param min_cells integer. With `sample_by`, samples with fewer cells (or
-#'   fewer than `cv_folds`) are left out.
-#' @param model view model: `"random_forest"` (ranger, mistyR's
-#'   `random_forest_model`: 100 trees, impurity importance, out-of-bag
-#'   predictions) or `"linear"` (mistyR's `linear_model`: least squares,
-#'   out-of-fold predictions, coefficients as importances).
-#' @param bypass_intra logical. Leave the intraview out of the meta-model
-#'   (mistyR's `bypass.intra`): the intraview model becomes a constant, so
-#'   multi.R2 is what the other views explain on their own.
-#' @param cv_folds integer. Folds of the cross-validated performance estimate
-#'   and of the linear view models' out-of-fold predictions.
-#' @param num_trees,mtry random forest: number of trees and of features tried
-#'   at each split (`NULL`: ranger's default, the square root of the number of
-#'   predictors).
-#' @param sample_fraction random forest: share of the cells drawn (with
-#'   replacement) for each tree. `NULL` (default) draws as many cells as there
-#'   are, as ranger and mistyR do; a smaller share such as 0.1 fits large data
-#'   several times faster.
 #' @param cores integer. Threads of each random forest. `NA`: Giotto's
 #'   `giotto.cores` option. With a parallel `future` plan the targets (or,
 #'   with `sample_by`, the samples) are instead fitted in parallel, one thread
@@ -103,8 +381,6 @@
 #'   usually match the workers' speed with less memory (per FOV on 146,000
 #'   cells: 7.8 min and 6.2 GB with 4 threads, 8.5 min and 11.7 GB with 4
 #'   workers).
-#' @param seed integer. Seed of the random forests and the folds (mistyR's
-#'   default 42). The caller's random number state is restored on exit.
 #' @param results_folder `NULL` or a folder to write mistyR's result files
 #'   to (`coefficients.txt`, `performance.txt`, `importances_*.txt`), which
 #'   `mistyR::collect_results()` reads. With `sample_by`, one subfolder per
@@ -121,13 +397,16 @@
 #' `<name>_intra_R2`, `<name>_multi_R2` and `<name>_gain_R2` (in %, the mean
 #' over the cross-validation folds, and over the samples with `sample_by`)
 #' added to the feature metadata of `feat_type` (`NA` for features that are
-#' not targets). Otherwise a list shaped as `mistyR::collect_results()`
+#' not targets), and the `multiviewModelParam` kept with the step in the
+#' object history. Otherwise a list shaped as `mistyR::collect_results()`
 #' returns it (data.frames `improvements`, `contributions`, `importances`,
 #' `improvements.stats`, `contributions.stats`, `importances.aggregated`),
-#' which mistyR's `plot_improvement_stats()`, `plot_view_contributions()`,
-#' `plot_interaction_heatmap()` and `plot_interaction_communities()` take.
+#' which [plotMultiviewModel()] draws, as do mistyR's
+#' `plot_improvement_stats()`, `plot_view_contributions()`,
+#' `plot_interaction_heatmap()` and `plot_interaction_communities()`.
 #' Its `sample` column is the value of `sample_by`; for a whole-slide model,
-#' the absolute path of `results_folder`, or `name`.
+#' the absolute path of `results_folder`, or `name`. The list keeps the
+#' `multiviewModelParam` as `attr(, "param")`.
 #' @details
 #' For each target and each view a model predicts the target from the view's
 #' features: out-of-bag predictions for random forests, out-of-fold
@@ -136,7 +415,7 @@
 #' column; composition and extra views keep all their columns. The meta-model
 #' regresses the target on the views' predictions: ordinary least squares
 #' when it has one predictor, otherwise ridge regression with the penalty
-#' chosen automatically (Cule and De Iorio 2012, as `ridge::linearRidge()`
+#' chosen automatically (Cule and De Iorio 2013, as `ridge::linearRidge()`
 #' with `lambda = "automatic"`, which mistyR uses). Its coefficients are the
 #' view contributions, with p-values of a normal test (ridge, as
 #' `ridge::pvals()`) or a t test (least squares). Performance is
@@ -164,10 +443,10 @@
 #' Differences from mistyR: views are built from Giotto networks (Delaunay by
 #' `deldir`, `dbscan` radius or kNN searches) on positions matched by cell ID;
 #' the paraview is truncated at `para_cutoff * para_l`; the linear view models
-#' use `cv_folds` folds (mistyR's `linear_model()` always uses 10); the
-#' result files of a run with only the intraview have one column fewer than
-#' mistyR's. With the same views and settings the R2, contributions and
-#' importances equal mistyR's.
+#' use `cv_folds` folds (mistyR's `linear_model()` uses its `k`, 10 unless
+#' given to `run_misty()`); the result files of a run with only the intraview
+#' have one column fewer than mistyR's. With the same views and settings the
+#' R2, contributions and importances equal mistyR's.
 #'
 #' Cost: views are sparse products, linear in the number of cells and edges
 #' (about 130 edges per cell for a gaussian paraview with `para_l` = 20 um at
@@ -177,17 +456,27 @@
 #' about (targets x views) of those. Extra views are capped at 500 features
 #' each: select features (e.g. highly variable genes) or use enrichment
 #' scores.
+#' @references Tanevski J, Ramirez Flores RO, Gabor A, Schapiro D,
+#'   Saez-Rodriguez J. Explainable multiview framework for dissecting spatial
+#'   relationships from highly multiplexed data. *Genome Biology* 23, 97
+#'   (2022). \doi{10.1186/s13059-022-02663-5}
+#'
+#'   Cule E, De Iorio M. Ridge regression in prediction problems: automatic
+#'   choice of the ridge parameter. *Genetic Epidemiology* 37, 704–714
+#'   (2013). \doi{10.1002/gepi.21750}
+#' @seealso [multiviewModelParam()], [plotMultiviewModel()],
+#'   `GiottoConnect::runMisty()`
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #' feats <- head(fDataDT(g)[order(-perc_cells), feat_ID], 10)
 #'
-#' res <- runMisty(g, targets = feats[1:2], feats_to_use = feats,
+#' res <- runMultiviewModel(g, targets = feats[1:2], feats_to_use = feats,
 #'     juxta_radius = 300, para_l = 300, model = "linear",
 #'     return_gobject = FALSE)
 #' res$improvements.stats
 #' @md
 #' @export
-runMisty <- function(gobject,
+runMultiviewModel <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     expression_values = c("normalized", "scaled", "custom"),
@@ -215,56 +504,45 @@ runMisty <- function(gobject,
     sample_fraction = NULL,
     cores = NA,
     seed = 42L,
+    param = NULL,
     results_folder = NULL,
-    name = "misty",
+    name = "multiview",
     view = NULL,
     return_gobject = TRUE,
     verbose = NULL) {
-    fname <- "[runMisty]"
+    fname <- "[runMultiviewModel]"
     checkmate::assert_class(gobject, "giotto")
-    model <- match.arg(model)
-    para_family <- match.arg(para_family)
+    checkmate::assert_class(param, "multiviewModelParam", null.ok = TRUE)
+    if (is.null(param)) {
+        param <- multiviewModelParam(coord_scale = coord_scale,
+            juxta_radius = juxta_radius, para_l = para_l,
+            para_family = para_family, para_cutoff = para_cutoff,
+            para_zoi = para_zoi, para_nn = para_nn, model = model,
+            bypass_intra = bypass_intra, cv_folds = cv_folds,
+            num_trees = num_trees, mtry = mtry,
+            sample_fraction = sample_fraction, min_cells = min_cells,
+            seed = seed)
+    } else {
+        ignored <- intersect(names(match.call()),
+            names(formals(multiviewModelParam)))
+        if (length(ignored)) {
+            warning(GiottoUtils::wrap_txt(fname, "`param` is given, so",
+                paste0("`", ignored, "`", collapse = ", "), "are ignored"),
+                call. = FALSE)
+        }
+    }
     checkmate::assert_character(targets, min.len = 1L, any.missing = FALSE,
         unique = TRUE, null.ok = TRUE)
     checkmate::assert_character(feats_to_use, min.len = 1L,
         any.missing = FALSE, unique = TRUE, null.ok = TRUE)
     checkmate::assert_string(spat_loc_name, null.ok = TRUE)
-    checkmate::assert_number(coord_scale, lower = 0, finite = TRUE)
-    checkmate::assert_number(juxta_radius, lower = 0, finite = TRUE,
-        null.ok = TRUE)
     checkmate::assert_string(juxta_network, null.ok = TRUE)
-    checkmate::assert_numeric(para_l, lower = 0, finite = TRUE,
-        any.missing = FALSE, min.len = 1L, unique = TRUE, null.ok = TRUE)
-    checkmate::assert_number(para_cutoff, lower = 0, finite = TRUE,
-        null.ok = TRUE)
-    checkmate::assert_number(para_zoi, lower = 0, finite = TRUE)
-    checkmate::assert_count(para_nn, positive = TRUE, null.ok = TRUE)
     checkmate::assert_string(para_network, null.ok = TRUE)
     checkmate::assert_string(composition, null.ok = TRUE)
     checkmate::assert_list(extra_views, names = "unique", null.ok = TRUE)
     checkmate::assert_string(sample_by, null.ok = TRUE)
-    checkmate::assert_count(min_cells, positive = TRUE)
-    checkmate::assert_flag(bypass_intra)
-    checkmate::assert_int(cv_folds, lower = 2L)
-    checkmate::assert_count(num_trees, positive = TRUE)
-    checkmate::assert_count(mtry, positive = TRUE, null.ok = TRUE)
-    checkmate::assert_number(sample_fraction, lower = 1e-6, upper = 1,
-        null.ok = TRUE)
-    checkmate::assert_int(seed)
-    checkmate::assert_string(results_folder, null.ok = TRUE)
-    checkmate::assert_string(name, min.chars = 1L)
     checkmate::assert_flag(return_gobject)
-    if (coord_scale <= 0) {
-        stop(fname, " `coord_scale` must be > 0", call. = FALSE)
-    }
-    if (any(para_l <= 0)) {
-        stop(fname, " `para_l` must be > 0", call. = FALSE)
-    }
-    if (model == "random_forest") {
-        package_check("ranger", repository = "CRAN")
-    }
     cores <- GiottoUtils::determine_cores(cores)
-    GiottoUtils::local_seed(seed)
 
     spat_unit <- GiottoClass::set_default_spat_unit(
         gobject = gobject, spat_unit = spat_unit
@@ -286,6 +564,13 @@ runMisty <- function(gobject,
     ex <- GiottoClass::getExpression(gobj, values = values,
         spat_unit = spat_unit, feat_type = feat_type, output = "exprObj")
     all_feats <- rownames(ex[])
+    if (is.null(targets) && is.null(feats_to_use) &&
+        length(all_feats) > 10000L) {
+        stop(GiottoUtils::wrap_txt(fname,
+            format(length(all_feats), big.mark = ","), "features: choose",
+            "`targets` or `feats_to_use`, e.g. the highly variable genes",
+            "(all features are used by default up to 10,000)"), call. = FALSE)
+    }
     if (is.null(targets)) targets <- feats_to_use %null% all_feats
     if (is.null(feats_to_use)) feats_to_use <- targets
     miss <- setdiff(c(feats_to_use, targets), all_feats)
@@ -296,75 +581,52 @@ runMisty <- function(gobject,
     if (!all(targets %in% feats_to_use)) {
         stop(fname, " `targets` must be among `feats_to_use`", call. = FALSE)
     }
-    X <- .misty_read_expr(ex[], feats_to_use)
-    cells <- rownames(X)
-    n <- length(cells)
-    if (is.null(sample_by)) {
-        if (n < cv_folds) {
-            stop(fname, " fewer cells (", n, ") than `cv_folds`",
-                call. = FALSE)
-        }
-        .misty_check_targets(X[, targets, drop = FALSE], cv_folds, fname)
-        samples <- NULL
-    } else {
-        if (any(!is.finite(X[, targets]))) {
-            stop(fname, " the targets have missing or infinite values",
-                call. = FALSE)
-        }
-        samples <- .misty_samples(gobj, spat_unit, feat_type, sample_by,
-            cells, max(min_cells, cv_folds), verbose, fname)
+    x <- .read_expr_matrix(ex[], feats_to_use)[feats_to_use, , drop = FALSE]
+    cells <- colnames(x)
+    sl <- GiottoClass::getSpatialLocations(gobj, spat_unit = spat_unit,
+        name = spat_loc_name, output = "data.table")
+    locs <- as.matrix(sl[, c("sdimx", "sdimy")])
+    rownames(locs) <- sl$cell_ID
+    if (is.null(juxta_network) && !is.null(param$juxta_radius) &&
+        "Delaunay_network" %in% GiottoClass::list_spatial_networks_names(gobj,
+            spat_unit = spat_unit)) {
+        juxta_network <- "Delaunay_network"
+        GiottoUtils::vmsg(.v = verbose, fname,
+            "juxtaview: stored spatial network", juxta_network)
+    }
+    juxta_net <- if (!is.null(juxta_network)) {
+        GiottoClass::getSpatialNetwork(gobj, spat_unit = spat_unit,
+            name = juxta_network, output = "igraph", verbose = FALSE)
+    }
+    para_net <- if (!is.null(para_network)) {
+        GiottoClass::getSpatialNetwork(gobj, spat_unit = spat_unit,
+            name = para_network, output = "igraph", verbose = FALSE)
+    }
+    comp <- if (!is.null(composition)) {
+        .misty_cell_column(gobj, spat_unit, feat_type, composition, cells,
+            fname)
+    }
+    extra <- if (length(extra_views)) {
+        lapply(stats::setNames(nm = names(extra_views)), function(nm) {
+            .misty_extra_source(gobj, spat_unit, feat_type, extra_views[[nm]],
+                nm, cells, fname)
+        })
+    }
+    samples <- if (!is.null(sample_by)) {
+        .misty_cell_column(gobj, spat_unit, feat_type, sample_by, cells,
+            fname)
     }
 
-    pos <- .misty_positions(gobj, spat_unit, spat_loc_name, cells,
-        coord_scale, fname)
-    W <- .misty_weights(gobj, spat_unit, pos, juxta_radius, juxta_network,
-        para_l, para_family, para_cutoff, para_zoi, para_nn, para_network,
-        coord_scale, verbose, fname)
-
-    views <- .misty_build_views(gobj, spat_unit, feat_type, X, W, composition,
-        extra_views, cells, fname, verbose)
-    rm(W)
-    abbrev <- vapply(views, `[[`, "", "abbrev")
-    if (!is.null(results_folder)) {
-        .misty_check_names(c(targets, abbrev, names(samples)), fname)
+    res <- analyzeData(x, param, spatial_locs = locs, targets = targets,
+        juxta_network = juxta_net, para_network = para_net,
+        composition = comp, extra_views = extra, samples = samples,
+        cores = cores, results_folder = results_folder, name = name,
+        verbose = verbose)
+    if (!isTRUE(return_gobject)) {
+        attr(res, "param") <- param
+        citeMethod(param, what = "runMultiviewModel()")
+        return(res)
     }
-    GiottoUtils::vmsg(.v = verbose, sprintf(
-        "%s %d targets, %d cells, views: %s", fname, length(targets), n,
-        paste(sprintf("%s (%d)", abbrev,
-            vapply(views, function(v) ncol(v$data), 1L)), collapse = ", ")))
-
-    t0 <- Sys.time()
-    if (is.null(sample_by)) {
-        fits <- list(.misty_fit_sample(X, views, targets, model,
-            bypass_intra, cv_folds, num_trees, mtry, sample_fraction, seed,
-            cores, parallel = TRUE, verbose = verbose, fname = fname))
-        names(fits) <- name
-    } else {
-        fits <- .misty_fit_samples(samples, X, views, targets, model,
-            bypass_intra, cv_folds, num_trees, mtry, sample_fraction, seed,
-            cores, verbose, fname)
-    }
-    rm(views)
-    GiottoUtils::vmsg(.v = verbose, sprintf("%s models fitted in %.1f s",
-        fname, as.numeric(difftime(Sys.time(), t0, units = "secs"))))
-    .misty_fit_notes(fits, targets, verbose, fname)
-
-    if (!is.null(results_folder)) {
-        dirs <- if (is.null(sample_by)) {
-            results_folder
-        } else {
-            file.path(results_folder, names(fits))
-        }
-        for (s in which(lengths(fits) > 0L)) {
-            .misty_write(dirs[s], names(fits[[s]]), abbrev, fits[[s]])
-        }
-        if (is.null(sample_by)) names(fits) <- normalizePath(results_folder)
-        GiottoUtils::vmsg(.v = verbose, fname, "results written to",
-            normalizePath(results_folder))
-    }
-    res <- .misty_collect(fits, abbrev)
-
-    if (!isTRUE(return_gobject)) return(res)
 
     st <- data.table::as.data.table(res$improvements.stats)
     st <- data.table::dcast(st[st$measure %in%
@@ -374,17 +636,121 @@ runMisty <- function(gobject,
     new_meta <- data.table::data.table(feat_ID = st$target)
     new_meta[, (cols) := list(st$intra.R2, st$multi.R2, st$gain.R2)]
     gobject <- .misty_set_feat_meta(gobject, spat_unit, feat_type, new_meta)
-    GiottoClass::update_giotto_params(gobject, description = "_misty")
+    GiottoClass::update_giotto_params(gobject, description = "_multiview",
+        attachments = list(param = param))
 }
 
+
+# plotMultiviewModel ####
+
+#' @title Plot multiview model results (MISTy)
+#' @name plotMultiviewModel
+#' @description
+#' Draws the result list of [runMultiviewModel()] (`return_gobject = FALSE`),
+#' of `analyzeData(<matrix>, multiviewModelParam())` or of
+#' `GiottoConnect::runMisty()`: how much the views around each cell add to
+#' the explained variation of each target, what share of the meta-model each
+#' view has, or how important each predictor is for each target.
+#' @param gobject giotto object
+#' @param result the list returned with `return_gobject = FALSE`
+#' @param what `"gain"`: gain.R2 of each target (in %, the mean and standard
+#'   deviation over the samples), ordered from the largest; `"contributions"`:
+#'   each view's share of the meta-model per target; `"importances"`: the
+#'   importance of each predictor for each target, one panel per view.
+#' @param view `NULL` (all) or the views to draw with `what = "importances"`
+#' @inheritParams plot_output_params
+#' @returns A ggplot object, with `return_plot = TRUE`.
+#' @seealso [runMultiviewModel()]
+#' @examples
+#' g <- GiottoData::loadGiottoMini("visium")
+#' feats <- head(fDataDT(g)[order(-perc_cells), feat_ID], 10)
+#'
+#' res <- runMultiviewModel(g, targets = feats[1:4], feats_to_use = feats,
+#'     juxta_radius = 300, para_l = 300, model = "linear",
+#'     return_gobject = FALSE)
+#' plotMultiviewModel(g, res, what = "gain")
+#' plotMultiviewModel(g, res, what = "importances", view = "intra")
+#' @md
+#' @export
+plotMultiviewModel <- function(gobject,
+    result,
+    what = c("gain", "contributions", "importances"),
+    view = NULL,
+    show_plot = NULL,
+    return_plot = NULL,
+    save_plot = NULL,
+    save_param = list(),
+    default_save_name = "plotMultiviewModel") {
+    fname <- "[plotMultiviewModel]"
+    target <- fraction <- Predictor <- Target <- Importance <- NULL
+    checkmate::assert_class(gobject, "giotto")
+    checkmate::assert_list(result)
+    what <- match.arg(what)
+    checkmate::assert_character(view, min.len = 1L, any.missing = FALSE,
+        null.ok = TRUE)
+    tab <- c(gain = "improvements.stats",
+        contributions = "contributions.stats",
+        importances = "importances.aggregated")[[what]]
+    if (!is.data.frame(result[[tab]])) {
+        stop(GiottoUtils::wrap_txt(fname, "`result` has no", sQuote(tab),
+            "table: pass the list returned with `return_gobject = FALSE`"),
+            call. = FALSE)
+    }
+    d <- data.table::as.data.table(result[[tab]])
+    x_text <- ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5)
+
+    if (what == "importances") {
+        if (!is.null(view)) {
+            keep <- view
+            miss <- setdiff(keep, d$view)
+            if (length(miss)) {
+                stop(GiottoUtils::wrap_txt(fname, "no view",
+                    paste(sQuote(miss), collapse = ", "), "in `result`"),
+                    call. = FALSE)
+            }
+            d <- d[d$view %in% keep, ]
+        }
+        d <- d[!is.na(d$Importance), ]
+        pl <- ggplot2::ggplot(d, ggplot2::aes(x = Predictor, y = Target,
+            fill = Importance)) +
+            ggplot2::geom_tile() +
+            ggplot2::scale_fill_gradient2(low = "#4575B4", mid = "white",
+                high = "#D73027", midpoint = 0) +
+            ggplot2::facet_wrap(~view, scales = "free_x") +
+            ggplot2::labs(x = "predictor", y = "target") +
+            ggplot2::theme_classic() +
+            ggplot2::theme(axis.text.x = x_text)
+    } else {
+        st <- data.table::as.data.table(result$improvements.stats)
+        gain <- st[st$measure == "gain.R2", ]
+        d$target <- factor(d$target, levels = union(
+            gain$target[order(-gain$mean)], unique(d$target)))
+        pl <- if (what == "gain") {
+            ggplot2::ggplot(d[d$measure == "gain.R2", ],
+                ggplot2::aes(x = target, y = mean)) +
+                ggplot2::geom_col() +
+                ggplot2::geom_errorbar(ggplot2::aes(ymin = mean - sd,
+                    ymax = mean + sd), width = 0.3, na.rm = TRUE) +
+                ggplot2::labs(x = NULL, y = "gain R2 (%)")
+        } else {
+            ggplot2::ggplot(d, ggplot2::aes(x = target, y = fraction,
+                fill = view)) +
+                ggplot2::geom_col() +
+                ggplot2::labs(x = NULL, y = "share of the meta-model")
+        }
+        pl <- pl + ggplot2::theme_classic() +
+            ggplot2::theme(axis.text.x = x_text)
+    }
+
+    GiottoVisuals::plot_output_handler(
+        gobject = gobject, plot_object = pl,
+        save_plot = save_plot, return_plot = return_plot,
+        show_plot = show_plot,
+        default_save_name = default_save_name,
+        save_param = save_param, else_return = NULL)
+}
 
 # internals ####
-
-.misty_read_expr <- function(m, feats) {
-    m <- t(as.matrix(.read_expr_matrix(m, feats)))
-    storage.mode(m) <- "double"
-    m[, feats, drop = FALSE]
-}
 
 .misty_check_targets <- function(Y, cv_folds, fname) {
     if (any(!is.finite(Y))) {
@@ -405,19 +771,16 @@ runMisty <- function(gobject,
     invisible(TRUE)
 }
 
-.misty_samples <- function(gobject, spat_unit, feat_type, sample_by, cells,
-    min_cells, verbose, fname) {
-    lab <- .misty_cell_column(gobject, spat_unit, feat_type, sample_by, cells,
-        fname)
-    samples <- split(seq_along(cells), factor(lab, levels = sort(unique(lab))))
+.misty_samples <- function(lab, min_cells, verbose, fname) {
+    samples <- split(seq_along(lab), factor(lab, levels = sort(unique(lab))))
     small <- lengths(samples) < min_cells
     if (all(small)) {
-        stop(GiottoUtils::wrap_txt(fname, "no", sQuote(sample_by),
-            "group has", min_cells, "cells or more"), call. = FALSE)
+        stop(GiottoUtils::wrap_txt(fname, "no sample has", min_cells,
+            "cells or more"), call. = FALSE)
     }
     GiottoUtils::vmsg(.v = verbose, sprintf(paste(
-        "%s %d samples by %s (median %d cells); %d with fewer than %d cells",
-        "left out"), fname, sum(!small), sample_by,
+        "%s %d samples (median %d cells); %d with fewer than %d cells",
+        "left out"), fname, sum(!small),
         as.integer(stats::median(lengths(samples[!small]))), sum(small),
         min_cells))
     samples[!small]
@@ -433,36 +796,31 @@ runMisty <- function(gobject,
     invisible(TRUE)
 }
 
-.misty_positions <- function(gobject, spat_unit, spat_loc_name, cells,
-    coord_scale, fname) {
-    sl <- GiottoClass::getSpatialLocations(gobject, spat_unit = spat_unit,
-        name = spat_loc_name, output = "data.table")
-    i <- match(cells, sl$cell_ID)
+.misty_positions <- function(locs, cells, coord_scale, fname) {
+    i <- match(cells, rownames(locs))
     if (anyNA(i)) {
         stop(GiottoUtils::wrap_txt(fname, sum(is.na(i)),
-            "cells of the expression have no spatial location, e.g.",
+            "cells have no spatial location, e.g.",
             paste(utils::head(cells[is.na(i)], 3L), collapse = ", ")),
             call. = FALSE)
     }
-    pos <- cbind(sl$sdimx[i], sl$sdimy[i]) * coord_scale
+    pos <- cbind(locs[i, 1L], locs[i, 2L]) * coord_scale
     dimnames(pos) <- list(cells, c("sdimx", "sdimy"))
     pos
 }
 
-.misty_stored_edges <- function(gobject, spat_unit, net_name, cells, fname) {
-    sn <- GiottoClass::getSpatialNetwork(gobject, spat_unit = spat_unit,
-        name = net_name, output = "spatialNetworkObj")
-    dt <- GiottoClass::getSpatialNetwork(gobject, spat_unit = spat_unit,
-        name = net_name, output = "networkDT")
-    if (!all(c("from", "to") %in% colnames(dt))) {
-        stop(fname, " spatial network ", sQuote(net_name),
-            " has no from/to columns", call. = FALSE)
+.misty_net_edges <- function(network, cells, fname) {
+    directed <- TRUE
+    if (inherits(network, "igraph")) {
+        directed <- igraph::is_directed(network)
+        network <- igraph::as_data_frame(network, what = "edges")
     }
-    i <- match(as.character(dt$from), cells)
-    j <- match(as.character(dt$to), cells)
-    keep <- !is.na(i) & !is.na(j) & i != j
-    list(i = i[keep], j = j[keep],
-        directed = identical(tolower(methods::slot(sn, "method")), "knn"))
+    if (!all(c("from", "to") %in% names(network))) {
+        stop(fname, " a network needs `from` and `to` columns", call. = FALSE)
+    }
+    e <- .misty_edges_from_dt(network, cells)
+    e$directed <- directed
+    e
 }
 
 .misty_edges_from_dt <- function(dt, cells) {
@@ -496,22 +854,28 @@ runMisty <- function(gobject,
     w
 }
 
-.misty_weights <- function(gobject, spat_unit, pos, juxta_radius,
-    juxta_network, para_l, para_family, para_cutoff, para_zoi, para_nn,
-    para_network, coord_scale, verbose, fname) {
+.misty_weights <- function(pos, param, juxta_network, para_network,
+    verbose, fname) {
     n <- nrow(pos)
     cells <- rownames(pos)
+    juxta_radius <- param$juxta_radius
+    para_l <- param$para_l
+    para_family <- param$para_family
+    para_nn <- param$para_nn
     out <- list(juxta = NULL, juxta_radius = juxta_radius, para = list())
     if (!is.null(juxta_radius)) {
         e <- if (is.null(juxta_network)) {
+            GiottoUtils::vmsg(.v = verbose, sprintf(paste(
+                "%s juxtaview: Delaunay triangulation of %d cells (deldir);",
+                "a stored Delaunay network (`juxta_network`) skips it"),
+                fname, n))
             dt <- GiottoClass::createNetwork(pos,
                 GiottoClass::delaunayNetworkParam(method = "deldir",
                     maximum_distance = juxta_radius, include_weight = FALSE,
                     output = "data.table"))
             .misty_edges_from_dt(dt, cells)
         } else {
-            .misty_stored_edges(gobject, spat_unit, juxta_network, cells,
-                fname)
+            .misty_net_edges(juxta_network, cells, fname)
         }
         d <- .misty_dist(pos, e$i, e$j)
         k <- d <= juxta_radius
@@ -524,7 +888,7 @@ runMisty <- function(gobject,
     }
     if (is.null(para_l)) return(out)
 
-    cut_mult <- para_cutoff %null% c(gaussian = 4, exponential = 16,
+    cut_mult <- param$para_cutoff %null% c(gaussian = 4, exponential = 16,
         linear = 1, constant = Inf)[[para_family]]
     nn_l <- if (!is.null(para_nn)) {
         rep(as.integer(para_nn), length(para_l))
@@ -537,8 +901,7 @@ runMisty <- function(gobject,
             stop(fname, " give `para_nn` or `para_network`, not both",
                 call. = FALSE)
         }
-        e <- .misty_stored_edges(gobject, spat_unit, para_network, cells,
-            fname)
+        e <- .misty_net_edges(para_network, cells, fname)
         d <- .misty_dist(pos, e$i, e$j)
     } else if (!is.null(nn_l)) {
         e <- .misty_edges_from_dt(GiottoClass::createNetwork(pos,
@@ -560,7 +923,7 @@ runMisty <- function(gobject,
         l <- para_l[k]
         keep <- d <= cut_mult * l
         if (!is.null(rk)) keep <- keep & rk <= nn_l[k]
-        w <- .misty_family_weight(d[keep], para_family, l, para_zoi)
+        w <- .misty_family_weight(d[keep], para_family, l, param$para_zoi)
         W <- if (isTRUE(e$directed)) {
             Matrix::sparseMatrix(i = e$i[keep], j = e$j[keep], x = w,
                 dims = c(n, n))
@@ -610,9 +973,6 @@ runMisty <- function(gobject,
     checkmate::assert_subset(names(src),
         c("feat_type", "expression_values", "feats", "enrichment", "views"),
         .var.name = nm)
-    vw <- src$views %null% c("juxta", "para")
-    checkmate::assert_subset(vw, c("intra", "juxta", "para"), empty.ok = FALSE,
-        .var.name = paste0(nm, "$views"))
     if (!is.null(src$enrichment)) {
         checkmate::assert_string(src$enrichment)
         en <- GiottoClass::getSpatialEnrichment(gobject, spat_unit = spat_unit,
@@ -654,7 +1014,22 @@ runMisty <- function(gobject,
         }
         m <- m[i, feats, drop = FALSE]
     }
-    list(data = m, views = vw)
+    list(data = m, views = src$views)
+}
+
+# an extra view's values in the order of `cells`
+.misty_extra_data <- function(src, nm, cells, fname) {
+    checkmate::assert_list(src, .var.name = nm)
+    checkmate::assert_subset(names(src), c("data", "views"), .var.name = nm)
+    vw <- src$views %null% c("juxta", "para")
+    checkmate::assert_subset(vw, c("intra", "juxta", "para"), empty.ok = FALSE,
+        .var.name = paste0(nm, "$views"))
+    i <- match(cells, rownames(src$data))
+    if (anyNA(i)) {
+        stop(fname, " ", nm, ": ", sum(is.na(i)), " cells have no values",
+            call. = FALSE)
+    }
+    list(data = src$data[i, , drop = FALSE], views = vw)
 }
 
 # dense W %*% M in blocks of columns
@@ -690,19 +1065,15 @@ runMisty <- function(gobject,
     views
 }
 
-.misty_build_views <- function(gobject, spat_unit, feat_type, X, W,
-    composition, extra_views, cells, fname, verbose) {
+.misty_build_views <- function(X, W, composition, extra_views, fname) {
     views <- list(.misty_view("intraview", "intra", X, TRUE))
     views <- .misty_add_nbr(views, W, X, "", TRUE)
     if (!is.null(composition)) {
-        lab <- .misty_cell_column(gobject, spat_unit, feat_type, composition,
-            cells, fname)
-        views <- .misty_add_nbr(views, W, .misty_onehot(lab), "composition.",
-            FALSE)
+        views <- .misty_add_nbr(views, W, .misty_onehot(composition),
+            "composition.", FALSE)
     }
     for (nm in names(extra_views)) {
-        src <- .misty_extra_source(gobject, spat_unit, feat_type,
-            extra_views[[nm]], nm, cells, fname)
+        src <- .misty_extra_data(extra_views[[nm]], nm, rownames(X), fname)
         if ("intra" %in% src$views) {
             views[[length(views) + 1L]] <- .misty_view(
                 paste0("intraview.", nm), paste0("intra.", nm),
@@ -913,7 +1284,7 @@ runMisty <- function(gobject,
             X <- X[, colnames(X) != target, drop = FALSE]
         }
         if (!ncol(X)) {
-            stop("[runMisty] view ", sQuote(views[[v]]$name),
+            stop("[multiviewModelParam] view ", sQuote(views[[v]]$name),
                 " has no predictors for target ", sQuote(target),
                 call. = FALSE)
         }
@@ -976,9 +1347,16 @@ runMisty <- function(gobject,
             FUN = .misty_fit_part, method = "future", future.seed = TRUE,
             threads = 1L), args))
     } else {
-        fits <- lapply(parts, function(p) {
-            do.call(.misty_fit_part, c(list(p, threads = cores), args))
-        })
+        fits <- vector("list", length(parts))
+        for (s in seq_along(parts)) {
+            t1 <- Sys.time()
+            fits[[s]] <- do.call(.misty_fit_part,
+                c(list(parts[[s]], threads = cores), args))
+            GiottoUtils::vmsg(.v = verbose, sprintf(
+                "%s %d/%d %s: %d cells, %.1f s", fname, s, length(parts),
+                names(samples)[s], nrow(parts[[s]]$X),
+                as.numeric(difftime(Sys.time(), t1, units = "secs"))))
+        }
     }
     names(fits) <- names(samples)
     fits
