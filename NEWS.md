@@ -86,6 +86,16 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- Marker positivity for protein imaging (mIF, CODEX, IMC):
+  `thresholdParam("binarize", threshold = "peak")` (background peak plus
+  `sigma` standard deviations, a port of the mifr / supervised-annotation
+  rule; `sigma` per marker) and `threshold = "gmm"` (two-component Gaussian
+  mixture), both through `histThreshold()`. `fixed =` sets single markers'
+  thresholds, numeric thresholds may be named by feature, `by = svkey()`
+  finds thresholds within each group (core, sample) through
+  `processExpression()`, and the thresholds used are returned as attribute
+  `"thresholds"`. `thresholdParam("minmax", quantile = c(NA, 0.9999))`
+  clamps each feature at its own quantiles (winsorising).
 - NMF is a Param family on `reduceData()`, like PCA: `nmfParam(method =
   c("auto", "rcppml", "als"))`. `"als"` (alternating least squares with
   RcppML's solvers) runs on in-memory matrices and is streamed over

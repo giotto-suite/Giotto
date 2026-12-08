@@ -19,7 +19,15 @@ Rules see a feature's zeros, stored or not:
 1-D 2-means, the Otsu split), see \code{\link[=histThreshold]{histThreshold()}}.
 \item \code{"rank"} — the top \code{percentage_rank} percent of cells by value, ties at
 their average rank.
+\item \code{"peak"} — the background peak plus \code{sigma} times its standard
+deviation: marker positivity for multiplex immunofluorescence and other
+protein data, where negative cells form one peak.
+\item \code{"gmm"} — the posterior crossing of a two-component Gaussian mixture.
 }
+
+The thresholds used are returned as attribute \code{"thresholds"} of the
+binarized matrix (named by feature; with \code{by}, features x groups), so they
+can be inspected, pooled, and passed back through \code{fixed}.
 }
 \section{params}{
 
@@ -27,11 +35,20 @@ their average rank.
 \tabular{ll}{
 \code{threshold} \tab numeric or character (optional) Values above the
 threshold will be set to 1 (rasters: above or equal). Below will be set
-to 0. One value, one value per row, or \code{"kmeans"} / \code{"rank"}. If not
+to 0. One value, one value per row, or a rule (below). If not
 provided, defaults to 0 for matrices and a value determined by otsu for
-rasters (which is also what \code{"kmeans"} means for a raster). \cr
+rasters (which is also what \code{"kmeans"} means for a raster). One value
+per row may be named by feature. Rules: \code{"kmeans"}, \code{"rank"},
+\code{"peak"}, \code{"gmm"} (see \code{\link[=histThreshold]{histThreshold()}}). \cr
 \code{percentage_rank} \tab numeric (default = 30) percentage of cells called
 on per feature by \code{threshold = "rank"} \cr
+\code{sigma} \tab numeric (default = 6) \code{threshold = "peak"}: one value, or
+named by feature (an unnamed value is the default for the others) \cr
+\code{fixed} \tab named numeric (optional) thresholds of single features,
+used as they are instead of the rule \cr
+\code{by} \tab \code{\link[GiottoClass:svkey]{svkey()}} (optional, matrices in a giotto object through
+\code{\link[=processExpression]{processExpression()}}) a per-cell grouping, e.g. the core or sample:
+thresholds are found within each group \cr
 \code{n_bins} \tab integer (default = 1024) histogram bins per feature for
 backends that stream values instead of holding them \cr
 \code{drop0} \tab logical (only for \code{dgCMatrix}, default = FALSE) Whether to
