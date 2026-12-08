@@ -614,6 +614,14 @@ addCellStatistics <- function(gobject,
 #' "feature" - includes \code{\link{addFeatStatistics}} results
 #' "cell" - includes \code{\link{addCellStatistics}} results
 #' "area" - includes polygon areas
+#'
+#' "shape" - polygon shape: `perimeter`, `circularity` (\eqn{4 \pi A / P^2},
+#' 1 for a circle) and `elongation` (square root of the ratio of the
+#' eigenvalues of the covariance of the polygon's vertices, 1 for a circle or
+#' a square). In the polygons' units, without transformation.
+#'
+#' `"area"` and `"shape"` are written to the cell metadata; they need polygons
+#' for `spat_unit`.
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
@@ -640,7 +648,7 @@ addStatistics <- function(gobject,
         feat_type = feat_type
     )
     
-    stat_choices <- c("cell", "feature", "area")
+    stat_choices <- c("cell", "feature", "area", "shape")
     stats <- match.arg(
         tolower(stats), choices = stat_choices, several.ok = TRUE
     )
@@ -691,7 +699,7 @@ addStatistics <- function(gobject,
     }
     
     poly_stats <- NULL
-    if (any("area" %in% stats)) {
+    if (any(c("area", "shape") %in% stats)) {
         poly_stats <- .add_poly_statistics(gobject,
             spat_unit = spat_unit,
             stats = stats,
@@ -810,7 +818,7 @@ addFeatsPerc <- function(gobject,
     return_gobject = TRUE,
     ...
 ) {
-    stat_choices <- c("area")
+    stat_choices <- c("area", "shape")
     stats <- match.arg(
         tolower(stats), choices = stat_choices, several.ok = TRUE
     )
@@ -851,6 +859,10 @@ addFeatsPerc <- function(gobject,
     } else {
         data.table::data.table(cell_ID = spatIDs(gobject))
     }
+    if ("shape" %in% stats) {
+        res_dt <- merge(res_dt, .poly_shape_stats(gpoly[]), by = "cell_ID",
+            all.x = TRUE, sort = FALSE)
+    }
     
     if (isTRUE(return_gobject)) {
         # append results if there are any
@@ -867,6 +879,41 @@ addFeatsPerc <- function(gobject,
     }
 }
 
+
+
+# Shape of each polygon, in the polygons' own units: perimeter, circularity
+# (4 pi A / P^2) and elongation (sqrt of the ratio of the eigenvalues of the
+# covariance of its vertices; NA below 3 vertices). One row per polygon,
+# keyed `cell_ID`.
+.poly_shape_stats <- function(x) {
+    checkmate::assert_true(terra::is.polygons(x))
+    if (!nzchar(terra::crs(x))) terra::crs(x) <- "local" # planar units
+    area <- terra::expanse(x, transform = FALSE)
+    perim <- terra::perim(x)
+    data.table::data.table(
+        cell_ID = x$poly_ID,
+        perimeter = perim,
+        circularity = 4 * pi * area / pmax(perim, 1e-12)^2,
+        elongation = .polygon_elongation(x)
+    )
+}
+
+# Elongation of each polygon: sqrt of the ratio of the eigenvalues of the
+# covariance of its vertices (each once; a ring repeats its first), from
+# one geometry table, NA below 3 vertices.
+.polygon_elongation <- function(x) {
+    g <- data.table::as.data.table(terra::geom(x)[, c("geom", "x", "y")])
+    g <- unique(g)
+    st <- g[, list(n = .N, sxx = stats::var(x), syy = stats::var(y),
+        sxy = stats::cov(x, y)), by = "geom"]
+    half_tr <- (st$sxx + st$syy) / 2
+    disc <- sqrt(pmax(half_tr^2 - (st$sxx * st$syy - st$sxy^2), 0))
+    e <- sqrt(pmax(half_tr + disc, 0) / pmax(half_tr - disc, 1e-12))
+    e[st$n < 3L] <- NA_real_
+    out <- rep(NA_real_, nrow(x))
+    out[st$geom] <- e
+    out
+}
 
 
 
