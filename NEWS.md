@@ -86,6 +86,9 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- `addStatistics(stats = "shape")` adds polygon `perimeter`, `circularity`
+  and `elongation` to the cell metadata, next to `"area"`: per-cell QC for
+  segmented images (mIF, H&E), as transcript counts are for RNA.
 - NMF is a Param family on `reduceData()`, like PCA: `nmfParam(method =
   c("auto", "rcppml", "als"))`. `"als"` (alternating least squares with
   RcppML's solvers) runs on in-memory matrices and is streamed over

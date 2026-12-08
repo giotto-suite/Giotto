@@ -50,6 +50,14 @@ Adds feature and cell statistics to the giotto object
 "feature" - includes \code{\link{addFeatStatistics}} results
 "cell" - includes \code{\link{addCellStatistics}} results
 "area" - includes polygon areas
+
+"shape" - polygon shape: \code{perimeter}, \code{circularity} (\eqn{4 \pi A / P^2},
+1 for a circle) and \code{elongation} (square root of the ratio of the
+eigenvalues of the covariance of the polygon's vertices, 1 for a circle or
+a square). In the polygons' units, without transformation.
+
+\code{"area"} and \code{"shape"} are written to the cell metadata; they need polygons
+for \code{spat_unit}.
 }
 
 \examples{
