@@ -108,6 +108,14 @@ Requires GiottoClass 0.8.5.
 - `addStatistics(stats = "shape")` adds polygon `perimeter`, `circularity`
   and `elongation` to the cell metadata, next to `"area"`: per-cell QC for
   segmented images (mIF, H&E), as transcript counts are for RNA.
+- `filterParam("outlier")` for `filterGiotto(param =)`: per-cell QC on
+  continuous values, such as image intensities and polygon shape. Values are
+  features of the filtered matrix and/or `svkey()`s (cell metadata such as
+  `svkey("area")`, or features of another feature type), tested one after
+  another with a MAD (`side`, `nmads`, `log`) or percentile rule, optionally
+  on their per-cell mean (`combine = "mean"`, e.g. erythrocytes) and within
+  groups (`by = svkey("core")`). `filterGiotto()` passes the object to
+  `filterData()` as `context` for this.
 - NMF is a Param family on `reduceData()`, like PCA: `nmfParam(method =
   c("auto", "rcppml", "als"))`. `"als"` (alternating least squares with
   RcppML's solvers) runs on in-memory matrices and is streamed over
