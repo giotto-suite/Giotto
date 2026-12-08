@@ -149,7 +149,7 @@ transcriptomic data. Genome Biology 22, 145.
 \doi{10.1186/s13059-021-02362-7}
 }
 \seealso{
-\code{\link[=calculateImageFeatures]{calculateImageFeatures()}} for the cell features from an image;
+\code{\link[=calculateImageEmbedding]{calculateImageEmbedding()}} for the cell features from an image;
 \code{\link[=hierarchicalCellTypes]{hierarchicalCellTypes()}} to report a lineage and a confident subtype;
 \code{\link[GiottoClass:calculateLabelProportions]{calculateLabelProportions()}} for the spot composition from the typed
 cells; \code{\link[=analyzeData]{analyzeData()}} with \code{\link[=deconvParam]{deconvParam()}}\code{("nucleus")} for the method
