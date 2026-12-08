@@ -600,7 +600,9 @@ filterGiotto <- function(gobject,
             "filterGiotto: param must be a filterParam, see ?filterParam"
         ), call. = FALSE)
     }
-    .filter_masks <- filterData(expr_values, param)
+    # the object goes along as `context`, for params that read other
+    # per-cell values (svkeys); other methods ignore it
+    .filter_masks <- filterData(expr_values, param, context = gobject)
     selected_feat_ids <- .filter_masks$feats_keep
     selected_cell_ids <- .filter_masks$cells_keep
     ## logical-vector forms still used by the tag_cells / tag_feats branches

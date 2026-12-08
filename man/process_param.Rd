@@ -25,6 +25,7 @@
 \alias{thresholdParam}
 \alias{defaultFilterParam-class}
 \alias{varianceFilterParam-class}
+\alias{outlierFilterParam-class}
 \alias{filterParam}
 \alias{pcaParam-class}
 \alias{irlbaPcaParam-class}
@@ -118,7 +119,8 @@ or testing the substrate's method selection. Default `FALSE`.}
 \item{...}{reserved.}
 }
 \value{
-A \code{defaultFilterParam} or \code{varianceFilterParam} object.
+A \code{defaultFilterParam}, \code{varianceFilterParam} or
+\code{outlierFilterParam} object.
 
 Concrete `pcaParam` subclass object.
 }
@@ -144,6 +146,11 @@ passed to \code{\link[GiottoClass:filterData]{filterData()}}.
 features whose variance across cells is at most \code{min_var} (or undefined)
 and keeps every cell; use it for continuous features such as image
 embeddings, where detection thresholds do not apply.
+
+\code{filterParam(method = "outlier")} removes cells whose value is an outlier
+and keeps every feature: per-cell QC for continuous measurements such as
+image intensities and polygon shape (low DAPI, area, circularity,
+segmentation detection probability). See the \code{outlier} section.
 
 Construct a `pcaParam` for use with [reduceData()]. `runPCA()` builds
 these internally; direct use is only needed when computing PCA on a
@@ -204,6 +211,36 @@ and rasters)
 }
 }
 
+\section{outlier}{
+
+Parameters (through \code{...}):
+\itemize{
+\item \code{values}: what to test, per cell. Feature names of the matrix being
+filtered (the \code{expression_values} of \code{\link[=filterGiotto]{filterGiotto()}}), and/or
+\code{\link[GiottoClass:svkey]{svkey()}}s, which reach any per-cell value of the object: cell metadata
+(\code{svkey("area")}, from \code{\link[=addStatistics]{addStatistics()}}), or a feature of another
+feature type (\code{svkey("DAPI", feat_type = "protein")}). Several values
+are applied one after another, each on the cells the previous one kept.
+\item \code{combine}: \code{NULL} (default) or \code{"mean"}: test the per-cell mean of the
+\code{values} as one value instead (e.g. erythrocytes, which are bright on
+every channel at once: the mean of the scaled channels, \code{rule = "mad"},
+\code{side = "upper"}, \code{nmads = 3.5}).
+\item \code{rule}: \code{"mad"} (default) removes values more than \code{nmads} scaled
+median absolute deviations (\code{\link[stats:mad]{stats::mad()}}) from the median, on \code{side}
+\code{"lower"}, \code{"upper"} or \code{"both"} (default); \code{"percentile"} removes values
+below the \code{lower} and above the \code{upper} percentile (0-100; \code{NULL} skips
+that side; \code{\link[stats:quantile]{stats::quantile()}} type 7).
+\item \code{nmads}: numeric (default 3), \code{rule = "mad"}.
+\item \code{log}: logical (default \code{FALSE}). Test \code{log(value)}, e.g. for area,
+which is right-skewed.
+\item \code{by}: an \code{\link[GiottoClass:svkey]{svkey()}} of a per-cell grouping (e.g. a sample or core
+column): cut-offs are computed within each group.
+}
+
+Cells with a missing value are removed. Using svkeys needs the object,
+passed as \code{context} by \code{\link[=filterGiotto]{filterGiotto()}}.
+}
+
 \examples{
 p <- filterParam(expression_threshold = 1,
                   feat_det_in_min_cells = 5,
@@ -213,6 +250,13 @@ p <- filterParam(expression_threshold = 1,
 m <- rbind(a = 1:3, b = c(2, 2, 2), c = c(0, 1, 0))
 colnames(m) <- c("cell1", "cell2", "cell3")
 filterData(m, filterParam("variance"))
+
+# remove cells with low DAPI (bottom 5\%), then area outliers on the log
+# scale (needs the object: svkey)
+p_dapi <- filterParam("outlier", values = "DAPI", rule = "percentile",
+    lower = 5)
+p_area <- filterParam("outlier", values = svkey("area"), log = TRUE,
+    nmads = 3)
 p <- pcaParam("random", ncp = 30)
 p_auto <- pcaParam("auto", ncp = 30)  # substrate picks the flavor
 # Inspect the substrate's choice without running PCA:
