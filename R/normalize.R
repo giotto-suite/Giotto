@@ -749,17 +749,34 @@ NULL
 #'   1-D 2-means, the Otsu split), see [histThreshold()].
 #' * `"rank"` — the top `percentage_rank` percent of cells by value, ties at
 #'   their average rank.
+#' * `"peak"` — the background peak plus `sigma` times its standard
+#'   deviation: marker positivity for multiplex immunofluorescence and other
+#'   protein data, where negative cells form one peak.
+#' * `"gmm"` — the posterior crossing of a two-component Gaussian mixture.
+#'
+#' The thresholds used are returned as attribute `"thresholds"` of the
+#' binarized matrix (named by feature; with `by`, features x groups), so they
+#' can be inspected, pooled, and passed back through `fixed`.
 #'
 #' @section params:
 #'
 #' \tabular{ll}{
 #'   `threshold` \tab numeric or character (optional) Values above the
 #'   threshold will be set to 1 (rasters: above or equal). Below will be set
-#'   to 0. One value, one value per row, or `"kmeans"` / `"rank"`. If not
+#'   to 0. One value, one value per row, or a rule (below). If not
 #'   provided, defaults to 0 for matrices and a value determined by otsu for
-#'   rasters (which is also what `"kmeans"` means for a raster). \cr
+#'   rasters (which is also what `"kmeans"` means for a raster). One value
+#'   per row may be named by feature. Rules: `"kmeans"`, `"rank"`,
+#'   `"peak"`, `"gmm"` (see [histThreshold()]). \cr
 #'   `percentage_rank` \tab numeric (default = 30) percentage of cells called
 #'   on per feature by `threshold = "rank"` \cr
+#'   `sigma` \tab numeric (default = 6) `threshold = "peak"`: one value, or
+#'   named by feature (an unnamed value is the default for the others) \cr
+#'   `fixed` \tab named numeric (optional) thresholds of single features,
+#'   used as they are instead of the rule \cr
+#'   `by` \tab [svkey()] (optional, matrices in a giotto object through
+#'   [processExpression()]) a per-cell grouping, e.g. the core or sample:
+#'   thresholds are found within each group \cr
 #'   `n_bins` \tab integer (default = 1024) histogram bins per feature for
 #'   backends that stream values instead of holding them \cr
 #'   `drop0` \tab logical (only for `dgCMatrix`, default = FALSE) Whether to
@@ -795,6 +812,10 @@ NULL
 #'   above this will be set to the same as `upper`. \cr
 #'   `lower` \tab numeric (default = -Inf) lowest acceptable value. Values
 #'   below this will be set to the same as `lower`.\cr
+#'   `quantile` \tab numeric(2) (matrices, optional) lower and upper
+#'   probabilities: each feature (row) is clamped between its own quantiles
+#'   (type 7), e.g. `c(NA, 0.9999)` to winsorise each marker at its 99.99th
+#'   percentile. `NA` leaves that side open. Replaces `lower` / `upper`.\cr
 #'   `values` \tab logical (`SpatRaster` only) If `FALSE` values outside the
 #'   clamping range become `NA`, if `TRUE`, they get the extreme values
 #' }
@@ -1279,16 +1300,21 @@ setMethod("processData",
 # *** binarization thresh ####
 setMethod("processData",
     signature(x = "allMatrix", param = "binarizeThreshParam"),
-    function(x, param, ...) {
+    function(x, param, context = NULL, ...) {
+        if (!is.null(param$by)) return(.binarize_by(x, param, context))
         threshold <- .binarize_threshold(x, param)
         # a per-row vector recycles down the columns, i.e. row-wise
-        (x > threshold) * 1L # coerce to integer
+        out <- (x > threshold) * 1L # coerce to integer
+        attr(out, "thresholds") <- threshold
+        out
     }
 )
 setMethod("processData",
     signature(x = "dgCMatrix", param = "binarizeThreshParam"),
-    function(x, param, ...) {
+    function(x, param, context = NULL, ...) {
+        if (!is.null(param$by)) return(.binarize_by(x, param, context))
         threshold <- .binarize_threshold(x, param)
+        thr_out <- threshold
         if (length(threshold) > 1L) threshold <- threshold[x@i + 1L]
         # direct @x manipulation is ~2x faster than callNextMethod (allMatrix path)
         bool <- x@x > threshold
@@ -1296,6 +1322,7 @@ setMethod("processData",
         x@x <- rep.int(0, length(x@x))
         x@x[bool] <- 1
         if (drop0) x <- Matrix::drop0(x)
+        attr(x, "thresholds") <- thr_out
         x
     }
 )
@@ -1323,6 +1350,7 @@ setMethod("processData",
 setMethod("processData",
     signature(x = "allMatrix", param = "minmaxThreshParam"),
     function(x, param, ...) {
+        if (!is.null(param$quantile)) return(.minmax_quantile(x, param))
         upper <- param$upper
         lower <- param$lower
         if (!is.infinite(upper)) {
@@ -1847,11 +1875,21 @@ normalizeGiotto <- function(gobject,
     p$threshold <- p$threshold %null% NULL
     thr <- p$threshold
     if (is.character(thr)) {
-        p$threshold <- match.arg(thr, c("kmeans", "rank"))
+        p$threshold <- match.arg(thr, c("kmeans", "rank", "peak", "gmm"))
         p$percentage_rank <- p$percentage_rank %null% 30
         checkmate::assert_number(p$percentage_rank, lower = 0, upper = 100)
+        p$sigma <- p$sigma %null% 6
+        checkmate::assert_numeric(p$sigma, lower = 0, any.missing = FALSE,
+            min.len = 1L)
     } else {
         checkmate::assert_numeric(thr, any.missing = FALSE, null.ok = TRUE)
+    }
+    checkmate::assert_numeric(p$fixed, any.missing = FALSE, null.ok = TRUE)
+    if (!is.null(p$fixed) && is.null(names(p$fixed))) {
+        stop("[binarize] `fixed` must be named by feature.", call. = FALSE)
+    }
+    if (!is.null(p$by) && !inherits(p$by, "svkey")) {
+        stop("[binarize] `by` must be an svkey.", call. = FALSE)
     }
     p$n_bins <- p$n_bins %null% 1024L
     p
@@ -1860,7 +1898,36 @@ normalizeGiotto <- function(gobject,
     p <- new("minmaxThreshParam", param = list(...))
     p$lower <- p$lower %null% -Inf
     p$upper <- p$upper %null% Inf
+    if (!is.null(p$quantile)) {
+        checkmate::assert_numeric(p$quantile, len = 2L, lower = 0, upper = 1)
+        if (all(is.na(p$quantile))) {
+            stop("[minmax] `quantile` needs a lower and/or upper ",
+                "probability.", call. = FALSE)
+        }
+    }
     p
+}
+
+# Clamp each row (feature) between its own quantiles (type 7), e.g.
+# winsorising each marker at its 99.99th percentile. A sparse matrix stays
+# sparse when zero lies inside every row's range.
+.minmax_quantile <- function(x, param) {
+    q <- param$quantile
+    probs <- q[!is.na(q)]
+    qs <- vapply(seq_len(nrow(x)), function(i) {
+        stats::quantile(as.numeric(x[i, ]), probs, names = FALSE)
+    }, numeric(length(probs)))
+    qs <- matrix(qs, nrow = length(probs))
+    lo <- if (is.na(q[[1L]])) rep(-Inf, nrow(x)) else qs[1L, ]
+    up <- if (is.na(q[[2L]])) rep(Inf, nrow(x)) else qs[nrow(qs), ]
+    if (methods::is(x, "dgCMatrix") && all(lo <= 0) && all(up >= 0)) {
+        r <- x@i + 1L
+        x@x <- pmax(pmin(x@x, up[r]), lo[r])
+        return(x)
+    }
+    # a per-row vector recycles down the columns, i.e. row-wise
+    m <- pmax(pmin(as.matrix(x), up), lo)
+    if (is.matrix(x)) m else Matrix::Matrix(m)
 }
 
 .scale_param_zscore <- function(...) {
@@ -2626,16 +2693,37 @@ normalizeGiotto <- function(gobject,
 #' @param method `"kmeans"`: the split that maximises the between-group sum
 #'   of squares (exact 1-D 2-means; Otsu's method). `"rank"`: the top
 #'   `percentage_rank` percent of values, ties at their average rank.
+#'   `"peak"`: the background peak plus `sigma` times its standard
+#'   deviation, for markers whose negative cells form one peak (multiplex
+#'   immunofluorescence): a histogram over \[min, max / 5\] in 1000 bins,
+#'   Gaussian-smoothed (5 bins); the leftmost peak with a prominence of at
+#'   least 50, else 20, else 5 counts; threshold = peak + `sigma` x
+#'   FWHM / 2.355. Without a peak: median + `sigma` x IQR / 1.349. A port of
+#'   the mifr / supervised-annotation rule. `"gmm"`: a two-component
+#'   Gaussian mixture (unequal variances, fitted by EM on the histogram,
+#'   started from the `"kmeans"` split); the threshold is where the
+#'   lower component's posterior falls below 0.5.
 #' @param percentage_rank numeric. Percentage of values called on by
 #'   `method = "rank"`.
+#' @param sigma numeric. `method = "peak"`: multiples of the background's
+#'   standard deviation above its peak (default 6).
 #' @returns numeric(1). `Inf` when nothing can be on (fewer than two
 #'   non-empty bins, or no value inside the rank cut); `-Inf` when everything
-#'   is.
+#'   is. `"kmeans"` and `"rank"` return a bin edge, `"peak"` and `"gmm"` a
+#'   value between them.
 #' @examples
 #' histThreshold(c(0, 1, 2, 8, 9), c(10, 3, 2, 4, 1), method = "kmeans")
+#' # a background peak and a positive tail
+#' set.seed(1)
+#' v <- round(c(rnorm(5000, 1, 0.2), rnorm(500, 4, 0.5)), 3)
+#' h <- table(v)
+#' histThreshold(as.numeric(names(h)), as.vector(h), method = "peak",
+#'     sigma = 4)
+#' histThreshold(as.numeric(names(h)), as.vector(h), method = "gmm")
 #' @export
 histThreshold <- function(value, count, upper = value,
-    method = c("kmeans", "rank"), percentage_rank = 30) {
+    method = c("kmeans", "rank", "peak", "gmm"), percentage_rank = 30,
+    sigma = 6) {
     method <- match.arg(method)
     # doubles: products of counts overflow integers past ~46k values
     count <- as.numeric(count)
@@ -2646,8 +2734,166 @@ histThreshold <- function(value, count, upper = value,
     if (length(value) < 2L) return(Inf)
     switch(method,
         kmeans = .hist_2means(value, count, upper),
-        rank = .hist_rank(count, upper, percentage_rank)
+        rank = .hist_rank(count, upper, percentage_rank),
+        peak = .hist_peak(value, count, sigma),
+        gmm = .hist_gmm(value, count)
     )
+}
+
+# type-7 quantile of the values a histogram holds (exact for an exact
+# histogram)
+.hist_quantile <- function(value, count, p) {
+    n <- sum(count)
+    cs <- cumsum(count)
+    vapply(p, function(pp) {
+        h <- (n - 1) * pp + 1
+        lo <- floor(h)
+        at <- function(k) value[findInterval(k - 1, cs) + 1L]
+        x_lo <- at(lo)
+        x_lo + (h - lo) * (at(min(lo + 1, n)) - x_lo)
+    }, numeric(1L))
+}
+
+# The background peak plus sigma times its standard deviation (from the
+# peak's FWHM); a 1:1 port of mifr's find_threshold() (itself a port of the
+# lab's Python supervised annotation), on the histogram of the values.
+.hist_peak <- function(value, count, sigma) {
+    fallback <- function() {
+        q <- .hist_quantile(value, count, c(0.25, 0.5, 0.75))
+        q[[2L]] + sigma * (q[[3L]] - q[[1L]]) / 1.349
+    }
+    range_min <- value[[1L]]
+    range_max <- value[[length(value)]] / 5
+    if (!(range_max > range_min)) return(fallback())
+    edges <- seq(range_min, range_max, length.out = 1001L)
+    centers <- (edges[-1L] + edges[-1001L]) / 2
+    # np.histogram: half-open bins, the last closed, outside values dropped
+    inside <- value >= edges[[1L]] & value <= edges[[1001L]]
+    b <- findInterval(value[inside], edges, rightmost.closed = TRUE)
+    counts <- numeric(1000L)
+    agg <- rowsum(count[inside], b)
+    counts[as.integer(rownames(agg))] <- agg[, 1L]
+    smoothed <- .gaussian_filter1d(counts, sigma = 5)
+    peaks <- integer(0L)
+    for (prom in c(50, 20, 5)) {
+        peaks <- .find_peaks(smoothed, prominence = prom)
+        if (length(peaks) > 0L) break
+    }
+    if (length(peaks) == 0L) return(fallback())
+    pk <- peaks[[1L]]
+    fwhm <- .peak_width(smoothed, pk, rel_height = 0.5) * mean(diff(centers))
+    centers[[pk]] + sigma * (fwhm / 2.355)
+}
+
+# scipy.ndimage.gaussian_filter1d(x, sigma, mode = "reflect", truncate = 4)
+.gaussian_filter1d <- function(x, sigma) {
+    r <- as.integer(4 * sigma + 0.5)
+    k <- stats::dnorm(seq(-r, r), sd = sigma)
+    k <- k / sum(k)
+    n <- length(x)
+    padded <- c(rev(x[seq_len(r)]), x, rev(x[seq(n - r + 1L, n)]))
+    as.numeric(stats::filter(padded, k, sides = 2L))[seq(r + 1L, r + n)]
+}
+
+# scipy.signal.find_peaks with a prominence: local maxima whose height above
+# the higher of their two bases (the minima up to the nearest higher point
+# on each side) is at least `prominence`
+.find_peaks <- function(x, prominence) {
+    n <- length(x)
+    cand <- which(x > c(-Inf, x[-n]) & x >= c(x[-1L], -Inf) &
+        seq_len(n) > 1L & seq_len(n) < n)
+    keep <- vapply(cand, function(i) {
+        h <- x[[i]]
+        left <- x[seq_len(i - 1L)]
+        higher_l <- which(left > h)
+        lo_l <- min(left[seq(if (length(higher_l)) max(higher_l) + 1L else 1L,
+            i - 1L)])
+        right <- x[seq(i + 1L, n)]
+        higher_r <- which(right > h)
+        lo_r <- min(right[seq_len(if (length(higher_r)) min(higher_r) - 1L
+            else length(right))])
+        (h - max(lo_l, lo_r)) >= prominence
+    }, logical(1L))
+    cand[keep]
+}
+
+# scipy.signal.peak_widths at rel_height: the distance between the
+# interpolated crossings of h - prominence * rel_height around the peak
+.peak_width <- function(x, pk, rel_height = 0.5) {
+    n <- length(x)
+    h <- x[[pk]]
+    left <- x[seq_len(pk - 1L)]
+    higher_l <- which(left > h)
+    li <- if (length(higher_l)) max(higher_l) + 1L else 1L
+    lo_l <- min(left[seq(li, pk - 1L)])
+    right <- x[seq(pk + 1L, n)]
+    higher_r <- which(right > h)
+    ri_end <- if (length(higher_r)) min(higher_r) - 1L else length(right)
+    lo_r <- min(right[seq_len(ri_end)])
+    eval_h <- h - (h - max(lo_l, lo_r)) * rel_height
+    i <- pk
+    while (i > li && x[[i - 1L]] > eval_h) i <- i - 1L
+    left_ip <- if (i == 1L || x[[i - 1L]] > eval_h) {
+        i
+    } else {
+        (i - 1L) + (eval_h - x[[i - 1L]]) / (x[[i]] - x[[i - 1L]])
+    }
+    j <- pk
+    r_bound <- pk + ri_end
+    while (j < r_bound && x[[j + 1L]] > eval_h) j <- j + 1L
+    right_ip <- if (j == n || x[[j + 1L]] > eval_h) {
+        j
+    } else {
+        j + (x[[j]] - eval_h) / (x[[j]] - x[[j + 1L]])
+    }
+    right_ip - left_ip
+}
+
+# Two-component Gaussian mixture with unequal variances by EM on a weighted
+# histogram, started from the Otsu split; the threshold is where the lower
+# component's posterior falls below 0.5, between the two means.
+.hist_gmm <- function(value, count, max_iter = 500L, tol = 1e-8) {
+    split <- .hist_2means(value, count, value)
+    lo <- value <= split
+    w <- count / sum(count)
+    init <- function(i) {
+        ww <- w[i]
+        m <- sum(ww * value[i]) / sum(ww)
+        list(p = sum(ww), m = m,
+            s = sqrt(max(sum(ww * (value[i] - m)^2) / sum(ww), 1e-12)))
+    }
+    c1 <- init(lo)
+    c2 <- init(!lo)
+    ll_old <- -Inf
+    for (it in seq_len(max_iter)) {
+        d1 <- c1$p * stats::dnorm(value, c1$m, c1$s)
+        d2 <- c2$p * stats::dnorm(value, c2$m, c2$s)
+        tot <- pmax(d1 + d2, .Machine$double.xmin)
+        ll <- sum(w * log(tot))
+        r1 <- w * d1 / tot
+        r2 <- w * d2 / tot
+        upd <- function(r) {
+            m <- sum(r * value) / sum(r)
+            list(p = sum(r), m = m,
+                s = sqrt(max(sum(r * (value - m)^2) / sum(r), 1e-12)))
+        }
+        c1 <- upd(r1)
+        c2 <- upd(r2)
+        if (abs(ll - ll_old) < tol) break
+        ll_old <- ll
+    }
+    if (c1$m > c2$m) {
+        tmp <- c1
+        c1 <- c2
+        c2 <- tmp
+    }
+    f <- function(x) {
+        stats::dnorm(x, c1$m, c1$s, log = TRUE) + log(c1$p) -
+            stats::dnorm(x, c2$m, c2$s, log = TRUE) - log(c2$p)
+    }
+    if (f(c2$m) > 0) return(c2$m) # the background dominates up to the top
+    if (f(c1$m) < 0) return(c1$m)
+    stats::uniroot(f, c(c1$m, c2$m), tol = 1e-10)$root
 }
 
 # Otsu: maximise the between-class sum of squares w0 w1 (m0 - m1)^2 over the
@@ -2681,17 +2927,79 @@ histThreshold <- function(value, count, upper = value,
     upper[first_on - 1L]
 }
 
-# A binarizeThreshParam's threshold for a matrix: one value, or one per row.
-# A rule is solved per row on the row's exact histogram, zeros included.
+# A binarizeThreshParam's threshold for a matrix: one value, one per row (by
+# position, or by name), or a rule solved per row on the row's exact
+# histogram, zeros included. `fixed` (named) overrides single rows.
 .binarize_threshold <- function(x, param) {
     thr <- param$threshold %null% 0
-    if (!is.character(thr)) {
+    out <- if (is.character(thr)) {
+        .binarize_rule(x, param)
+    } else if (!is.null(names(thr)) && length(thr) > 1L) {
+        miss <- setdiff(rownames(x), names(thr))
+        if (length(miss)) {
+            stop("[binarize] no threshold for: ", paste(miss, collapse = ", "),
+                call. = FALSE)
+        }
+        as.numeric(thr[rownames(x)])
+    } else {
         if (!length(thr) %in% c(1L, nrow(x))) {
             stop("[binarize] `threshold` must be one value or one per row (",
                 nrow(x), ").", call. = FALSE)
         }
-        return(as.numeric(thr))
+        rep_len(as.numeric(thr), nrow(x))
     }
+    fixed <- param$fixed
+    if (!is.null(fixed)) {
+        unknown <- setdiff(names(fixed), rownames(x))
+        if (length(unknown)) {
+            stop("[binarize] `fixed` names features not in the data: ",
+                paste(unknown, collapse = ", "), call. = FALSE)
+        }
+        out[match(names(fixed), rownames(x))] <- as.numeric(fixed)
+    }
+    names(out) <- rownames(x)
+    out
+}
+
+# per-row value of a setting given as one value or named by row (an unnamed
+# entry is the default for the rest)
+.per_row_value <- function(v, rows, default) {
+    nm <- names(v) %null% rep("", length(v))
+    base <- if (any(!nzchar(nm))) v[!nzchar(nm)][[1L]] else default
+    out <- rep(base, length(rows))
+    hit <- match(rows, nm)
+    out[!is.na(hit)] <- v[hit[!is.na(hit)]]
+    out
+}
+
+# thresholds computed within each group of columns (`by`, an svkey of a
+# per-cell grouping); returns the binarized matrix in the input's column
+# order with a features x groups "thresholds" attribute
+.binarize_by <- function(x, param, context) {
+    if (is.null(context)) {
+        stop("[binarize] `by` needs the giotto object as `context` ",
+            "(processExpression() passes it).", call. = FALSE)
+    }
+    dt <- param$by@get(context)
+    grp <- dt[[2L]][match(colnames(x), dt$cell_ID)]
+    if (anyNA(grp)) {
+        stop("[binarize] `by` has no group for some cells.", call. = FALSE)
+    }
+    p <- param
+    p$by <- NULL
+    groups <- unique(grp)
+    parts <- lapply(groups, function(g) {
+        processData(x[, grp == g, drop = FALSE], p)
+    })
+    thr <- do.call(cbind, lapply(parts, attr, "thresholds"))
+    colnames(thr) <- as.character(groups)
+    out <- do.call(cbind, parts)[, colnames(x), drop = FALSE]
+    attr(out, "thresholds") <- thr
+    out
+}
+
+.binarize_rule <- function(x, param) {
+    thr <- param$threshold
     v <- n <- NULL  # NSE
     pr <- param$percentage_rank %null% 30
     N <- ncol(x)
@@ -2709,8 +3017,10 @@ histThreshold <- function(value, count, upper = value,
         data.table::data.table(g = seq_len(G), v = 0, n = zeros)))
     data.table::setorderv(h, c("g", "v"))
     rule <- thr
+    sig <- .per_row_value(param$sigma %null% 6, rownames(x) %null%
+        character(G), default = 6)
     res <- h[, list(t = histThreshold(v, n, method = rule,
-        percentage_rank = pr)), by = "g"]
+        percentage_rank = pr, sigma = sig[.BY$g])), by = "g"]
     out <- rep(Inf, G)
     out[res$g] <- res$t
     out

@@ -8,8 +8,9 @@ histThreshold(
   value,
   count,
   upper = value,
-  method = c("kmeans", "rank"),
-  percentage_rank = 30
+  method = c("kmeans", "rank", "peak", "gmm"),
+  percentage_rank = 30,
+  sigma = 6
 )
 }
 \arguments{
@@ -24,15 +25,29 @@ of these. Defaults to `value`, which is right for an exact histogram.}
 
 \item{method}{`"kmeans"`: the split that maximises the between-group sum
 of squares (exact 1-D 2-means; Otsu's method). `"rank"`: the top
-`percentage_rank` percent of values, ties at their average rank.}
+`percentage_rank` percent of values, ties at their average rank.
+`"peak"`: the background peak plus `sigma` times its standard
+deviation, for markers whose negative cells form one peak (multiplex
+immunofluorescence): a histogram over \[min, max / 5\] in 1000 bins,
+Gaussian-smoothed (5 bins); the leftmost peak with a prominence of at
+least 50, else 20, else 5 counts; threshold = peak + `sigma` x
+FWHM / 2.355. Without a peak: median + `sigma` x IQR / 1.349. A port of
+the mifr / supervised-annotation rule. `"gmm"`: a two-component
+Gaussian mixture (unequal variances, fitted by EM on the histogram,
+started from the `"kmeans"` split); the threshold is where the
+lower component's posterior falls below 0.5.}
 
 \item{percentage_rank}{numeric. Percentage of values called on by
 `method = "rank"`.}
+
+\item{sigma}{numeric. `method = "peak"`: multiples of the background's
+standard deviation above its peak (default 6).}
 }
 \value{
 numeric(1). `Inf` when nothing can be on (fewer than two
   non-empty bins, or no value inside the rank cut); `-Inf` when everything
-  is.
+  is. `"kmeans"` and `"rank"` return a bin edge, `"peak"` and `"gmm"` a
+  value between them.
 }
 \description{
 The on/off threshold of one feature from the histogram of its values:
@@ -43,4 +58,11 @@ call.
 }
 \examples{
 histThreshold(c(0, 1, 2, 8, 9), c(10, 3, 2, 4, 1), method = "kmeans")
+# a background peak and a positive tail
+set.seed(1)
+v <- round(c(rnorm(5000, 1, 0.2), rnorm(500, 4, 0.5)), 3)
+h <- table(v)
+histThreshold(as.numeric(names(h)), as.vector(h), method = "peak",
+    sigma = 4)
+histThreshold(as.numeric(names(h)), as.vector(h), method = "gmm")
 }

@@ -19,6 +19,10 @@ value.
 above this will be set to the same as \code{upper}. \cr
 \code{lower} \tab numeric (default = -Inf) lowest acceptable value. Values
 below this will be set to the same as \code{lower}.\cr
+\code{quantile} \tab numeric(2) (matrices, optional) lower and upper
+probabilities: each feature (row) is clamped between its own quantiles
+(type 7), e.g. \code{c(NA, 0.9999)} to winsorise each marker at its 99.99th
+percentile. \code{NA} leaves that side open. Replaces \code{lower} / \code{upper}.\cr
 \code{values} \tab logical (\code{SpatRaster} only) If \code{FALSE} values outside the
 clamping range become \code{NA}, if \code{TRUE}, they get the extreme values
 }
