@@ -108,7 +108,7 @@ Suggests:
     spdep,
     SummarizedExperiment,
     testthat (>= 3.0.0),
-    tilework (>= 1.0.0.9006),
+    tilework (>= 1.0.0.9007),
     rmarkdown
 Remotes:
     giotto-suite/GiottoUtils@dev,
