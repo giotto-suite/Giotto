@@ -1092,6 +1092,13 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
     ops <- lapply(params, asPixelOp, x = x)
     name <- name %null% objName(x)
     if (is.null(filename)) {
+        if (route == "auto") {
+            # tilework decides (parallel workers, image size); ask it first
+            # so the file gets the matching extension
+            route <- tilework::rasterApply(r, ops, route = "auto",
+                tile_size = tile_size, memory_gb = memory_gb,
+                parallel_params = parallel_params, dry_run = TRUE)$route
+        }
         dir <- getOption("giotto.image_dir", tempdir())
         dir.create(dir, recursive = TRUE, showWarnings = FALSE)
         filename <- tempfile(pattern = paste0(name, "_"), tmpdir = dir,
@@ -1184,8 +1191,10 @@ setMethod("processData",
 #' @param name character. Name of the new image. Default
 #'   `"<image_name>_processed"`; use `image_name` to replace it.
 #' @param filename character. Output file. Default a file in
-#'   `getOption("giotto.image_dir", tempdir())`. A `.vrt` writes one file
-#'   per tile plus a VRT, divided among workers (`parallel_params`).
+#'   `getOption("giotto.image_dir", tempdir())`: a `.vrt` (one file per tile,
+#'   divided among workers) when there is more than one parallel worker and
+#'   the image is large, else one GeoTIFF (see the `route` of
+#'   [tilework::rasterApply()]). A `.vrt` name always writes tiles.
 #' @param datatype character. Output datatype (see [terra::writeRaster()]).
 #'   Default keeps an integer input's type when every op stays in its range,
 #'   else `"FLT4S"`.

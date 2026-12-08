@@ -31,8 +31,10 @@ order.}
 \code{"<image_name>_processed"}; use \code{image_name} to replace it.}
 
 \item{filename}{character. Output file. Default a file in
-\code{getOption("giotto.image_dir", tempdir())}. A \code{.vrt} writes one file
-per tile plus a VRT, divided among workers (\code{parallel_params}).}
+\code{getOption("giotto.image_dir", tempdir())}: a \code{.vrt} (one file per tile,
+divided among workers) when there is more than one parallel worker and
+the image is large, else one GeoTIFF (see the \code{route} of
+\code{\link[tilework:rasterApply]{tilework::rasterApply()}}). A \code{.vrt} name always writes tiles.}
 
 \item{datatype}{character. Output datatype (see \code{\link[terra:writeRaster]{terra::writeRaster()}}).
 Default keeps an integer input's type when every op stays in its range,
