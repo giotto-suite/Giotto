@@ -1,7 +1,8 @@
-# Tests for the image feature module: imageFeatParam, the analyzeData
-# methods on plain data and on a giotto object, and the wrappers
-# (calculateImageFeatures() and the specific calculateImageIntensity(),
-# calculateMorphology(), calculateImageEmbedding()). The UNI2-h engine needs
+# Tests for the image embedding module: imageFeatParam, the analyzeData
+# methods on plain data and on a giotto object, and calculateImageEmbedding().
+# (Per-cell intensities are GiottoClass aggregateFeatures(image_names =),
+# shape is addStatistics(stats = "shape"); both tested there.) The UNI2-h
+# engine needs
 # Python and a gated model; its parity with the reference embeddings is
 # checked in examples/image_features_comparison/, outside the package tests.
 
@@ -72,20 +73,18 @@
 # params ####
 
 test_that("imageFeatParam builds one class per method with defaults", {
-    p <- imageFeatParam("intensity")
-    expect_s4_class(p, "intensityImageFeatParam")
-    expect_s4_class(p, "analyzeParam")
-    expect_identical(p$fun, "mean")
     p <- imageFeatParam("uni2", tile_um = 56)
+    expect_s4_class(p, "analyzeParam")
     expect_s4_class(p, "tileImageFeatParam")
     expect_identical(p$tile_um, 56)
     expect_identical(p$batch_size, 64L)
     expect_s3_class(methodCitation(p), "bibentry")
-    expect_s4_class(imageFeatParam("morphology"), "morphologyImageFeatParam")
     expect_s4_class(imageFeatParam("custom", fun = .centre_model),
         "customTileImageFeatParam")
     expect_error(imageFeatParam("custom"), "needs `fun`")
-    expect_error(imageFeatParam("intensity", channels = list()), "channels")
+    expect_error(imageFeatParam("custom", fun = .centre_model,
+        channels = list()), "channels")
+    expect_error(imageFeatParam("intensity"), "should be one of")
     expect_error(imageFeatParam("nope"), "should be one of")
 })
 
@@ -126,21 +125,15 @@ setMethod("analyzeData", signature(x = "array",
 
 test_that("analyzeData works on a bare image and polygons", {
     f <- .img_fixture()
-    m <- analyzeData(f$img, imageFeatParam("intensity"), polygons = f$polys)
-    expect_identical(dim(m), c(4L, 3L))
-    expect_identical(rownames(m), paste0("n", 1:4))
-    expect_identical(colnames(m), c("red", "green", "blue"))
-    expect_identical(attr(m, "recipe")$method, "intensity")
-    # a SpatVector works as polygons too
-    m2 <- analyzeData(f$img, imageFeatParam("intensity"), polygons = f$polys[])
-    expect_equal(m2, m)
-    s <- analyzeData(f$polys[], imageFeatParam("morphology"))
-    expect_identical(colnames(s), c("area", "perimeter", "circularity",
-        "elongation"))
-    t <- analyzeData(f$img, imageFeatParam("custom", fun = .centre_model,
-        tile_um = 40), polygons = f$polys)
+    p <- imageFeatParam("custom", fun = .centre_model, tile_um = 40)
+    t <- analyzeData(f$img, p, polygons = f$polys)
+    expect_identical(rownames(t), paste0("n", 1:4))
     expect_equal(unname(t[, c("r", "g", "b")]), f$cols)
     expect_identical(attr(t, "recipe")$tile_px, 41L)
+    expect_identical(attr(t, "recipe")$method, "custom")
+    # a SpatVector works as polygons too
+    t2 <- analyzeData(f$img, p, polygons = f$polys[])
+    expect_equal(t2, t)
 })
 
 test_that("a method must return the polygons x features contract", {
@@ -164,9 +157,9 @@ test_that("a tile model from another package plugs in", {
 
 test_that("tiles are centred on each polygon and its mask", {
     f <- .img_fixture()
-    g <- calculateImageFeatures(f$g, spat_unit = "nucleus", image_name = "he",
-        method = .centre_model, tile_um = 40, block_px = 64L,
-        batch_size = 3L)
+    g <- calculateImageEmbedding(f$g, spat_unit = "nucleus",
+        image_name = "he", model = .centre_model, tile_um = 40,
+        block_px = 64L, batch_size = 3L)
     m <- .feats(g, "image_custom")
     expect_identical(rownames(m), paste0("n", 1:4))
     expect_equal(unname(m[, c("r", "g", "b")]), f$cols)
@@ -197,48 +190,14 @@ test_that("an affine image is read through its transform", {
     expect_true(all(m[, "side"] == 41))
 })
 
-test_that("tiles need square pixels; intensity does not", {
+test_that("tiles need square pixels", {
     f <- .img_fixture_affine(diag(c(2, 1)))
     expect_error(calculateImageEmbedding(f$g, spat_unit = "nucleus",
         image_name = "he_affine", model = .centre_model), "square pixels")
-    expect_no_error(calculateImageIntensity(f$g, spat_unit = "nucleus",
-        image_name = "he_affine"))
-})
-
-# intensity ####
-
-test_that("intensity is the mean of each channel within each polygon", {
-    f <- .img_fixture()
-    g <- calculateImageIntensity(f$g, spat_unit = "nucleus",
-        image_name = "he")
-    m <- .feats(g, "image_intensity")
-    expect_identical(colnames(m), c("red", "green", "blue"))
-    expect_identical(rownames(m), paste0("n", 1:4))
-    # the inscribed polygon covers the rasterised disc, up to its rim
-    expect_equal(unname(m), f$cols, tolerance = 0.05)
-    # the umbrella with the default method gives the same
-    g2 <- calculateImageFeatures(f$g, spat_unit = "nucleus",
-        image_name = "he")
-    expect_equal(.feats(g2, "image_intensity"), m)
-})
-
-test_that("intensity through an affine image matches the plain image", {
-    f <- .img_fixture_affine(.rot(0.7, 0.4))
-    # the polygons were moved with the image, so "he_affine" under them is
-    # the original image under the original polygons
-    g <- calculateImageIntensity(f$g, spat_unit = "nucleus",
-        image_name = "he_affine", feat_type = "aff")
-    ref <- calculateImageIntensity(.img_fixture()$g, spat_unit = "nucleus",
-        image_name = "he")
-    expect_equal(.feats(g, "aff"), .feats(ref, "image_intensity"),
-        tolerance = 1e-6)
 })
 
 test_that("channels select image layers by name or index", {
     f <- .img_fixture()
-    g <- calculateImageIntensity(f$g, spat_unit = "nucleus",
-        image_name = "he", channels = c("red", "blue"))
-    expect_identical(colnames(.feats(g, "image_intensity")), c("red", "blue"))
     g <- calculateImageEmbedding(f$g, spat_unit = "nucleus",
         image_name = "he", channels = 2L, tile_um = 40,
         model = function(tiles, masks, um_per_px, polys) {
@@ -248,30 +207,14 @@ test_that("channels select image layers by name or index", {
     m <- .feats(g, "image_custom")
     expect_true(all(m[, "nch"] == 1))
     expect_equal(unname(m[, "centre"]), f$cols[, 2])
-    expect_error(calculateImageIntensity(f$g, spat_unit = "nucleus",
-        image_name = "he", channels = "dapi"), "not in the image")
-})
-
-# morphology ####
-
-test_that("morphology measures shape without an image", {
-    f <- .img_fixture(res = 0.5)
-    g <- calculateMorphology(f$g, spat_unit = "nucleus")
-    m <- .feats(g, "image_morphology")
-    expect_identical(colnames(m), c("area", "perimeter", "circularity",
-        "elongation"))
-    expect_equal(unname(m[, "area"]), rep(pi * 16, 4), tolerance = 0.01)
-    expect_equal(unname(m[, "perimeter"]), rep(2 * pi * 4, 4),
-        tolerance = 0.01)
-    expect_true(all(m[, "circularity"] > 0.98))
-    expect_true(all(abs(m[, "elongation"] - 1) < 0.01))
-    expect_error(calculateImageFeatures(f$g, spat_unit = "nucleus"),
-        "needs an image_name")
+    expect_error(calculateImageEmbedding(f$g, spat_unit = "nucleus",
+        image_name = "he", channels = "dapi", model = .centre_model),
+        "not in the image")
 })
 
 # edges, storage, downstream ####
 
-test_that("a polygon outside the image: white tile, NA intensity", {
+test_that("a polygon outside the image gets a white tile", {
     f <- .img_fixture()
     far <- polyStamp(data.table::data.table(circleVertices(8, 30)),
         data.table::data.table(cell_ID = "n5", sdimx = 400, sdimy = 400),
@@ -285,17 +228,13 @@ test_that("a polygon outside the image: white tile, NA intensity", {
     m <- .feats(g, "image_custom")
     expect_equal(unname(m["n5", c("r", "g", "b")]), c(255, 255, 255))
     expect_equal(unname(m[paste0("n", 1:4), c("r", "g", "b")]), f$cols)
-    expect_warning(g <- calculateImageIntensity(g, spat_unit = "nucleus",
-        image_name = "he"), "1 of 5 polygons")
-    m <- .feats(g, "image_intensity")
-    expect_true(all(is.na(m["n5", ])))
 })
 
 test_that("features are stored with their recipe, centroids and history", {
     f <- .img_fixture()
-    g <- calculateImageFeatures(f$g, spat_unit = "nucleus", image_name = "he",
-        method = .centre_model, tile_um = 40, feat_type = "img2",
-        name = "centre")
+    g <- calculateImageEmbedding(f$g, spat_unit = "nucleus",
+        image_name = "he", model = .centre_model, tile_um = 40,
+        feat_type = "img2", name = "centre")
     ex <- getExpression(g, spat_unit = "nucleus", feat_type = "img2",
         values = "centre", output = "exprObj")
     expect_identical(spatUnit(ex), "nucleus")
@@ -306,7 +245,7 @@ test_that("features are stored with their recipe, centroids and history", {
     expect_equal(ex@misc$um_per_px, c(x = 1, y = 1))
     expect_identical(ex@misc$channels, c("red", "green", "blue"))
     hist <- g@parameters
-    step <- hist[[grep("_image_features$", names(hist))[1]]]
+    step <- hist[[grep("_image_embedding$", names(hist))[1]]]
     expect_s4_class(attr(step, "attachments")$param,
         "customTileImageFeatParam")
     # centroids were added as spatial locations of the unit
@@ -314,26 +253,24 @@ test_that("features are stored with their recipe, centroids and history", {
     expect_equal(sl$sdimx[match(paste0("n", 1:4), sl$cell_ID)],
         f$centres$x, tolerance = 1e-6)
     # or the matrix alone
-    m <- calculateImageFeatures(f$g, spat_unit = "nucleus", image_name = "he",
+    m <- calculateImageEmbedding(f$g, spat_unit = "nucleus",
+        image_name = "he", model = .centre_model, tile_um = 40,
         return_gobject = FALSE)
     expect_true(is.matrix(m))
     expect_identical(rownames(m), paste0("n", 1:4))
-    expect_error(calculateImageFeatures(f$g, spat_unit = "nucleus",
-        param = list()), "imageFeatParam")
+    expect_error(calculateImageEmbedding(f$g, spat_unit = "nucleus",
+        image_name = "he", model = list()))
 })
 
-test_that("several methods coexist and feed downstream analysis", {
+test_that("embeddings feed downstream analysis", {
     f <- .img_fixture()
-    g <- calculateImageIntensity(f$g, spat_unit = "nucleus",
-        image_name = "he")
-    g <- calculateMorphology(g, spat_unit = "nucleus")
-    expect_identical(dim(.feats(g, "image_intensity")), c(4L, 3L))
-    expect_identical(dim(.feats(g, "image_morphology")), c(4L, 4L))
-    g <- runPCA(g, spat_unit = "nucleus", feat_type = "image_intensity",
-        expression_values = "raw", feats_to_use = NULL, ncp = 2,
-        method = "exact", verbose = FALSE)
+    g <- calculateImageEmbedding(f$g, spat_unit = "nucleus",
+        image_name = "he", model = .centre_model, tile_um = 40)
+    g <- runPCA(g, spat_unit = "nucleus", feat_type = "image_custom",
+        expression_values = "raw", feats_to_use = c("r", "g", "b"),
+        ncp = 2, method = "exact", verbose = FALSE)
     pca <- getDimReduction(g, spat_unit = "nucleus",
-        feat_type = "image_intensity", reduction_method = "pca",
+        feat_type = "image_custom", reduction_method = "pca",
         output = "matrix")
     expect_identical(dim(pca), c(4L, 2L))
 })
@@ -487,21 +424,6 @@ test_that("any tile engine writes its features to h5_file", {
         fun = fun, h5_file = h5), polygons = f$polys), "exists")
 })
 
-test_that("morphology elongation matches the per-polygon covariance", {
-    f <- .img_fixture()
-    sv <- f$polys[]
-    sv <- rbind(sv, terra::vect("POLYGON ((0 0, 10 0, 10 2, 0 2, 0 0))"))
-    sv$poly_ID[nrow(sv)] <- "rect"
-    m <- analyzeData(sv, imageFeatParam("morphology"))
-    ref <- vapply(seq_len(nrow(sv)), function(i) {
-        xy <- unique(terra::geom(sv[i])[, c("x", "y")])
-        ev <- eigen(stats::cov(xy), symmetric = TRUE)$values
-        sqrt(ev[1] / ev[2])
-    }, numeric(1))
-    expect_equal(unname(m[, "elongation"]), ref)
-    expect_gt(m["rect", "elongation"], 4)
-})
-
 test_that("an HDF5-backed timm result keeps its weights in the recipe", {
     skip_if_not_installed("HDF5Array")
     f <- .img_fixture()
@@ -561,9 +483,10 @@ test_that("an existing h5_file is not replaced without overwrite = TRUE", {
 
 test_that("in-memory image features are stored as a dense matrix", {
     f <- .img_fixture()
-    g <- calculateImageFeatures(f$g, spat_unit = "nucleus",
-        image_name = "he", method = "morphology", verbose = FALSE)
+    g <- calculateImageEmbedding(f$g, spat_unit = "nucleus",
+        image_name = "he", model = .centre_model, tile_um = 40,
+        verbose = FALSE)
     m <- getExpression(g, spat_unit = "nucleus",
-        feat_type = "image_morphology", output = "matrix")
+        feat_type = "image_custom", output = "matrix")
     expect_s4_class(m, "dgeMatrix")
 })

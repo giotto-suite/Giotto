@@ -4,8 +4,6 @@
 \name{image_feat_param}
 \alias{image_feat_param}
 \alias{imageFeatParam-class}
-\alias{intensityImageFeatParam-class}
-\alias{morphologyImageFeatParam-class}
 \alias{tileImageFeatParam-class}
 \alias{timmTileImageFeatParam-class}
 \alias{uni2TileImageFeatParam-class}
@@ -13,14 +11,10 @@
 \alias{imageFeatParam}
 \title{Image feature params}
 \usage{
-imageFeatParam(
-  method = c("intensity", "morphology", "uni2", "timm", "custom"),
-  ...
-)
+imageFeatParam(method = c("uni2", "timm", "custom"), ...)
 }
 \arguments{
-\item{method}{character. \code{"intensity"}, \code{"morphology"}, \code{"uni2"},
-\code{"timm"} or \code{"custom"}.}
+\item{method}{character. \code{"uni2"}, \code{"timm"} or \code{"custom"}.}
 
 \item{...}{method-specific parameters; see Details.}
 }
@@ -28,25 +22,15 @@ imageFeatParam(
 an \code{imageFeatParam}-inheriting object
 }
 \description{
-Parameter objects for per-polygon image features through \code{\link[=analyzeData]{analyzeData()}}.
-Use them through \code{\link[=calculateImageFeatures]{calculateImageFeatures()}} and its specific wrappers
-(\code{\link[=calculateImageIntensity]{calculateImageIntensity()}}, \code{\link[=calculateMorphology]{calculateMorphology()}},
-\code{\link[=calculateImageEmbedding]{calculateImageEmbedding()}}), or pass one to \code{\link[=analyzeData]{analyzeData()}} with a
-\code{giotto} object, or with an image and polygons directly.
+Parameter objects for per-polygon image embeddings through
+\code{\link[=analyzeData]{analyzeData()}}: a model on a square tile of the image centred on each
+polygon. Use them through \code{\link[=calculateImageEmbedding]{calculateImageEmbedding()}}, or pass one to
+\code{\link[=analyzeData]{analyzeData()}} with a \code{giotto} object, or with an image and polygons
+directly. Per-cell channel intensities and shape are not embeddings; see
+\code{\link[GiottoClass:aggregateFeatures]{aggregateFeatures()}} (\verb{image_names =}) and \code{\link[=addStatistics]{addStatistics()}}
+(\code{stats = "shape"}).
 }
 \details{
-intensity (\code{intensityImageFeatParam}):
-\describe{
-\item{\code{channels}}{image layers (names or indices); \code{NULL} (default) =
-all.}
-\item{\code{fun}}{statistic per polygon and channel, as for
-\code{exactextractr::exact_extract()} (default \code{"mean"}, weighted by the
-fraction of each pixel the polygon covers). One statistic per call.}
-}
-morphology (\code{morphologyImageFeatParam}): no parameters. Area, perimeter,
-circularity (\eqn{4 \pi A / P^2}) and elongation (square root of the ratio
-of the eigenvalues of the vertex covariance), in the polygons' units.
-
 tile models: a square tile centred on each polygon, with the polygon's
 mask, goes through a model. Shared parameters:
 \describe{
@@ -113,9 +97,8 @@ A new engine is a class that contains \code{tileImageFeatParam} with an
 \code{\link[=analyzeData]{analyzeData()}} method for \code{x = "array"} (see \link{image_feat_methods}).
 }
 \examples{
-p <- imageFeatParam("intensity", channels = c("DAPI", "CD3"))
-p$channels
-imageFeatParam("uni2", tile_um = 56)
+p <- imageFeatParam("uni2", tile_um = 56)
+p$tile_um
 imageFeatParam("timm", model = "hf-hub:bioptimus/H-optimus-0",
     model_args = list(init_values = 1e-5, dynamic_img_size = FALSE))
 }
@@ -125,5 +108,5 @@ for computational pathology. Nature Medicine 30, 850-862 (2024).
 \doi{10.1038/s41591-024-02857-3}
 }
 \seealso{
-\code{\link[=calculateImageFeatures]{calculateImageFeatures()}}, \link{analyze_param}
+\code{\link[=calculateImageEmbedding]{calculateImageEmbedding()}}, \link{analyze_param}
 }

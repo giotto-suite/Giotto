@@ -147,25 +147,23 @@ Requires GiottoClass 0.8.5.
   can add methods. The pixel params `normParam("arcsinh")`,
   `thresholdParam("binarize")` and `thresholdParam("minmax")` stream the
   same way (they ran in memory before). Requires tilework >= 1.0.0.9006.
-- Image features of polygons (cells, nuclei, `tessellate()` tiles) from a
-  `giottoLargeImage` or `giottoAffineImage`, stored as the expression of
-  the spatial unit (`feat_type = "image_<method>"`), ready for `runPCA()`,
-  clustering, `runWNN()` or `runNucleusDeconv()`:
-  `calculateImageIntensity()` (coverage-weighted statistic per channel
-  through `calculateOverlap()`, any number of channels),
-  `calculateMorphology()` (area, perimeter, circularity, elongation in
-  microns) and `calculateImageEmbedding()` (a model on tiles centred on
-  each polygon, pooled over its mask: any model the Python package `timm`
-  builds, such as Hugging Face pathology models, with `"uni2"` (UNI2-h) as
-  a preset; an R function of the tiles and masks; or a tile param from
-  another package, since each engine is an `analyzeData()` method on the
-  tile array), with `calculateImageFeatures()` as the umbrella. timm models
+- `calculateImageEmbedding()`: image embeddings of polygons (cells, nuclei,
+  `tessellate()` tiles) from a `giottoLargeImage` or `giottoAffineImage`,
+  stored as the expression of the spatial unit
+  (`feat_type = "image_<model>"`), ready for `runPCA()`, clustering or
+  `runWNN()`. A model runs on tiles centred on each polygon, pooled over its
+  mask: any model the Python package `timm` builds, such as Hugging Face
+  pathology models, with `"uni2"` (UNI2-h) as a preset; an R function of
+  the tiles and masks; or a tile param from another package, since each
+  engine is an `analyzeData()` method on the tile array. Per-cell channel
+  intensities are `GiottoClass::aggregateFeatures(image_names =,
+  fun = "mean")`, polygon shape is `addStatistics(stats = "shape")`. timm models
   run through `GiottoUtils::py_run()`: one worker per image reads the
   tiles with tilework and loads the model once, in an environment (`torch`,
   `timm`, `pillow`) built on first use, or an own Python via `python_env` /
   `options(giotto.py_python = list(timm = ))`; the versions used are kept
   in the object's history.
-  Each method is an `imageFeatParam()` with `analyzeData()` methods on
+  Each engine is an `imageFeatParam()` with `analyzeData()` methods on
   plain images and polygons (no giotto object needed) and on a giotto
   object. Tiles come from `GiottoClass::imageTilePlan()` (tilework); affine
   images are read through their transform without resampling, and the
