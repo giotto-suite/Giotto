@@ -1,28 +1,27 @@
 # imageFeatParam ####
 #
-# Image features as an `analyzeData` verb, following the other method
+# Image embeddings as an `analyzeData` verb, following the other method
 # families (icf-param.R, enrich-param.R): a VIRTUAL parent under
-# `analyzeParam`, one concrete class per method (and per engine for tile
-# models), a factory, and `analyzeData` methods at two levels:
+# `analyzeParam`, one concrete class per tile model engine, a factory, and
+# `analyzeData` methods at two levels:
 #
-#   plain data   analyzeData(<giottoLargeImage>, <intensity|tile param>,
+#   plain data   analyzeData(<giottoLargeImage>, <tile param>,
 #                            polygons = <giottoPolygon>)
-#                analyzeData(<giottoPolygon | SpatVector>, <morphology param>)
 #                -> polygons x features matrix (rows = poly_ID), with the
 #                   recipe as attribute "recipe"
 #   giotto       analyzeData(<giotto>, <imageFeatParam>, spat_unit, image_name)
 #                reads the polygons and image with accessors and calls the
 #                plain-data method
 #
-# The wrappers (image-features.R) only build the param, call the verb and
-# write the result. The building blocks come from elsewhere and are not
-# duplicated here:
-#   intensity   GiottoClass::calculateOverlap() (exactextractr; coverage
-#               weighted; reads giottoAffineImage through its transform)
+# The wrapper (calculateImageEmbedding(), image-features.R) only builds the
+# param, calls the verb and writes the result. The building blocks come from
+# elsewhere and are not duplicated here:
 #   tiles       GiottoClass::imageTilePlan() + tilework (window reads, masks,
 #               tile cutting)
 #   resolution  GiottoClass::pixelSize()
-#   shape       terra polygon geometry
+# Per-cell intensities and shape are not image embeddings: they are
+# GiottoClass::aggregateFeatures(image_names =) and
+# addStatistics(stats = c("area", "shape")).
 #
 # Tile models are engines in the same way: each is an analyzeData() method on
 # plain data, the batch of tiles (an array), for its own param class:
@@ -36,27 +35,16 @@
 #' @title Image feature params
 #' @name image_feat_param
 #' @description
-#' Parameter objects for per-polygon image features through [analyzeData()].
-#' Use them through [calculateImageFeatures()] and its specific wrappers
-#' ([calculateImageIntensity()], [calculateMorphology()],
-#' [calculateImageEmbedding()]), or pass one to [analyzeData()] with a
-#' `giotto` object, or with an image and polygons directly.
-#' @param method character. `"intensity"`, `"morphology"`, `"uni2"`,
-#'   `"timm"` or `"custom"`.
+#' Parameter objects for per-polygon image embeddings through
+#' [analyzeData()]: a model on a square tile of the image centred on each
+#' polygon. Use them through [calculateImageEmbedding()], or pass one to
+#' [analyzeData()] with a `giotto` object, or with an image and polygons
+#' directly. Per-cell channel intensities and shape are not embeddings; see
+#' [aggregateFeatures()] (`image_names =`) and [addStatistics()]
+#' (`stats = "shape"`).
+#' @param method character. `"uni2"`, `"timm"` or `"custom"`.
 #' @param ... method-specific parameters; see Details.
 #' @details
-#' intensity (`intensityImageFeatParam`):
-#' \describe{
-#'   \item{`channels`}{image layers (names or indices); `NULL` (default) =
-#'     all.}
-#'   \item{`fun`}{statistic per polygon and channel, as for
-#'     `exactextractr::exact_extract()` (default `"mean"`, weighted by the
-#'     fraction of each pixel the polygon covers). One statistic per call.}
-#' }
-#' morphology (`morphologyImageFeatParam`): no parameters. Area, perimeter,
-#' circularity (\eqn{4 \pi A / P^2}) and elongation (square root of the ratio
-#' of the eigenvalues of the vertex covariance), in the polygons' units.
-#'
 #' tile models: a square tile centred on each polygon, with the polygon's
 #' mask, goes through a model. Shared parameters:
 #' \describe{
@@ -127,26 +115,17 @@
 #' \doi{10.1038/s41591-024-02857-3}
 #' @returns an `imageFeatParam`-inheriting object
 #' @examples
-#' p <- imageFeatParam("intensity", channels = c("DAPI", "CD3"))
-#' p$channels
-#' imageFeatParam("uni2", tile_um = 56)
+#' p <- imageFeatParam("uni2", tile_um = 56)
+#' p$tile_um
 #' imageFeatParam("timm", model = "hf-hub:bioptimus/H-optimus-0",
 #'     model_args = list(init_values = 1e-5, dynamic_img_size = FALSE))
-#' @seealso [calculateImageFeatures()], [analyze_param]
+#' @seealso [calculateImageEmbedding()], [analyze_param]
 #' @md
 NULL
 
 #' @rdname image_feat_param
 #' @exportClass imageFeatParam
 setClass("imageFeatParam", contains = c("VIRTUAL", "analyzeParam"))
-
-#' @rdname image_feat_param
-#' @exportClass intensityImageFeatParam
-setClass("intensityImageFeatParam", contains = "imageFeatParam")
-
-#' @rdname image_feat_param
-#' @exportClass morphologyImageFeatParam
-setClass("morphologyImageFeatParam", contains = "imageFeatParam")
 
 #' @rdname image_feat_param
 #' @exportClass tileImageFeatParam
@@ -167,29 +146,13 @@ setClass("customTileImageFeatParam", contains = "tileImageFeatParam")
 # param factory ####
 #' @rdname image_feat_param
 #' @export
-imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
-        "timm", "custom"), ...) {
-    method <- match.arg(tolower(method), c("intensity", "morphology", "uni2",
-        "timm", "custom"))
+imageFeatParam <- function(method = c("uni2", "timm", "custom"), ...) {
+    method <- match.arg(tolower(method), c("uni2", "timm", "custom"))
     switch(method,
-        "intensity" = .image_feat_param_intensity(...),
-        "morphology" = .image_feat_param_morphology(...),
         "uni2" = .image_feat_param_uni2(...),
         "timm" = .image_feat_param_timm(...),
         "custom" = .image_feat_param_custom(...)
     )
-}
-
-.image_feat_param_intensity <- function(...) {
-    p <- new("intensityImageFeatParam", param = list(...))
-    p$fun <- p$fun %null% "mean"
-    checkmate::assert_character(p$fun, len = 1L)
-    .image_feat_assert_channels(p$channels)
-    p
-}
-
-.image_feat_param_morphology <- function(...) {
-    new("morphologyImageFeatParam", param = list(...))
 }
 
 # defaults of the tile settings, shared by the tile params and
@@ -293,8 +256,6 @@ imageFeatParam <- function(method = c("intensity", "morphology", "uni2",
 # the method's name, used for feature types and recipes; a tile model's is
 # its `name`
 .image_feat_method <- function(param) {
-    if (methods::is(param, "intensityImageFeatParam")) return("intensity")
-    if (methods::is(param, "morphologyImageFeatParam")) return("morphology")
     if (methods::is(param, "tileImageFeatParam") && !is.null(param$name)) {
         return(param$name)
     }
@@ -333,11 +294,11 @@ setMethod("methodCitation", "uni2TileImageFeatParam", function(x, ...) {
 })
 
 
-# analyzeData(<image>, intensityImageFeatParam) ####
-#' @title Image features of polygons: the analyzeData methods
+# analyzeData methods ####
+#' @title Image embeddings of polygons: the analyzeData methods
 #' @name image_feat_methods
 #' @description
-#' The [analyzeData()] methods behind [calculateImageFeatures()]. On plain
+#' The [analyzeData()] methods behind [calculateImageEmbedding()]. On plain
 #' data they take an image (`giottoLargeImage` or `giottoAffineImage`) and
 #' polygons and return a polygons x features matrix (row names are polygon
 #' IDs; how it was made is in `attr(, "recipe")`). On a `giotto` object they
@@ -345,9 +306,8 @@ setMethod("methodCitation", "uni2TileImageFeatParam", function(x, ...) {
 #' models are engines with a method on one batch of tiles (`x` an array),
 #' returning a tiles x features matrix; a new model is a param class
 #' containing `tileImageFeatParam` with such a method.
-#' @param x a `giottoLargeImage` (incl. `giottoAffineImage`), a
-#'   `giottoPolygon` or `SpatVector` (morphology), a `giotto` object, or for
-#'   a tile model engine an array of tiles (tiles x pixels x pixels x
+#' @param x a `giottoLargeImage` (incl. `giottoAffineImage`), a `giotto`
+#'   object, or for a tile model engine an array of tiles (tiles x pixels x pixels x
 #'   channels; see [image_feat_param])
 #' @param param an [image_feat_param] object
 #' @param polygons `giottoPolygon` (or polygon `SpatVector` with a
@@ -356,94 +316,25 @@ setMethod("methodCitation", "uni2TileImageFeatParam", function(x, ...) {
 #' @param ... ignored
 #' @returns numeric matrix, polygons x features
 #' @examples
-#' r <- terra::rast(nrows = 50, ncols = 50, nlyrs = 2, vals = runif(5000),
-#'     ext = c(0, 50, 0, 50))
-#' names(r) <- c("DAPI", "CD3")
+#' r <- terra::rast(nrows = 60, ncols = 60, nlyrs = 3,
+#'     vals = runif(10800, 0, 255), ext = c(0, 60, 0, 60))
 #' img <- createGiottoLargeImage(r, use_rast_ext = TRUE, verbose = FALSE)
 #' polys <- createGiottoPolygon(terra::buffer(terra::vect(
-#'     cbind(c(10, 30), c(20, 35)), atts = data.frame(poly_ID = c("a", "b"))),
+#'     cbind(c(20, 40), c(20, 35)), atts = data.frame(poly_ID = c("a", "b"))),
 #'     4), verbose = FALSE)
-#' analyzeData(img, imageFeatParam("intensity"), polygons = polys)
-#' analyzeData(polys, imageFeatParam("morphology"))
-#' @seealso [image_feat_param], [calculateImageFeatures()]
+#' # an own model: the mean colour inside each polygon's mask
+#' mean_rgb <- function(tiles, masks, um_per_px, polys) {
+#'     t(vapply(seq_len(dim(tiles)[1]), function(i) {
+#'         apply(tiles[i, , , , drop = TRUE], 3, function(ch) {
+#'             mean(ch[masks[i, , ]])
+#'         })
+#'     }, numeric(3)))
+#' }
+#' analyzeData(img, imageFeatParam("custom", fun = mean_rgb, tile_um = 20),
+#'     polygons = polys)
+#' @seealso [image_feat_param], [calculateImageEmbedding()]
 #' @md
 NULL
-
-#' @rdname image_feat_methods
-#' @export
-setMethod("analyzeData",
-    signature(x = "giottoLargeImage", param = "intensityImageFeatParam"),
-    function(x, param, polygons, verbose = NULL, ...) {
-        polygons <- .image_feat_polygons(polygons)
-        if (!is.null(param$channels)) {
-            x <- x[[imageLayerIndex(x, param$channels)]]
-        }
-        ov <- calculateOverlap(polygons, x, name_overlap = ".image_feat",
-            fun = param$fun, progress = isTRUE(verbose), verbose = FALSE)
-        dt <- overlaps(ov, ".image_feat")[]
-        ids <- polygons[]$poly_ID
-        m <- as.matrix(dt[, -1L])
-        m <- m[match(ids, dt$poly_ID), , drop = FALSE]
-        rownames(m) <- ids
-        m[is.nan(m)] <- NA_real_
-        n_na <- sum(!stats::complete.cases(m))
-        if (n_na > 0L) {
-            warning(sprintf(paste(
-                "[calculateImageFeatures] %d of %d polygons have no image",
-                "pixels (outside the image); their intensities are NA."),
-                n_na, length(ids)), call. = FALSE)
-        }
-        .image_feat_check_contract(m, ids, recipe = c(
-            .image_feat_recipe(param, x), list(fun = param$fun)))
-    }
-)
-
-# analyzeData(<polygons>, morphologyImageFeatParam) ####
-#' @rdname image_feat_methods
-#' @export
-setMethod("analyzeData",
-    signature(x = "giottoPolygon", param = "morphologyImageFeatParam"),
-    function(x, param, ...) {
-        analyzeData(x[], param, ...)
-    }
-)
-
-#' @rdname image_feat_methods
-#' @export
-setMethod("analyzeData",
-    signature(x = "SpatVector", param = "morphologyImageFeatParam"),
-    function(x, param, ...) {
-        checkmate::assert_true(terra::is.polygons(x))
-        if (!nzchar(terra::crs(x))) terra::crs(x) <- "local" # planar units
-        area <- terra::expanse(x, transform = FALSE)
-        perim <- terra::perim(x)
-        elong <- .polygon_elongation(x)
-        m <- cbind(area = area, perimeter = perim,
-            circularity = 4 * pi * area / pmax(perim, 1e-12)^2,
-            elongation = elong)
-        ids <- x$poly_ID %null% as.character(seq_len(nrow(x)))
-        rownames(m) <- ids
-        .image_feat_check_contract(m, ids, recipe = list(
-            method = "morphology", param = .image_feat_param_list(param)))
-    }
-)
-
-# Elongation of each polygon: sqrt of the ratio of the eigenvalues of the
-# covariance of its vertices (each once; a ring repeats its first), from
-# one geometry table, NA below 3 vertices.
-.polygon_elongation <- function(x) {
-    g <- data.table::as.data.table(terra::geom(x)[, c("geom", "x", "y")])
-    g <- unique(g)
-    st <- g[, list(n = .N, sxx = stats::var(x), syy = stats::var(y),
-        sxy = stats::cov(x, y)), by = "geom"]
-    half_tr <- (st$sxx + st$syy) / 2
-    disc <- sqrt(pmax(half_tr^2 - (st$sxx * st$syy - st$sxy^2), 0))
-    e <- sqrt(pmax(half_tr + disc, 0) / pmax(half_tr - disc, 1e-12))
-    e[st$n < 3L] <- NA_real_
-    out <- rep(NA_real_, nrow(x))
-    out[st$geom] <- e
-    out
-}
 
 # analyzeData(<image>, tileImageFeatParam) ####
 # Dispatches on the VIRTUAL tile class: tiles and masks come from
@@ -459,7 +350,7 @@ setMethod("analyzeData",
         plan <- imageTilePlan(x, polygons = polygons, tile_um = param$tile_um,
             channels = param$channels, rgb = is.null(param$channels))
         vmsg(.v = verbose, sprintf(paste(
-            "[calculateImageFeatures] %d polygons, tiles of %d px",
+            "[calculateImageEmbedding] %d polygons, tiles of %d px",
             "(%.3g per px)"), length(ids), plan$tile_px, plan$um_per_px))
         .image_feat_h5_check(param)
         sink <- .image_feat_sink(ids, param$h5_file)
@@ -468,7 +359,7 @@ setMethod("analyzeData",
                 f <- analyzeData(tiles, param, masks = masks,
                     um_per_px = plan$um_per_px, polys = polygons[][k])
                 if (!is.matrix(f) || nrow(f) != length(k)) {
-                    stop("[calculateImageFeatures] a tile model must ",
+                    stop("[calculateImageEmbedding] a tile model must ",
                         "return a polygons x features matrix with one row ",
                         "per tile.", call. = FALSE)
                 }
@@ -495,7 +386,7 @@ setMethod("analyzeData",
         plan <- imageTilePlan(x, polygons = polygons, tile_um = param$tile_um,
             channels = param$channels, rgb = is.null(param$channels))
         vmsg(.v = verbose, sprintf(paste(
-            "[calculateImageFeatures] %d polygons, tiles of %d px",
+            "[calculateImageEmbedding] %d polygons, tiles of %d px",
             "(%.3g per px)"), length(ids), plan$tile_px, plan$um_per_px))
         .image_feat_h5_check(param)
         m <- .image_feat_timm_image(plan, param, ids = ids,
@@ -516,7 +407,7 @@ setMethod("analyzeData",
 .image_feat_h5_check <- function(param) {
     if (!is.null(param$h5_file) && file.exists(param$h5_file)) {
         if (!isTRUE(param$overwrite)) {
-            stop("[calculateImageFeatures] ", param$h5_file, " exists; use ",
+            stop("[calculateImageEmbedding] ", param$h5_file, " exists; use ",
                 "overwrite = TRUE", call. = FALSE)
         }
         unlink(param$h5_file)
@@ -565,24 +456,12 @@ setMethod("analyzeData",
     )
 }
 
-# analyzeData(<giotto>, morphologyImageFeatParam): no image ####
-#' @rdname image_feat_methods
-setMethod("analyzeData",
-    signature(x = "giotto", param = "morphologyImageFeatParam"),
-    function(x, param, spat_unit = NULL, verbose = NULL, ...) {
-        spat_unit <- set_default_spat_unit(gobject = x, spat_unit = spat_unit)
-        polys <- getPolygonInfo(x, name = spat_unit,
-            return_giottoPolygon = TRUE, verbose = FALSE)
-        analyzeData(polys, param, verbose = verbose, ...)
-    }
-)
-
 # analyzeData(<giotto>, imageFeatParam) ####
 # Dispatches on the VIRTUAL class, so it serves every method: reads the
 # polygons and the image with accessors and calls the plain-data method.
 #' @rdname image_feat_methods
 #' @param spat_unit spatial unit whose polygons are featurised
-#' @param image_name name of the image (not needed for morphology)
+#' @param image_name name of the image
 setMethod("analyzeData",
     signature(x = "giotto", param = "imageFeatParam"),
     function(x, param, spat_unit = NULL, image_name = NULL, verbose = NULL,
@@ -591,7 +470,7 @@ setMethod("analyzeData",
         polys <- getPolygonInfo(x, name = spat_unit,
             return_giottoPolygon = TRUE, verbose = FALSE)
         if (is.null(image_name)) {
-            stop("[calculateImageFeatures] method '",
+            stop("[calculateImageEmbedding] method '",
                 .image_feat_method(param), "' needs an image_name.",
                 call. = FALSE)
         }
@@ -628,7 +507,7 @@ setMethod("analyzeData",
     signature(x = "array", param = "timmTileImageFeatParam"),
     function(x, param, masks = NULL, verbose = NULL, ...) {
         if (length(dim(x)) != 4L || dim(x)[[4L]] != 3L) {
-            stop("[calculateImageFeatures] '", .image_feat_method(param),
+            stop("[calculateImageEmbedding] '", .image_feat_method(param),
                 "' needs RGB tiles (3 channels).", call. = FALSE)
         }
         .image_feat_timm_py(param, list(tiles = x, masks = masks,
@@ -801,7 +680,7 @@ setMethod("analyzeData",
         polygons <- createGiottoPolygon(polygons, verbose = FALSE)
     }
     if (!inherits(polygons, "giottoPolygon")) {
-        stop("[calculateImageFeatures] `polygons` must be a giottoPolygon ",
+        stop("[calculateImageEmbedding] `polygons` must be a giottoPolygon ",
             "or a polygon SpatVector.", call. = FALSE)
     }
     polygons
@@ -833,7 +712,7 @@ setMethod("analyzeData",
             nrow(m) != length(ids) ||
             !identical(rownames(m), as.character(ids)) ||
             is.null(colnames(m)) || anyDuplicated(colnames(m))) {
-        stop("[calculateImageFeatures] a method must return a numeric ",
+        stop("[calculateImageEmbedding] a method must return a numeric ",
             "polygons x features matrix with polygon IDs as row names and ",
             "unique feature names.", call. = FALSE)
     }

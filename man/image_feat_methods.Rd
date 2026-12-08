@@ -2,28 +2,16 @@
 % Please edit documentation in R/imagefeat-param.R
 \name{image_feat_methods}
 \alias{image_feat_methods}
-\alias{analyzeData,giottoLargeImage,intensityImageFeatParam-method}
-\alias{analyzeData,giottoPolygon,morphologyImageFeatParam-method}
-\alias{analyzeData,SpatVector,morphologyImageFeatParam-method}
 \alias{analyzeData,giottoLargeImage,tileImageFeatParam-method}
 \alias{analyzeData,giottoLargeImage,timmTileImageFeatParam-method}
-\alias{analyzeData,giotto,morphologyImageFeatParam-method}
 \alias{analyzeData,giotto,imageFeatParam-method}
 \alias{analyzeData,array,customTileImageFeatParam-method}
 \alias{analyzeData,array,timmTileImageFeatParam-method}
-\title{Image features of polygons: the analyzeData methods}
+\title{Image embeddings of polygons: the analyzeData methods}
 \usage{
-\S4method{analyzeData}{giottoLargeImage,intensityImageFeatParam}(x, param, polygons, verbose = NULL, ...)
-
-\S4method{analyzeData}{giottoPolygon,morphologyImageFeatParam}(x, param, ...)
-
-\S4method{analyzeData}{SpatVector,morphologyImageFeatParam}(x, param, ...)
-
 \S4method{analyzeData}{giottoLargeImage,tileImageFeatParam}(x, param, polygons, verbose = NULL, ...)
 
 \S4method{analyzeData}{giottoLargeImage,timmTileImageFeatParam}(x, param, polygons, verbose = NULL, ...)
-
-\S4method{analyzeData}{giotto,morphologyImageFeatParam}(x, param, spat_unit = NULL, verbose = NULL, ...)
 
 \S4method{analyzeData}{giotto,imageFeatParam}(x, param, spat_unit = NULL, image_name = NULL, verbose = NULL, ...)
 
@@ -32,9 +20,8 @@
 \S4method{analyzeData}{array,timmTileImageFeatParam}(x, param, masks = NULL, verbose = NULL, ...)
 }
 \arguments{
-\item{x}{a \code{giottoLargeImage} (incl. \code{giottoAffineImage}), a
-\code{giottoPolygon} or \code{SpatVector} (morphology), a \code{giotto} object, or for
-a tile model engine an array of tiles (tiles x pixels x pixels x
+\item{x}{a \code{giottoLargeImage} (incl. \code{giottoAffineImage}), a \code{giotto}
+object, or for a tile model engine an array of tiles (tiles x pixels x pixels x
 channels; see \link{image_feat_param})}
 
 \item{param}{an \link{image_feat_param} object}
@@ -48,7 +35,7 @@ channels; see \link{image_feat_param})}
 
 \item{spat_unit}{spatial unit whose polygons are featurised}
 
-\item{image_name}{name of the image (not needed for morphology)}
+\item{image_name}{name of the image}
 
 \item{masks}{logical array tiles x pixels x pixels: each tile's own
 polygon (tile model engines)}
@@ -61,7 +48,7 @@ polygon (tile model engines)}
 numeric matrix, polygons x features
 }
 \description{
-The \code{\link[=analyzeData]{analyzeData()}} methods behind \code{\link[=calculateImageFeatures]{calculateImageFeatures()}}. On plain
+The \code{\link[=analyzeData]{analyzeData()}} methods behind \code{\link[=calculateImageEmbedding]{calculateImageEmbedding()}}. On plain
 data they take an image (\code{giottoLargeImage} or \code{giottoAffineImage}) and
 polygons and return a polygons x features matrix (row names are polygon
 IDs; how it was made is in \code{attr(, "recipe")}). On a \code{giotto} object they
@@ -71,16 +58,23 @@ returning a tiles x features matrix; a new model is a param class
 containing \code{tileImageFeatParam} with such a method.
 }
 \examples{
-r <- terra::rast(nrows = 50, ncols = 50, nlyrs = 2, vals = runif(5000),
-    ext = c(0, 50, 0, 50))
-names(r) <- c("DAPI", "CD3")
+r <- terra::rast(nrows = 60, ncols = 60, nlyrs = 3,
+    vals = runif(10800, 0, 255), ext = c(0, 60, 0, 60))
 img <- createGiottoLargeImage(r, use_rast_ext = TRUE, verbose = FALSE)
 polys <- createGiottoPolygon(terra::buffer(terra::vect(
-    cbind(c(10, 30), c(20, 35)), atts = data.frame(poly_ID = c("a", "b"))),
+    cbind(c(20, 40), c(20, 35)), atts = data.frame(poly_ID = c("a", "b"))),
     4), verbose = FALSE)
-analyzeData(img, imageFeatParam("intensity"), polygons = polys)
-analyzeData(polys, imageFeatParam("morphology"))
+# an own model: the mean colour inside each polygon's mask
+mean_rgb <- function(tiles, masks, um_per_px, polys) {
+    t(vapply(seq_len(dim(tiles)[1]), function(i) {
+        apply(tiles[i, , , , drop = TRUE], 3, function(ch) {
+            mean(ch[masks[i, , ]])
+        })
+    }, numeric(3)))
+}
+analyzeData(img, imageFeatParam("custom", fun = mean_rgb, tile_um = 20),
+    polygons = polys)
 }
 \seealso{
-\link{image_feat_param}, \code{\link[=calculateImageFeatures]{calculateImageFeatures()}}
+\link{image_feat_param}, \code{\link[=calculateImageEmbedding]{calculateImageEmbedding()}}
 }

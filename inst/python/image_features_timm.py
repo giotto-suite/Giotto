@@ -1,4 +1,4 @@
-"""Tile features from timm models, for Giotto's calculateImageFeatures().
+"""Tile features from timm models, for Giotto's calculateImageEmbedding().
 
 Any model timm can build works: Hugging Face hub models
 ("hf-hub:<org>/<name>", e.g. UNI2-h, H-optimus-0, Virchow2, Phikon) and
