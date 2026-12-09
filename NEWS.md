@@ -3,6 +3,10 @@
 Requires GiottoClass 0.8.5.
 
 ## breaking changes
+- `processImages()` writes into the project of a disk-backed object
+  (GiottoClass `imageOutputDir()`), one folder per image (a VRT's tiles
+  beside it), registered there and kept by the next snapshot; images of other
+  objects still go to `giotto.image_dir`.
 - The ONTraC v1 functions are removed: `installGiottoONTraCEnvironment()`,
   `getONTraCv1Input()`, `runONTraCV1()` and `loadOntraCResults()`. Use
   `GiottoConnect::runONTraC()`, which installs ONTraC on first use and stores

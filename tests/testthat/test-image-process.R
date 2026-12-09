@@ -380,3 +380,49 @@ test_that("value range preservation is a method, extensible by class", {
             target = list(mean = c(1, 1, 1), sd = c(1, 1, 1)))), "bibentry")
     }
 })
+
+test_that("processImages writes into the project of a disk-backed object", {
+    skip_if_not_installed("GiottoDisk")
+    td <- tempfile("proc_src_")
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+    src <- GiottoDisk::gDirSource(td)
+    g <- setGiotto(giotto(), .mif_img(), verbose = FALSE)
+    g <- GiottoDisk::sourceWrite(src, g)
+    vault <- GiottoDisk::getArtifactDumpDir(src)
+    in_vault <- function(f) {
+        startsWith(normalizePath(f), paste0(normalizePath(vault), "/"))
+    }
+
+    # one GeoTIFF in its own artifact directory, registered
+    g <- processImages(g, "mif", param = imageProcessParam("tophat",
+        radius = 3L), name = "bg", verbose = FALSE)
+    f <- getGiottoImage(g, name = "bg")@file_path
+    expect_true(in_vault(f))
+    uid <- basename(dirname(f))
+    expect_identical(unlist(src[uid, "store"]), "IMAGE")
+
+    # the tiles route (a stream run would not fit the budget): VRT and tiles
+    # in one artifact directory
+    g <- processImages(g, "mif", param = imageProcessParam("tophat",
+        radius = 3L), name = "bg_tiles", memory_gb = 1e-5, verbose = FALSE)
+    v <- getGiottoImage(g, name = "bg_tiles")@file_path
+    expect_match(v, "\\.vrt$")
+    expect_true(in_vault(v))
+    expect_true(dir.exists(file.path(dirname(v), "bg_tiles_tiles")))
+    expect_identical(unlist(src[basename(dirname(v)), "store"]), "IMAGE")
+    expect_equal(unname(terra::values(getGiottoImage(g, name = "bg_tiles")[])),
+        unname(terra::values(getGiottoImage(g, name = "bg")[])))
+
+    # kept by a snapshot
+    GiottoDisk::snapshotSave(src, g, name = "s1", verbose = FALSE)
+    g2 <- suppressMessages(suppressWarnings(GiottoDisk::snapshotLoad(src)))
+    img2 <- reconnect(getGiottoImage(g2, name = "bg_tiles"))
+    expect_equal(unname(terra::values(img2[])),
+        unname(terra::values(getGiottoImage(g, name = "bg")[])))
+
+    # opt out: images of disk-backed objects stay out of the project
+    withr::local_options(giotto.image_to_source = FALSE)
+    g <- processImages(g, "mif", param = imageProcessParam("median"),
+        name = "md", verbose = FALSE)
+    expect_false(in_vault(getGiottoImage(g, name = "md")@file_path))
+})

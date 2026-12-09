@@ -1080,7 +1080,8 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
 .image_process <- function(x, params, name = NULL, filename = NULL,
     datatype = NULL, route = c("auto", "stream", "tiles"),
     tile_size = 1024L, memory_gb = getOption("giotto.image_memory_gb", 1),
-    parallel_params = list(), stats = NULL, verbose = FALSE) {
+    parallel_params = list(), stats = NULL, verbose = FALSE,
+    out_dir = NULL) {
     package_check("tilework", repository = "github:drieslab/tilework")
     route <- match.arg(route)
     r <- x[]
@@ -1108,10 +1109,13 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
                 tile_size = tile_size, memory_gb = memory_gb,
                 parallel_params = parallel_params, dry_run = TRUE)$route
         }
-        dir <- getOption("giotto.image_dir", tempdir())
-        dir.create(dir, recursive = TRUE, showWarnings = FALSE)
-        filename <- tempfile(pattern = paste0(name, "_"), tmpdir = dir,
-            fileext = if (route == "tiles") ".vrt" else ".tif")
+        dir <- out_dir %null% getOption("giotto.image_dir", tempdir())
+        # one directory per image: a VRT's tiles sit beside it, and in the
+        # project of a disk-backed object the directory is the artifact
+        sub <- tempfile(pattern = paste0(name, "_"), tmpdir = dir)
+        dir.create(sub, recursive = TRUE, showWarnings = FALSE)
+        filename <- file.path(sub, paste0(name,
+            if (route == "tiles") ".vrt" else ".tif"))
     }
     datatype <- datatype %null% .image_out_datatype(r, params)
     vmsg(.v = verbose, sprintf("processing image '%s' -> %s",
@@ -1199,11 +1203,15 @@ setMethod("processData",
 #'   order.
 #' @param name character. Name of the new image. Default
 #'   `"<image_name>_processed"`; use `image_name` to replace it.
-#' @param filename character. Output file. Default a file in
-#'   `getOption("giotto.image_dir", tempdir())`: a `.vrt` (one file per tile,
-#'   divided among workers) when there is more than one parallel worker and
-#'   the image is large, else one GeoTIFF (see the `route` of
-#'   [tilework::rasterApply()]). A `.vrt` name always writes tiles.
+#' @param filename character. Output file. Default a file in a new
+#'   folder of [GiottoClass::imageOutputDir()]: for a disk-backed object
+#'   its GiottoDisk project, where the image is registered and kept with
+#'   the next snapshot, else `getOption("giotto.image_dir", tempdir())`. The
+#'   file is a `.vrt` (one file per tile, divided among workers, beside it)
+#'   when tilework chooses the tiles route (parallel workers, or an image
+#'   too wide to stream within the memory budget), else one GeoTIFF (see
+#'   the `route` of [tilework::rasterApply()]). A `.vrt` name always writes
+#'   tiles.
 #' @param datatype character. Output datatype (see [terra::writeRaster()]).
 #'   Default keeps an integer input's type when every op stays in its range,
 #'   else `"FLT4S"`.
@@ -1246,9 +1254,12 @@ processImages <- function(gobject, image_name, param, name = NULL,
         stop(wrap_txt("processImages: every param needs a pixel op",
             "(see ?asPixelOp)"), call. = FALSE)
     }
+    # a disk-backed object writes into its project (GiottoClass
+    # imageOutputDir()); setGiotto() then registers the image there
     out <- .image_process(img, param, name = name, filename = filename,
         datatype = datatype, parallel_params = parallel_params,
-        tile_size = tile_size, stats = stats, verbose = verbose, ...)
+        tile_size = tile_size, stats = stats, verbose = verbose,
+        out_dir = imageOutputDir(gobject), ...)
     attr(out, "stats") <- NULL
     gobject <- setGiotto(gobject, out, verbose = verbose)
     gobject <- update_giotto_params(gobject, description = "_process_image",
