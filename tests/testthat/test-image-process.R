@@ -393,13 +393,11 @@ test_that("processImages writes into the project of a disk-backed object", {
         startsWith(normalizePath(f), paste0(normalizePath(vault), "/"))
     }
 
-    # one GeoTIFF in its own artifact directory, registered
+    # one GeoTIFF in its own artifact directory
     g <- processImages(g, "mif", param = imageProcessParam("tophat",
         radius = 3L), name = "bg", verbose = FALSE)
     f <- getGiottoImage(g, name = "bg")@file_path
     expect_true(in_vault(f))
-    uid <- basename(dirname(f))
-    expect_identical(unlist(src[uid, "store"]), "IMAGE")
 
     # the tiles route (a stream run would not fit the budget): VRT and tiles
     # in one artifact directory
@@ -409,12 +407,14 @@ test_that("processImages writes into the project of a disk-backed object", {
     expect_match(v, "\\.vrt$")
     expect_true(in_vault(v))
     expect_true(dir.exists(file.path(dirname(v), "bg_tiles_tiles")))
-    expect_identical(unlist(src[basename(dirname(v)), "store"]), "IMAGE")
     expect_equal(unname(terra::values(getGiottoImage(g, name = "bg_tiles")[])),
         unname(terra::values(getGiottoImage(g, name = "bg")[])))
 
-    # kept by a snapshot
+    # registered in place and kept by a snapshot
     GiottoDisk::snapshotSave(src, g, name = "s1", verbose = FALSE)
+    for (x in c(f, v)) {
+        expect_identical(unlist(src[basename(dirname(x)), "store"]), "IMAGE")
+    }
     g2 <- suppressMessages(suppressWarnings(GiottoDisk::snapshotLoad(src)))
     img2 <- reconnect(getGiottoImage(g2, name = "bg_tiles"))
     expect_equal(unname(terra::values(img2[])),
