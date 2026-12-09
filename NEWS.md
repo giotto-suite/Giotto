@@ -3,10 +3,6 @@
 Requires GiottoClass 0.8.5.
 
 ## breaking changes
-- `processImages()` writes into the project of a disk-backed object
-  (GiottoClass `imageOutputDir()`), one folder per image (a VRT's tiles
-  beside it), registered there and kept by the next snapshot; images of other
-  objects still go to `giotto.image_dir`.
 - The ONTraC v1 functions are removed: `installGiottoONTraCEnvironment()`,
   `getONTraCv1Input()`, `runONTraCV1()` and `loadOntraCResults()`. Use
   `GiottoConnect::runONTraC()`, which installs ONTraC on first use and stores
@@ -309,6 +305,10 @@ Requires GiottoClass 0.8.5.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- `processImages()` writes into the project of a disk-backed object
+  (GiottoClass `imageOutputDir()`), one folder per image (a VRT's tiles
+  beside it), registered there and kept by the next snapshot; images of other
+  objects still go to `giotto.image_dir`.
 - `findSpatialDomains(method = "hmrf")` fits the input it is given and
   stops with the steps when there is none, instead of falling back to the
   HVFs or all features. The recommended input is made beforehand: spatially
