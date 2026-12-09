@@ -1079,7 +1079,7 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
 # file-backed image (same frame: extent and affine are kept).
 .image_process <- function(x, params, name = NULL, filename = NULL,
     datatype = NULL, route = c("auto", "stream", "tiles"),
-    tile_size = 1024L, memory_gb = getOption("giotto.image_memory_gb", 4),
+    tile_size = 1024L, memory_gb = getOption("giotto.image_memory_gb", 1),
     parallel_params = list(), stats = NULL, verbose = FALSE) {
     package_check("tilework", repository = "github:drieslab/tilework")
     route <- match.arg(route)
@@ -1214,8 +1214,8 @@ setMethod("processData",
 #' * `giotto.image_dir`: folder for processed images when no `filename`
 #'   is given (default `tempdir()`, which is removed with the session; set
 #'   it, or save the object, to keep the images).
-#' * `giotto.image_memory_gb`: memory budget of a block of pixels
-#'   (default 4).
+#' * `giotto.image_memory_gb`: memory budget of a block of pixels in GB
+#'   (default 1; see the `memory_gb` of [tilework::rasterApply()]).
 #' @param stats optional list with the reduced statistics of each op from an
 #'   earlier run (`attr(<image>, "stats")` of [processData()]), to process
 #'   this image exactly like that one.
