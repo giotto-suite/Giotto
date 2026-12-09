@@ -1255,7 +1255,7 @@ processImages <- function(gobject, image_name, param, name = NULL,
             "(see ?asPixelOp)"), call. = FALSE)
     }
     # a disk-backed object writes into its project (GiottoClass
-    # imageOutputDir()); setGiotto() then registers the image there
+    # imageOutputDir()); its next snapshot registers the image there
     out <- .image_process(img, param, name = name, filename = filename,
         datatype = datatype, parallel_params = parallel_params,
         tile_size = tile_size, stats = stats, verbose = verbose,
