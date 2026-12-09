@@ -144,3 +144,29 @@ test_that("the tree records which features it was built from", {
     expect_setequal(attr(tree, "params")$feats, c("g1", "g3", "g7"))
     expect_identical(attr(tree, "params")$n_feats, 3L)
 })
+
+test_that("scale_feats = TRUE is the tree of feature-scaled values, without scaling them", {
+    g <- .gt_gobject()
+    raw <- as.matrix(getExpression(g, values = "raw", output = "matrix"))
+    # what normalizeGiotto(scale_feats = TRUE, scale_cells = FALSE) does to
+    # the values: each feature z-scored over the cells
+    sc <- t(scale(t(raw)))
+    g2 <- setExpression(g, createExprObj(sc, name = "custom"), verbose = FALSE)
+    ref <- calculateClusterTree(g2, cluster_column = "clus",
+        expression_values = "custom", distance = "average")
+    got <- .gt_tree(g, scale_feats = TRUE)
+    expect_equal(got$merge, ref$merge)
+    expect_equal(got$height, ref$height, tolerance = 1e-10)
+    expect_equal(attr(got, "cor_matrix"), attr(ref, "cor_matrix"),
+        tolerance = 1e-10)
+    expect_true(attr(got, "params")$scale_feats)
+    expect_false(attr(.gt_tree(g), "params")$scale_feats)
+    # a feature constant over the cells is dropped, not turned into NaN
+    raw2 <- raw; raw2[1, ] <- 3
+    g3 <- setExpression(g, createExprObj(Matrix::Matrix(raw2, sparse = TRUE),
+        name = "raw"), verbose = FALSE)
+    t3 <- .gt_tree(g3, scale_feats = TRUE)
+    expect_false(anyNA(attr(t3, "cor_matrix")))
+    expect_identical(attr(t3, "params")$n_feats, nrow(raw) - 1L)
+    expect_error(.gt_tree(g, scale_feats = NA))
+})

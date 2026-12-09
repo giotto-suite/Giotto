@@ -86,6 +86,14 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- `calculateClusterTree()` gains `scale_feats =`. `TRUE` z-scores each feature
+  over the cells before the cluster means are correlated, so every feature
+  counts equally rather than in proportion to its expression: the tree of
+  feature-scaled values, computed from the per-cluster sums and sums of squares,
+  so it works for disk-backed expression, which `normalizeGiotto()` does not
+  scale. On a fetal liver Xenium section, the scaled tree with average linkage
+  matched lineages curated from markers far better (adjusted Rand index 0.88 at
+  10 groups) than the unscaled tree with any linkage (0.41-0.61). Default `FALSE`.
 - NMF is a Param family on `reduceData()`, like PCA: `nmfParam(method =
   c("auto", "rcppml", "als"))`. `"als"` (alternating least squares with
   RcppML's solvers) runs on in-memory matrices and is streamed over
