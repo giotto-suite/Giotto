@@ -487,10 +487,19 @@ setMethod("asPixelOp", signature("afSubtractImageProcessParam"),
                         toString(c(names(p$af)[is.na(mi)],
                             unname(p$af)[is.na(ai)])), call. = FALSE)
                 }
-                if (is.integer(v)) storage.mode(v) <- "double"
+                r <- unlist(p$ratio, use.names = FALSE)
+                # integer pixels and whole-number ratios stay integer (the
+                # result is the same; a double copy of the block is not made)
+                int <- is.integer(v) && all(r == round(r)) &&
+                    all(abs(r) <= 1e4)
+                if (int) {
+                    r <- as.integer(r)
+                } else if (is.integer(v)) {
+                    storage.mode(v) <- "double"
+                }
+                zero <- if (int) 0L else 0
                 for (k in seq_along(mi)) {
-                    v[, mi[k]] <- pmax(v[, mi[k]] - v[, ai[k]] * p$ratio[[k]],
-                        0)
+                    v[, mi[k]] <- pmax(v[, mi[k]] - v[, ai[k]] * r[[k]], zero)
                 }
                 if (isTRUE(p$drop_af)) {
                     keep <- setdiff(seq_along(nm), unique(ai))

@@ -78,6 +78,21 @@ test_that("af_subtract subtracts, clips at 0 and can drop the AF layers", {
         pmax(v[, "CD3"] - 2 * v[, "AF1"], 0))
 })
 
+test_that("af_subtract keeps integer blocks integer for whole ratios", {
+    op <- asPixelOp(imageProcessParam("af_subtract",
+        af = c(CD3 = "AF1"), ratio = 2))
+    v <- cbind(CD3 = c(10L, 3L, 65535L), AF1 = c(2L, 5L, 0L))
+    ctx <- list(params = op$params, names = colnames(v))
+    o <- op$kernel(v, ctx)
+    expect_type(o, "integer")
+    expect_identical(o[, "CD3"], c(6L, 0L, 65535L))
+    op2 <- asPixelOp(imageProcessParam("af_subtract",
+        af = c(CD3 = "AF1"), ratio = 0.5))
+    o2 <- op2$kernel(v, list(params = op2$params, names = colnames(v)))
+    expect_type(o2, "double")
+    expect_identical(o2[, "CD3"], c(9, 0.5, 65535))
+})
+
 test_that("a leading select reads only its layers and stays in the history", {
     img <- .mif_img()
     out <- processData(img, list(imageProcessParam("select",
