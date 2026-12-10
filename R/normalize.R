@@ -20,8 +20,11 @@
 #' @name processExpression
 #' @title Expression Data Processing
 #' @description
-#' Perform data transformations, or set up chains of transformations and
-#' operations to be applied to expression type data in the `giotto` object.
+#' `r lifecycle::badge("deprecated")`
+#'
+#' Use [processData()] on the object instead, which names its input with
+#' `key =`: `processExpression(g, param, expression_values = "raw")` is
+#' `processData(g, param, key = gkey(slot = "expression", name = "raw"))`.
 #' @param gobject `giotto` object
 #' @inheritParams processData
 #' @param expression_values character. Name of matrix to use
@@ -31,32 +34,8 @@
 #' When FALSE, the `exprObj` is returned instead.
 #' @returns A `giotto` object when `return_gobject = TRUE`. Otherwise, an
 #' `exprObj`
-#' @seealso [process_param] for processing operations that can be performed
-#' 
-#' [processData()] for the lower level generic handling these operations
-#' @examples
-#' g <- GiottoData::loadGiottoMini("visium")
-#' # single operation
-#' processExpression(g, normParam("library"), name = "library")
-#' 
-#' # single operation with changed parameter
-#' lib <- normParam("library")
-#' lib$scalefactor = 1000
-#' processExpression(g, lib, name = "library2")
-#' 
-#' # return the exprObj instead
-#' processExpression(g, lib, name = "library2", return_gobject = FALSE)
-#' 
-#' # chained operation (this is the Giotto standard normalization)
-#' processExpression(g,
-#'     list(
-#'         normParam("library"),
-#'         normParam("log"),
-#'         scaleParam("zscore", MARGIN = 1),
-#'         scaleParam("zscore", MARGIN = 2)
-#'     ),
-#'     name = "scaled2"
-#' )
+#' @seealso [processData()]
+#' @keywords internal
 #' @md
 NULL
 
@@ -64,9 +43,10 @@ NULL
 #' @title Composable Data Processing
 #' @description
 #' Perform data transformations, or set up chains of transformations and
-#' operations to be applied to matrix type data. `processData()` is a generic
-#' for which methods can be defined off both `x` (the data to transform),
-#' and `param` (the transform operation).
+#' operations to be applied to matrix type data or to a `giotto` object.
+#' `processData()` is a generic for which methods can be defined off both `x`
+#' (the data to transform), and `param` (the transform operation). On an
+#' object, `key =` names the input, which is processed and set back.
 #' @param x data to transform
 #' @param param S4 parameter class defining the transform operation and
 #' params affecting it. Can also be a list of several of these objects, acting
@@ -94,11 +74,18 @@ NULL
 #' # this is essentially the same as the default giotto normalization
 #' # only difference is the library norm scalefactor change.
 #' processData(m, list(lib_norm, log_norm, zscore_rows, zscore_cols))
+#'
+#' # on a giotto object: the raw expression by default, set back
+#' g <- GiottoData::loadGiottoMini("visium")
+#' g <- processData(g, normParam("library"), name = "library")
+#' # another input, named by its key
+#' processData(g, normParam("log"),
+#'     key = gkey(slot = "expression", name = "library"),
+#'     return_gobject = FALSE)
 #' @seealso [process_param] for processing operations that can be performed
 #' through `processData()`
-#' @seealso [processExpression()] for the way to use this framework with the 
-#' `giotto` object
-#' @returns The same class as `x`
+#' @returns The same class as `x`; on an object, the object with the result
+#' set, or with `return_gobject = FALSE` the processed subobject
 #' @md
 NULL
 
@@ -988,6 +975,37 @@ setMethod("processData",
     }
 )
 
+# * gAny ####
+
+#' @rdname processData
+#' @param key [GiottoClass::gkey()], or its string form, naming the input on
+#'   a `giotto` object. `NULL` (default) is the `raw` expression.
+#'   `spat_unit` and `feat_type`, when given, take precedence over the key's
+#' @param spat_unit,feat_type character (optional). On an object, the spatial
+#'   unit and feature type of the input
+#' @param return_gobject logical. On an object, whether to return it with
+#'   the result set (default), or the processed subobject
+setMethod("processData",
+    signature(x = "gAny", param = "processParam"),
+    function(x, param, key = NULL, name = NULL, spat_unit = NULL,
+        feat_type = NULL, return_gobject = TRUE, ...) {
+        .process_gobject(x, param, key = key, name = name,
+            spat_unit = spat_unit, feat_type = feat_type,
+            return_gobject = return_gobject, ...)
+    }
+)
+
+#' @rdname processData
+setMethod("processData",
+    signature(x = "gAny", param = "list"),
+    function(x, param, key = NULL, name = NULL, spat_unit = NULL,
+        feat_type = NULL, return_gobject = TRUE, ...) {
+        .process_gobject(x, param, key = key, name = name,
+            spat_unit = spat_unit, feat_type = feat_type,
+            return_gobject = return_gobject, ...)
+    }
+)
+
 # * giottoLargeImage ####
 
 # TODO make these delayed operations
@@ -1477,34 +1495,32 @@ processExpression <- function(gobject, param,
     feat_type = NULL, 
     return_gobject = TRUE,
     ...) {
-    ex <- getExpression(gobject,
-        values = expression_values,
-        spat_unit = spat_unit,
-        feat_type = feat_type,
-        output = "exprObj",
-        set_defaults = TRUE
-    )
-    process_args <- list(
-        x = ex,
-        param = param,
-        ...
-    )
-    if (!is.null(name)) {
-        process_args$name <- name
-    }
+    deprecate_soft("4.3.10", "processExpression()", "processData()")
+    processData(gobject, param,
+        key = gkey(slot = "expression", name = expression_values),
+        name = name, spat_unit = spat_unit, feat_type = feat_type,
+        return_gobject = return_gobject, ...)
+}
 
-    # detect svkeys
-    if (!is.list(param)) param <- list(param)
-    param_dump <- lapply(param, function(p) {
-        p@param
-    })
-    has_svk <- .check_svkey(unlist(param_dump), type = "any")
-    
-    if (has_svk) process_args$context <- gobject
-    
+# processData() on an object: the input named by `key`, processed, and set
+# back (adr/0013). The default input is the `raw` expression.
+.process_gobject <- function(x, param, key = NULL, name = NULL,
+    spat_unit = NULL, feat_type = NULL, return_gobject = TRUE, ...) {
+    input <- getGiotto(x,
+        key = key %||% gkey(slot = "expression", name = "raw"),
+        spat_unit = spat_unit, feat_type = feat_type)
+    process_args <- list(x = input, param = param, ...)
+    if (!is.null(name)) process_args$name <- name
+
+    # svkeys in a param read values from the object
+    params <- if (is.list(param)) param else list(param)
+    has_svk <- .check_svkey(unlist(lapply(params, function(p) p@param)),
+        type = "any")
+    if (has_svk) process_args$context <- x
+
     res <- do.call(processData, args = process_args)
-    if(!isTRUE(return_gobject)) return(res)
-    setGiotto(gobject, res)
+    if (!isTRUE(return_gobject)) return(res)
+    setGiotto(x, res)
 }
 
 

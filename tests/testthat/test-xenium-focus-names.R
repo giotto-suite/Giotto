@@ -38,5 +38,6 @@ test_that("a Xenium folder without morphology_focus loads without images", {
         "No morphology_focus image found"
     )
     expect_s4_class(g, "giotto")
-    expect_length(GiottoClass::list_images_names(g, img_type = "largeImage"), 0L)
+    imgs <- GiottoClass::objManifest(g, slots = "images", output = "data.table")
+    expect_false(any(imgs$class != "giottoImage"))
 })

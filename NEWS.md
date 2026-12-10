@@ -1,6 +1,6 @@
 # Giotto 4.3.10 (in development)
 
-Requires GiottoClass 0.8.0.
+Requires GiottoClass 0.8.7.
 
 ## breaking changes
 - The ONTraC v1 functions are removed: `installGiottoONTraCEnvironment()`,
@@ -193,6 +193,12 @@ Requires GiottoClass 0.8.0.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- `processData()` works on a `giotto` object: `key =` names its input,
+  the `raw` expression by default, and the result is set back.
+  `processExpression()` is deprecated in its favour.
+- `clusterData()` on an object takes `key =` naming what to cluster, the
+  same key `GiottoClass::getGiotto()` reads. Its name params, such as
+  `dim_reduction_name`, refine the key.
 - `findSpatialDomains(method = "hmrf")` fits the input it is given and
   stops with the steps when there is none, instead of falling back to the
   HVFs or all features. The recommended input is made beforehand: spatially

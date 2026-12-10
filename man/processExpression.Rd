@@ -48,35 +48,13 @@ A \code{giotto} object when \code{return_gobject = TRUE}. Otherwise, an
 \code{exprObj}
 }
 \description{
-Perform data transformations, or set up chains of transformations and
-operations to be applied to expression type data in the \code{giotto} object.
-}
-\examples{
-g <- GiottoData::loadGiottoMini("visium")
-# single operation
-processExpression(g, normParam("library"), name = "library")
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}}
 
-# single operation with changed parameter
-lib <- normParam("library")
-lib$scalefactor = 1000
-processExpression(g, lib, name = "library2")
-
-# return the exprObj instead
-processExpression(g, lib, name = "library2", return_gobject = FALSE)
-
-# chained operation (this is the Giotto standard normalization)
-processExpression(g,
-    list(
-        normParam("library"),
-        normParam("log"),
-        scaleParam("zscore", MARGIN = 1),
-        scaleParam("zscore", MARGIN = 2)
-    ),
-    name = "scaled2"
-)
+Use \code{\link[=processData]{processData()}} on the object instead, which names its input with
+\verb{key =}: \code{processExpression(g, param, expression_values = "raw")} is
+\code{processData(g, param, key = gkey(slot = "expression", name = "raw"))}.
 }
 \seealso{
-\link{process_param} for processing operations that can be performed
-
-\code{\link[=processData]{processData()}} for the lower level generic handling these operations
+\code{\link[=processData]{processData()}}
 }
+\keyword{internal}

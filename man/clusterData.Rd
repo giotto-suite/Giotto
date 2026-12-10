@@ -90,16 +90,17 @@
 \S4method{clusterData}{gAny,BlusterParam}(
   x,
   param,
-  what = c("expression", "dimension_reduction", "spatial_enrichment"),
+  what = NULL,
   name = paste(class(param), "clusters", sep = "_"),
-  dim_reduction_to_use = "pca",
-  dim_reduction_name = "pca",
-  expression_values = "normalized",
+  dim_reduction_to_use = NULL,
+  dim_reduction_name = NULL,
+  expression_values = NULL,
   spat_enr_name = NULL,
   spat_unit = NULL,
   feat_type = NULL,
   output = c("gobject", "data.table", "factor", "full"),
   .n = 1L,
+  key = NULL,
   ...
 )
 
@@ -107,12 +108,13 @@
   x,
   param,
   name = paste(class(param), "clusters", sep = "_"),
-  nn_network_to_use = "sNN",
-  network_name = "sNN.pca",
+  nn_network_to_use = NULL,
+  network_name = NULL,
   spat_unit = NULL,
   feat_type = NULL,
   output = c("gobject", "data.table", "factor"),
   .n = 1L,
+  key = NULL,
   ...
 )
 }
@@ -152,9 +154,9 @@ clustering results are appended to the cell metadata column designated by
 
 \item{\dots}{additional params to pass to underlying algorithms, if any.}
 
-\item{what}{character. One of \code{"expression"}, \code{"dimension_reduction"}, or
-\code{"spatial_enrichment"} indicating what data in \code{giotto} object to cluster.
-(matrix-like clustering only)}
+\item{what}{the slot to cluster from: `"expression"`,
+`"dimension_reduction"` or `"spatial_enrichment"`. Implied by the name
+params when they are given}
 
 \item{name}{character. When \code{output = "gobject"}, the name to assign the
 column of clustering results in cell metadata.}
@@ -180,10 +182,21 @@ of interest. Set to a large negative number (e.g. -1000) to avoid recording
 altogether (useful when there is another record call elsewhere in the stack
 you want to use.)}
 
+\item{key}{[GiottoClass::gkey()], or its string form, naming what to
+cluster on an object: for a `BlusterParam` an expression matrix, dimension
+reduction or spatial enrichment, for an `NNClusParam` a nearest-neighbour
+network. `NULL` (default) reads what the method always has: the
+`normalized` expression, and the `sNN.pca` network. `spat_unit` and
+`feat_type`, when given, take precedence over the key's, and the
+clusters are written to the input's spatial unit and feature type}
+
 \item{nn_network_to_use}{character. Type of nearest neighbor network to use.
 Currently one of \code{"sNN"} or \code{"kNN"}.}
 
 \item{network_name}{character. Name of nearest neighbor network to use.}
+
+\item{dim_reduction_to_use, dim_reduction_name, expression_values, spat_enr_name, nn_network_to_use, network_name}{name the input, refining `key` (see [GiottoClass::gkey()]). A name param
+in another slot than the key's starts from that slot's default}
 }
 \description{
 \pkg{Giotto} provides several options for clustering using the

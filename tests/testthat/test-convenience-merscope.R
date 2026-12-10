@@ -64,7 +64,7 @@ test_that("expression is read from cell_by_gene.csv", {
                                  output = "matrix"))
     expect_equal(unname(m["A", as.character(1:6)]), as.numeric(1:6))
     expect_equal(unname(m["B", as.character(1:6)]), rep(2, 6))
-    expect_true("neg_probe" %in% list_expression(g)$feat_type)
+    expect_true("neg_probe" %in% objManifest(g, slots = "expression", output = "data.table")$feat_type)
 })
 
 test_that("y coordinates are negated", {

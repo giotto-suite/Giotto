@@ -140,8 +140,7 @@ test_that("the deconvolution result lands in the gobject", {
     g2 <- runDWLSDeconv(f$g, sign_matrix = f$sm,
                         cluster_column = "leiden_clus")
     expect_s4_class(g2, "giotto")
-    expect_true("DWLS" %in% GiottoClass::list_spatial_enrichments_names(
-        g2, spat_unit = "cell", feat_type = "rna"))
+    expect_true("DWLS" %in% GiottoClass::objManifest(g2, slots = "spatial_enrichment", spat_unit = "cell", feat_type = "rna", output = "data.table")$name)
 
     stored <- GiottoClass::getSpatialEnrichment(g2, name = "DWLS",
                                                 output = "spatEnrObj")

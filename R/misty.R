@@ -585,7 +585,8 @@ runMisty <- function(gobject,
 
 .misty_cell_column <- function(gobject, spat_unit, feat_type, column, cells,
     fname) {
-    cm <- GiottoClass::list_cell_metadata(gobject, spat_unit = spat_unit)
+    cm <- GiottoClass::objManifest(gobject, slots = "cell_metadata",
+        spat_unit = spat_unit, output = "data.table")
     fts <- unique(c(feat_type, cm$feat_type))
     fts <- fts[fts %in% cm$feat_type]
     for (ft in fts) {

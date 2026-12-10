@@ -310,7 +310,8 @@ setMethod(
             }
 
             # centroids from polygons, else cell centers from cell metadata
-            spat_units_to_calc <- list_spatial_info_names(g)
+            spat_units_to_calc <- objManifest(g, slots = "spatial_info",
+                output = "data.table")$name
             if (length(spat_units_to_calc) > 0L) {
                 vmsg(.v = verbose, "calculating centroids")
                 g <- addSpatialCentroidLocations(g,

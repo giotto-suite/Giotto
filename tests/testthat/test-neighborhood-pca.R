@@ -99,7 +99,7 @@ test_that("runNeighborhoodPCA creates a kNN network only when none exists", {
         "no spatial network")
     g <- runNeighborhoodPCA(g, expression_values = "raw", k_geom = 5,
         npcs = 3, verbose = FALSE)
-    expect_equal(list_spatial_networks_names(g, spat_unit = "cell"),
+    expect_equal(objManifest(g, slots = "spatial_network", spat_unit = "cell", output = "data.table")$name,
         "kNN_network")
     ref <- reduceData(x, neighborhoodPCAParam(k_geom = 5, npcs = 3),
         spatial_locs = locs, network = knn(5L))$u

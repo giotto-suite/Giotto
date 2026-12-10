@@ -1047,7 +1047,8 @@ setMethod("$<-", signature("CosmxReader"), function(x, name, value) {
 }
 
 .cosmx_add_fov <- function(g, feat_type) {
-    have <- list_cell_metadata(g, spat_unit = "cell")
+    have <- objManifest(g, slots = "cell_metadata", spat_unit = "cell",
+        output = "data.table")
     for (ft in intersect(feat_type, have$feat_type)) {
         cx <- getCellMetadata(g, spat_unit = "cell", feat_type = ft,
             output = "data.table", copy_obj = FALSE)
