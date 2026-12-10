@@ -2811,9 +2811,8 @@ spatCellCellcom <- function(gobject,
     }
 
     ## check if spatial network exists ##
-    spat_networks <- list_spatial_networks_names(gobject,
-        spat_unit = spat_unit
-    )
+    spat_networks <- objManifest(gobject, slots = "spatial_network",
+        spat_unit = spat_unit, output = "data.table")$name
 
     if (!spatial_network_name %in% spat_networks) {
         stop(

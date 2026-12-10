@@ -1,6 +1,6 @@
 # Giotto 4.3.11 (in development)
 
-Requires GiottoClass 0.8.6 (with the Param family classes).
+Requires GiottoClass 0.8.9 (with the Param family classes).
 
 ## breaking changes
 - HMRF's input defaults to the stored PCA in `runHMRF()`,
@@ -54,7 +54,7 @@ Requires GiottoClass 0.8.6 (with the Param family classes).
 
 # Giotto 4.3.10
 
-Requires GiottoClass 0.8.0.
+Requires GiottoClass 0.8.7.
 
 ## breaking changes
 - The ONTraC v1 functions are removed: `installGiottoONTraCEnvironment()`,
@@ -140,6 +140,14 @@ Requires GiottoClass 0.8.0.
   sets a seed by default (`set_seed = TRUE`) for reproducible clusters.
 
 ## new
+- `calculateClusterTree()` gains `scale_feats =`. `TRUE` z-scores each feature
+  over the cells before the cluster means are correlated, so every feature
+  counts equally rather than in proportion to its expression: the tree of
+  feature-scaled values, computed from the per-cluster sums and sums of squares,
+  so it works for disk-backed expression, which `normalizeGiotto()` does not
+  scale. On a fetal liver Xenium section, the scaled tree with average linkage
+  matched lineages curated from markers far better (adjusted Rand index 0.88 at
+  10 groups) than the unscaled tree with any linkage (0.41-0.61). Default `FALSE`.
 - NMF is a Param family on `reduceData()`, like PCA: `nmfParam(method =
   c("auto", "rcppml", "als"))`. `"als"` (alternating least squares with
   RcppML's solvers) runs on in-memory matrices and is streamed over
@@ -239,6 +247,12 @@ Requires GiottoClass 0.8.0.
   metadata columns to load (ignored with a warning without one).
 
 ## changes
+- `processData()` works on a `giotto` object: `key =` names its input,
+  the `raw` expression by default, and the result is set back.
+  `processExpression()` is deprecated in its favour.
+- `clusterData()` on an object takes `key =` naming what to cluster, the
+  same key `GiottoClass::getGiotto()` reads. Its name params, such as
+  `dim_reduction_name`, refine the key.
 - `findSpatialDomains(method = "hmrf")` fits the input it is given and
   stops with the steps when there is none, instead of falling back to the
   HVFs or all features. The recommended input is made beforehand: spatially
@@ -274,10 +288,18 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `importCosMx(micron = TRUE)` and `createGiottoCosMxObject(micron = TRUE)`
+  scale the polygons read from the CosMx polygon csv (`poly_pref = "csv"`) to
+  microns, and with them the cell centers. Only the transcripts, the images
+  and the mask polygons were scaled, so the csv polygons stayed in pixels.
 - `runPCA()` and `reduceData(<matrix>, pcaParam())` with scaling leave out
   features with zero variance, with a warning naming them. Scaling divided them
   by 0, which filled the matrix with NaN and failed the PCA or later steps
   (for example image embeddings with ReLU features that are 0 in every cell).
+- `createGiottoCosMxObject()` with RNA read only as transcripts
+  (`load_expression = FALSE, load_transcripts = TRUE`) and no protein kept
+  every polygon, including cells with no row in the RNA metadata. It now
+  keeps the RNA metadata's cells, as it does with protein.
 - `runNMF()` works on disk-backed (GiottoDisk) expression: the selected
   features are read into memory before the factorization.
 - Giotto installs from source on Windows again. A leftover configure script

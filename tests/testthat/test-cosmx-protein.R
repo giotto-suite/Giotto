@@ -368,7 +368,7 @@ test_that("protein without RNA expression keeps protein cells with polygons", {
     expect_identical(spatIDs(g), rev(setdiff(fx$cells$cell, "c_1_1_4")))
     expect_match(grep("not loaded", res$warnings, value = TRUE),
                  "1 with expression but no polygon")
-    expect_identical(list_expression(g)$feat_type,
+    expect_identical(objManifest(g, slots = "expression", output = "data.table")$feat_type,
                      c("protein", "protein_neg"))
 })
 
@@ -379,9 +379,9 @@ test_that("without protein, RNA cells are matched to the polygons", {
     a <- ra$value
     b <- .mo_gobject(fx, load_expression = TRUE, load_protein = FALSE)$value
     expect_false(any(c("protein", "protein_neg") %in%
-        list_expression(a)$feat_type))
+        objManifest(a, slots = "expression", output = "data.table")$feat_type))
     expect_false(any(c("protein", "protein_neg") %in%
-        list_expression(b)$feat_type))
+        objManifest(b, slots = "expression", output = "data.table")$feat_type))
     ids <- intersect(fx$cells$cell[fx$cells$cell != "c_1_2_3"],
         fx$cells$cell[fx$cells$cell != "c_1_1_4"])
     expect_setequal(spatIDs(a), ids)
@@ -389,6 +389,27 @@ test_that("without protein, RNA cells are matched to the polygons", {
     expect_identical(pDataDT(a)$cell_ID, spatIDs(a))
     expect_true(any(grepl("1 with expression but no polygon", ra$warnings)))
     expect_identical(spatIDs(a), spatIDs(b))
+})
+
+test_that("RNA read only as transcripts keeps the cells of the RNA metadata", {
+    root <- tempfile("cosmx_tx_")
+    dir.create(root)
+    file.copy(fx$rna_dir, root, recursive = TRUE)
+    d <- file.path(root, "rna")
+    data.table::fwrite(data.table::data.table(
+        fov = c(1L, 1L, 2L, 2L), cell_ID = c(1L, 2L, 1L, 3L),
+        cell = c("c_1_1_1", "c_1_1_2", "c_1_2_1", "c_1_2_3"),
+        x_local_px = c(200L, 400L, 200L, 600L), y_local_px = 100L,
+        x_global_px = c(1200, 1400, 1200, 1600), y_global_px = 99800,
+        z = 1L, target = c("CD68", "GeneA", "GeneB", "CD68"),
+        CellComp = "Nuclear"
+    ), file.path(d, "Run_tx_file.csv.gz"))
+    res <- .with_warnings(createGiottoCosMxObject(d,
+        load_expression = FALSE, load_transcripts = TRUE, load_images = NULL,
+        cores = 1L, verbose = FALSE))
+    expect_setequal(spatIDs(res$value),
+        setdiff(fx$cells$cell, c("c_1_2_3", "c_1_1_4")))
+    expect_true(any(grepl("1 with expression but no polygon", res$warnings)))
 })
 
 test_that("meta_cols is ignored with a warning without a backend", {
@@ -458,6 +479,24 @@ test_that("csv polygons with 1e+05 coordinates read with FOVs (#27)", {
 
     p <- x$load_polys(keep_ids = c("c_1_2_1", "c_1_2_3"))
     expect_identical(sort(p$poly_ID), c("c_1_2_1", "c_1_2_3"))
+})
+
+test_that("micron = TRUE scales csv polygons and the cell centers", {
+    x <- suppressWarnings(importCosMx(fx$rna_dir, poly_pref = "csv",
+        micron = TRUE))
+    p <- x$load_polys()
+    expect_equal(as.vector(terra::ext(p[])), 0.12028 * c(
+        range(fx$polys$x_global_px), range(fx$polys$y_global_px)),
+        ignore_attr = TRUE)
+
+    px <- .mo_gobject(fx, load_expression = TRUE, poly_pref = "csv")$value
+    um <- .mo_gobject(fx, load_expression = TRUE, poly_pref = "csv",
+        micron = TRUE)$value
+    sp <- getSpatialLocations(px, output = "data.table")
+    su <- getSpatialLocations(um, output = "data.table")
+    expect_identical(su$cell_ID, sp$cell_ID)
+    expect_equal(su$sdimx, sp$sdimx * 0.12028)
+    expect_equal(su$sdimy, sp$sdimy * 0.12028)
 })
 
 test_that("a split that matches one feature stays a matrix", {

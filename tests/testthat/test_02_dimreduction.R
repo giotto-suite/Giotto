@@ -43,11 +43,11 @@ test_that("umap is calculated", {
         reduction_method = "umap",
         name = "umap"
     )
-    expect_false("umap" %in% list_dim_reductions(g)$name)
+    expect_false("umap" %in% objManifest(g, slots = "dimension_reduction", output = "data.table")$name)
 
     g <- runUMAP(g)
 
-    expect_true("umap" %in% list_dim_reductions(g)$name)
+    expect_true("umap" %in% objManifest(g, slots = "dimension_reduction", output = "data.table")$name)
 
     u <- getDimReduction(g,
         spat_unit = "cell",
@@ -105,7 +105,7 @@ test_that("a stored kNN is chosen by name, not by being listed first", {
     gg <- createNearestNetwork(gg, type = "kNN", dim_reduction_to_use = "pca",
         dimensions_to_use = 1:2, k = 12, name = "kNN.flat", verbose = FALSE)
     expect_true(all(c("kNN.pca", "kNN.flat") %in%
-                    list_nearest_networks(gg)$name))
+                    objManifest(gg, slots = "nn_network", output = "data.table")$name))
 
     # the named network is the one reported as used
     expect_message(

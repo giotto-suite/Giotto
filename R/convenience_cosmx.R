@@ -686,7 +686,7 @@ setMethod(
 
             # matrices before polygons: only cells with expression get polygons
             exlist <- plist <- keep <- cx <- NULL
-            if (load_protein || load_expression) {
+            if (load_protein || load_expression || isTRUE(load_transcripts)) {
                 rna_ids <- NULL
                 if (load_expression) {
                     exlist <- funs$load_expression(
@@ -1047,7 +1047,8 @@ setMethod("$<-", signature("CosmxReader"), function(x, name, value) {
 }
 
 .cosmx_add_fov <- function(g, feat_type) {
-    have <- list_cell_metadata(g, spat_unit = "cell")
+    have <- objManifest(g, slots = "cell_metadata", spat_unit = "cell",
+        output = "data.table")
     for (ft in intersect(feat_type, have$feat_type)) {
         cx <- getCellMetadata(g, spat_unit = "cell", feat_type = ft,
             output = "data.table", copy_obj = FALSE)
@@ -1406,6 +1407,7 @@ setMethod("$<-", signature("CosmxReader"), function(x, name, value) {
         keep_ids = NULL,
         verbose = NULL,
         ...) {
+    x_global_px <- y_global_px <- NULL # NSE vars
     
     GiottoUtils::vmsg(.v = verbose, "loading segmentation polygons...")
     vmsg(.v = verbose, .is_debug = TRUE, path)
@@ -1422,6 +1424,10 @@ setMethod("$<-", signature("CosmxReader"), function(x, name, value) {
     dt[, cell := sprintf("c_%d_%d_%d", as.integer(slide), fov, cellID)]
     dt[, cellID := NULL]
     if (!is.null(keep_ids)) dt <- dt[cell %in% keep_ids]
+    if (micron) {
+        dt[, x_global_px := x_global_px * px2um]
+        dt[, y_global_px := y_global_px * px2um]
+    }
 
     data.table::setcolorder(dt, c("x_global_px", "y_global_px", "cell", "fov"))
     createGiottoPolygon(dt, make_valid = make_valid, verbose = FALSE)

@@ -536,8 +536,8 @@ hmrfSummary <- function(gobject, spat_unit = NULL, feat_type = NULL,
     spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
     feat_type <- set_default_feat_type(gobject = gobject,
         spat_unit = spat_unit, feat_type = feat_type)
-    avail <- list_spatial_enrichments(gobject, spat_unit = spat_unit,
-        feat_type = feat_type)
+    avail <- objManifest(gobject, slots = "spatial_enrichment",
+        spat_unit = spat_unit, feat_type = feat_type, output = "data.table")
     keys <- grep(paste0("^", name, "_k[0-9]+_b"), avail$name, value = TRUE)
     rows <- lapply(keys, function(key) {
         m <- getSpatialEnrichment(gobject, spat_unit = spat_unit,
