@@ -686,7 +686,7 @@ setMethod(
 
             # matrices before polygons: only cells with expression get polygons
             exlist <- plist <- keep <- cx <- NULL
-            if (load_protein || load_expression) {
+            if (load_protein || load_expression || isTRUE(load_transcripts)) {
                 rna_ids <- NULL
                 if (load_expression) {
                     exlist <- funs$load_expression(

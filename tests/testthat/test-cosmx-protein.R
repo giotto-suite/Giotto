@@ -391,6 +391,27 @@ test_that("without protein, RNA cells are matched to the polygons", {
     expect_identical(spatIDs(a), spatIDs(b))
 })
 
+test_that("RNA read only as transcripts keeps the cells of the RNA metadata", {
+    root <- tempfile("cosmx_tx_")
+    dir.create(root)
+    file.copy(fx$rna_dir, root, recursive = TRUE)
+    d <- file.path(root, "rna")
+    data.table::fwrite(data.table::data.table(
+        fov = c(1L, 1L, 2L, 2L), cell_ID = c(1L, 2L, 1L, 3L),
+        cell = c("c_1_1_1", "c_1_1_2", "c_1_2_1", "c_1_2_3"),
+        x_local_px = c(200L, 400L, 200L, 600L), y_local_px = 100L,
+        x_global_px = c(1200, 1400, 1200, 1600), y_global_px = 99800,
+        z = 1L, target = c("CD68", "GeneA", "GeneB", "CD68"),
+        CellComp = "Nuclear"
+    ), file.path(d, "Run_tx_file.csv.gz"))
+    res <- .with_warnings(createGiottoCosMxObject(d,
+        load_expression = FALSE, load_transcripts = TRUE, load_images = NULL,
+        cores = 1L, verbose = FALSE))
+    expect_setequal(spatIDs(res$value),
+        setdiff(fx$cells$cell, c("c_1_2_3", "c_1_1_4")))
+    expect_true(any(grepl("1 with expression but no polygon", res$warnings)))
+})
+
 test_that("meta_cols is ignored with a warning without a backend", {
     w <- .with_warnings(createGiottoCosMxObject(fx$rna_dir,
         meta_cols = "fov", load_expression = TRUE, load_transcripts = FALSE,
