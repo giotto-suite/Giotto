@@ -118,8 +118,7 @@ Requires GiottoClass 0.8.5.
   stored as a dense `Matrix` (they were converted to a sparse one).
 - Image modules are extensible by dispatch: timm engines have their own
   `analyzeData()` method, `h5_file` works for every tile engine (custom
-  ones too), `preservesValueRange()` (a generic with methods per param
-  class) decides whether processing keeps an integer datatype, and
+  ones too), and
   morphology without an image is its own method. The timm worker and
   `GiottoClass::imageTileApply()` cut tiles with the same
   `tilework::pointTileApply()`. `methodCitation()` covers timm models
@@ -289,6 +288,24 @@ Requires GiottoClass 0.8.5.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `processImages()` and `processData(<giottoLargeImage>)` set up each op of
+  a list for what the ops before it produce, not for the input image: an op
+  reports its output value range and integer-ness, and the next op takes
+  its range, histogram bins and `max` from that. `normParam("arcsinh")`
+  then `"clahe"` gave a constant image, `percentile_stretch(out_max = 1)`
+  then `gamma` gave values up to 256 instead of 1, and a stretch after
+  `deconvolve` saw 8-bit instead of optical density values. An automatic
+  `thresholdParam("binarize")` threshold after ops that change the values
+  is an error (it is taken from the input image), and ops after
+  `"custom"` warn that they take the input's range unless `max` is given.
+- The default output datatype of `processImages()` follows the values after
+  the last op: the smallest integer type holding the range, else `"FLT4S"`.
+  `percentile_stretch(out_max = 1)` on a 16-bit image was written as 16-bit
+  integers (all 0 or 1), `thresholdParam("minmax", values = FALSE)` on an
+  integer image wrote its `NA` as 0 (any op that can give `NA` is now
+  written as float), and `"gaussian"` always wrote float. `"binarize"` and
+  8-bit stretches (`out_max = 255`) now write `"INT1U"`. A given `datatype`
+  still wins. This replaces the exported `preservesValueRange()`.
 - `runPCA()` and `reduceData(<matrix>, pcaParam())` with scaling leave out
   features with zero variance, with a warning naming them. Scaling divided them
   by 0, which filled the matrix with NaN and failed the PCA or later steps

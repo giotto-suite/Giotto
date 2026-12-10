@@ -30,15 +30,22 @@ order.}
 \item{name}{character. Name of the new image. Default
 \code{"<image_name>_processed"}; use \code{image_name} to replace it.}
 
-\item{filename}{character. Output file. Default a file in
-\code{getOption("giotto.image_dir", tempdir())}: a \code{.vrt} (one file per tile,
-divided among workers) when there is more than one parallel worker and
-the image is large, else one GeoTIFF (see the \code{route} of
-\code{\link[tilework:rasterApply]{tilework::rasterApply()}}). A \code{.vrt} name always writes tiles.}
+\item{filename}{character. Output file. Default a file in a new
+folder of \code{\link[GiottoClass:imageOutputDir]{GiottoClass::imageOutputDir()}}: for a disk-backed object
+its GiottoDisk project, where the image is registered and kept with
+the next snapshot, else \code{getOption("giotto.image_dir", tempdir())}. The
+file is a \code{.vrt} (one file per tile, divided among workers, beside it)
+when tilework chooses the tiles route (parallel workers, or an image
+too wide to stream within the memory budget), else one GeoTIFF (see
+the \code{route} of \code{\link[tilework:rasterApply]{tilework::rasterApply()}}). A \code{.vrt} name always writes
+tiles.}
 
 \item{datatype}{character. Output datatype (see \code{\link[terra:writeRaster]{terra::writeRaster()}}).
-Default keeps an integer input's type when every op stays in its range,
-else \code{"FLT4S"}.}
+Default from the value range and integer-ness after the last op: the
+smallest integer type that holds the range when the values stay
+integers (or on an integer input's scale, such as \code{percentile_stretch}
+with \code{out_max = 255}), else \code{"FLT4S"} (also when an op can produce
+\code{NA}, as \code{thresholdParam("minmax", values = FALSE)}).}
 
 \item{parallel_params}{list. Parallel settings for \code{.vrt} output, see
 \link[tilework:parallel_params]{tilework::parallel_params}.}
@@ -74,8 +81,8 @@ history.
 \item \code{giotto.image_dir}: folder for processed images when no \code{filename}
 is given (default \code{tempdir()}, which is removed with the session; set
 it, or save the object, to keep the images).
-\item \code{giotto.image_memory_gb}: memory budget of a block of pixels
-(default 4).
+\item \code{giotto.image_memory_gb}: memory budget of a block of pixels in GB
+(default 1; see the \code{memory_gb} of \code{\link[tilework:rasterApply]{tilework::rasterApply()}}).
 }
 }
 
