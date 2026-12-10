@@ -122,7 +122,10 @@ setClass("customImageProcessParam", contains = "imageProcessParam")
 #' `max`, where used, is the top of the value range; by default that of
 #' [GiottoClass::imageValueRange()]: the image's bit depth range (`255` for
 #' 8-bit, `65535` for 16-bit images), `1` for float images in `0..1`, or a
-#' range set with `imageMetadata(x) <- list(value_range = )`.
+#' range set with `imageMetadata(x) <- list(value_range = )`. In a list of
+#' params, an op after others takes the range those produce (`0..out_max`
+#' after `percentile_stretch`, the arcsinh of the range after
+#' `normParam("arcsinh")`, optical density after `deconvolve`).
 #'
 #' The existing pixel params [normParam()] `("arcsinh")` and
 #' [thresholdParam()] `("binarize", "minmax")` stream the same way.
@@ -322,7 +325,9 @@ imageProcessParam <- function(method = c("af_subtract", "select",
 #' @param x the image to be processed (`giottoLargeImage` or `SpatRaster`),
 #'   for ops whose setup depends on it (value range, channel table, a
 #'   threshold from its histogram).
-#' @param ... additional params to pass
+#' @param ... additional params to pass. In an op chain, [processData()]
+#'   passes `state`: the value range and integer-ness of what the ops before
+#'   this one produce, which ops use instead of those of `x`.
 #' @returns A [tilework::pixelOp()].
 #' @examples
 #' asPixelOp(imageProcessParam("gaussian", sigma = 2))
@@ -338,42 +343,173 @@ setMethod("asPixelOp", signature("ANY"), function(param, x = NULL, ...) {
         class(param)[[1L]]), call. = FALSE)
 })
 
-# preservesValueRange ####
+# value state of an op chain ####
+#
+# The ops of a chain run one after the other on each block, so an op's setup
+# (value range, histogram bins, integer-ness) must come from what the ops
+# before it produce, not from the input image. The state of the values
+# between two ops is a list:
+#
+#   range         c(min, max) the values can take (NULL: unknown)
+#   integer       whole numbers, or values on an integer input's scale that
+#                 an integer datatype stores with at most rounding (as
+#                 af_subtract truncates, like mifr)
+#   na            whether NA can occur (then the output is not integer:
+#                 an integer file has no NA)
+#   input_values  whether the values are still those of the input image
+#   known         FALSE after an op without a pixelOpState() method
+#
+# .image_process() starts from .image_state(x), builds each op with
+# asPixelOp(param, x, state = state) and moves on with
+# pixelOpState(param, state, x); the last state sets the output datatype.
 
-#' @title Whether an image op keeps the value range
-#' @name preservesValueRange
-#' @description
-#' Whether the pixel operation of a param maps the input's value range into
-#' itself, so an integer image can keep its datatype ([processImages()]
-#' writes `"FLT4S"` otherwise). `FALSE` unless a method says so; define a
-#' method returning `TRUE` for a param class of your own whose op keeps the
-#' range (it may only clip, rescale within the range or select layers).
-#' @param param a processing param
-#' @param ... additional params to pass
-#' @returns logical
-#' @examples
-#' preservesValueRange(imageProcessParam("gamma", gamma = 0.5))
-#' preservesValueRange(imageProcessParam("deconvolve"))
-#' @export
-setGeneric("preservesValueRange", function(param, ...) {
-    standardGeneric("preservesValueRange")
+# state of the input image's values
+.image_state <- function(x) {
+    vr <- if (inherits(x, c("giottoLargeImage", "SpatRaster"))) {
+        imageValueRange(x)
+    }
+    list(range = if (!is.null(vr)) as.numeric(vr),
+        integer = isTRUE(attr(vr, "integer")), na = FALSE,
+        input_values = TRUE, known = TRUE)
+}
+
+# Output value state of a param's pixel op, given the state of its input.
+# The default (an op Giotto knows nothing about, as "custom"): the range is
+# taken to be the input's, as before, but flagged as unknown, and the values
+# are not integer (float output).
+setGeneric("pixelOpState", function(param, state, x = NULL, ...) {
+    standardGeneric("pixelOpState")
 })
 
-#' @rdname preservesValueRange
-#' @export
-setMethod("preservesValueRange", signature("ANY"), function(param, ...) {
-    FALSE
-})
+setMethod("pixelOpState", signature("ANY"),
+    function(param, state, x = NULL, ...) {
+        state$integer <- FALSE
+        state$input_values <- FALSE
+        state$known <- FALSE
+        state
+    }
+)
 
-# ops that clip, rescale within the input's range or select layers
-for (.cls in c("afSubtractImageProcessParam", "selectImageProcessParam",
-    "percentileStretchImageProcessParam", "gammaImageProcessParam",
-    "medianImageProcessParam", "tophatImageProcessParam",
-    "claheImageProcessParam", "reinhardImageProcessParam",
-    "minmaxThreshParam", "binarizeThreshParam")) {
-    setMethod("preservesValueRange", .cls, function(param, ...) TRUE)
+# the value range an op sees, without the warning after an unknown op (the
+# op's asPixelOp() gives it)
+.state_range <- function(param, x, state) {
+    .image_value_range(param, x, state, warn = FALSE)
+}
+
+# whether an op whose output tops out at `top` keeps an integer scale: it
+# keeps the input's integer range, or rescales onto at least 8 bits of whole
+# steps (out_max = 255 does, out_max = 1 does not)
+.int_scale <- function(state, top) {
+    isTRUE(state$integer) && top == round(top) &&
+        (top == state$range[[2L]] || top >= 255)
+}
+
+# a new state for an op's output; an op restricted to `channels` passes the
+# other layers through, so their range and type join the op's
+.op_state <- function(param, state, range, integer = state$integer,
+    na = state$na) {
+    if (!is.null(param$channels)) {
+        range <- range(c(state$range, range))
+        integer <- integer && isTRUE(state$integer)
+        na <- na || isTRUE(state$na)
+    }
+    state$range <- range
+    state$integer <- isTRUE(integer)
+    state$na <- isTRUE(na)
+    state$input_values <- FALSE
+    state
+}
+
+setMethod("pixelOpState", signature("selectImageProcessParam"),
+    function(param, state, x = NULL, ...) state)
+
+setMethod("pixelOpState", signature("afSubtractImageProcessParam"),
+    function(param, state, x = NULL, ...) {
+        vr <- .state_range(param, x, state)
+        # marker - af * ratio, clipped at 0; a negative af adds
+        top <- vr[[2L]]
+        if (vr[[1L]] < 0) top <- top - vr[[1L]] * max(.af_ratio(param, x))
+        .op_state(param, state, c(0, top))
+    }
+)
+
+setMethod("pixelOpState", signature("percentileStretchImageProcessParam"),
+    function(param, state, x = NULL, ...) {
+        top <- param$out_max %null% .state_range(param, x, state)[[2L]]
+        .op_state(param, state, c(0, top), .int_scale(state, top))
+    }
+)
+
+setMethod("pixelOpState", signature("claheImageProcessParam"),
+    function(param, state, x = NULL, ...) {
+        top <- param$out_max %null% .state_range(param, x, state)[[2L]]
+        .op_state(param, state, c(0, top), .int_scale(state, top))
+    }
+)
+
+setMethod("pixelOpState", signature("gammaImageProcessParam"),
+    function(param, state, x = NULL, ...) {
+        top <- .state_range(param, x, state)[[2L]]
+        .op_state(param, state, c(0, top), .int_scale(state, top))
+    }
+)
+
+# smoothing: values stay within the input's range
+for (.cls in c("gaussianImageProcessParam", "medianImageProcessParam",
+    "reinhardImageProcessParam")) {
+    setMethod("pixelOpState", .cls, function(param, state, x = NULL, ...) {
+        .op_state(param, state, .state_range(param, x, state))
+    })
 }
 rm(.cls)
+
+setMethod("pixelOpState", signature("tophatImageProcessParam"),
+    function(param, state, x = NULL, ...) {
+        vr <- .state_range(param, x, state)
+        # v - opening(v), the opening <= v
+        .op_state(param, state, c(0, vr[[2L]] - vr[[1L]]))
+    }
+)
+
+setMethod("pixelOpState", signature("deconvolveImageProcessParam"),
+    function(param, state, x = NULL, ...) {
+        # optical density per channel in [0, log10(255)], times the inverse
+        # stain matrix
+        inv <- solve(.stain_matrix(param$stains))
+        od <- log10(255)
+        .op_state(param, state, c(min(colSums(pmin(inv, 0)) * od),
+            max(colSums(pmax(inv, 0)) * od)), integer = FALSE)
+    }
+)
+
+setMethod("pixelOpState", signature("arcsinhNormParam"),
+    function(param, state, x = NULL, ...) {
+        vr <- .state_range(param, x, state)
+        .op_state(param, state, asinh(vr / param$c), integer = FALSE)
+    }
+)
+
+setMethod("pixelOpState", signature("binarizeThreshParam"),
+    function(param, state, x = NULL, ...) {
+        .op_state(param, state, c(0, 1), integer = TRUE)
+    }
+)
+
+setMethod("pixelOpState", signature("minmaxThreshParam"),
+    function(param, state, x = NULL, ...) {
+        vr <- .state_range(param, x, state)
+        lo <- min(max(vr[[1L]], param$lower), vr[[2L]])
+        hi <- max(min(vr[[2L]], param$upper), lo)
+        bounds <- c(param$lower, param$upper)
+        bounds <- bounds[is.finite(bounds)]
+        values <- param$values %null% TRUE
+        # values = FALSE: values outside become NA
+        .op_state(param, state, c(lo, hi),
+            integer = isTRUE(state$integer) &&
+                (!values || all(bounds == round(bounds))),
+            na = !isTRUE(values) || isTRUE(state$na))
+    }
+)
 
 # the papers, listed by objCitations()
 setMethod("methodCitation", "reinhardImageProcessParam", function(x, ...) {
@@ -414,14 +550,20 @@ setMethod("methodCitation", "claheImageProcessParam", function(x, ...) {
     tilework::pixelOpLayers(op, param$channels)
 }
 
-# Value range of the image: GiottoClass::imageValueRange() (metadata, the
-# file's integer type, else the values), with the param's `max` on top.
-# Without an image (asPixelOp(param) alone) `max` must be given.
-.image_value_range <- function(param, x) {
-    vr <- if (inherits(x, c("giottoLargeImage", "SpatRaster"))) {
-        imageValueRange(x)
+# Value range an op sees: that of the ops before it in a chain (`state`),
+# else of the image, GiottoClass::imageValueRange() (metadata, the file's
+# integer type, else the values); the param's `max` on top. Without either
+# (asPixelOp(param) alone) `max` must be given.
+.image_value_range <- function(param, x, state = NULL, warn = TRUE) {
+    state <- state %null% .image_state(x)
+    vr <- state$range
+    if (!is.null(param$max)) {
+        vr <- c(vr[1L] %null% 0, param$max)
+    } else if (warn && !isTRUE(state$known)) {
+        warning(wrap_txt("[processImages] the value range after an op",
+            "without a pixelOpState() method (such as \"custom\") is taken",
+            "to be the input's; give `max` if it is not"), call. = FALSE)
     }
-    if (!is.null(param$max)) vr <- c(vr[1L] %null% 0, param$max)
     if (is.null(vr)) {
         stop(wrap_txt("[processImages] no image to take the value range",
             "from: give `max` or the image"), call. = FALSE)
@@ -429,12 +571,13 @@ setMethod("methodCitation", "claheImageProcessParam", function(x, ...) {
     vr
 }
 
-.image_value_max <- function(param, x) .image_value_range(param, x)[[2L]]
+.image_value_max <- function(param, x, state = NULL) {
+    .image_value_range(param, x, state)[[2L]]
+}
 
-# whether the image holds integers (one histogram bin per value is exact)
-.image_is_int <- function(x) {
-    if (!inherits(x, c("giottoLargeImage", "SpatRaster"))) return(FALSE)
-    isTRUE(attr(imageValueRange(x), "integer"))
+# whether the values are integers (one histogram bin per value is exact)
+.image_is_int <- function(x, state = NULL) {
+    isTRUE((state %null% .image_state(x))$integer)
 }
 
 # image layer names of `x`
@@ -444,37 +587,43 @@ setMethod("methodCitation", "claheImageProcessParam", function(x, ...) {
     NULL
 }
 
+# af_subtract ratio per marker: given, or from the exposure times of the
+# image's channel table
+.af_ratio <- function(param, x) {
+    af <- param$af
+    ratio <- param$ratio
+    if (identical(ratio, "exposure")) {
+        if (!inherits(x, "giottoLargeImage")) {
+            stop("[af_subtract] ratio = \"exposure\" needs the image",
+                call. = FALSE)
+        }
+        ch <- imageMetadata(x)$channels
+        if (!"ExposureTime" %in% names(ch)) {
+            stop(wrap_txt("[af_subtract] ratio = \"exposure\" needs an",
+                "ExposureTime column in the image's channel table",
+                "(imageMetadata())"), call. = FALSE)
+        }
+        e <- stats::setNames(as.numeric(ch$ExposureTime), ch$name)
+        ratio <- e[names(af)] / e[unname(af)]
+        names(ratio) <- names(af)
+        if (anyNA(ratio)) {
+            stop("[af_subtract] missing exposure time for ",
+                toString(names(af)[is.na(ratio)]), call. = FALSE)
+        }
+        return(ratio)
+    }
+    if (length(ratio) == 1L) {
+        return(stats::setNames(rep(ratio, length(af)), names(af)))
+    }
+    ratio[names(af)]
+}
+
 #' @rdname asPixelOp
 #' @export
 setMethod("asPixelOp", signature("afSubtractImageProcessParam"),
     function(param, x = NULL, ...) {
         af <- param$af
-        ratio <- param$ratio
-        if (identical(ratio, "exposure")) {
-            if (!inherits(x, "giottoLargeImage")) {
-                stop("[af_subtract] ratio = \"exposure\" needs the image",
-                    call. = FALSE)
-            }
-            ch <- imageMetadata(x)$channels
-            if (!"ExposureTime" %in% names(ch)) {
-                stop(wrap_txt("[af_subtract] ratio = \"exposure\" needs an",
-                    "ExposureTime column in the image's channel table",
-                    "(imageMetadata())"), call. = FALSE)
-            }
-            e <- stats::setNames(as.numeric(ch$ExposureTime), ch$name)
-            ratio <- e[names(af)] / e[unname(af)]
-            names(ratio) <- names(af)
-            if (anyNA(ratio)) {
-                stop("[af_subtract] missing exposure time for ",
-                    toString(names(af)[is.na(ratio)]), call. = FALSE)
-            }
-        } else {
-            ratio <- if (length(ratio) == 1L) {
-                stats::setNames(rep(ratio, length(af)), names(af))
-            } else {
-                ratio[names(af)]
-            }
-        }
+        ratio <- .af_ratio(param, x)
         .pixel_op("af_subtract",
             params = list(af = af, ratio = ratio, drop_af = param$drop_af),
             kernel = function(v, ctx) {
@@ -586,9 +735,9 @@ setMethod("asPixelOp", signature("selectImageProcessParam"),
 #' @rdname asPixelOp
 #' @export
 setMethod("asPixelOp", signature("percentileStretchImageProcessParam"),
-    function(param, x = NULL, ...) {
-        vr <- .image_value_range(param, x)
-        bins <- .hist_bins(vr, .image_is_int(x))
+    function(param, x = NULL, state = NULL, ...) {
+        vr <- .image_value_range(param, x, state)
+        bins <- .hist_bins(vr, .image_is_int(x, state))
         op <- .pixel_op("percentile_stretch", stats = .hist_stats(bins),
             params = list(lower = param$lower, upper = param$upper,
                 out_max = param$out_max %null% vr[[2L]], bins = bins),
@@ -607,10 +756,10 @@ setMethod("asPixelOp", signature("percentileStretchImageProcessParam"),
 #' @rdname asPixelOp
 #' @export
 setMethod("asPixelOp", signature("gammaImageProcessParam"),
-    function(param, x = NULL, ...) {
+    function(param, x = NULL, state = NULL, ...) {
         op <- .pixel_op("gamma",
             params = list(gamma = param$gamma,
-                max = .image_value_max(param, x)),
+                max = .image_value_max(param, x, state)),
             kernel = function(v, ctx) {
                 p <- ctx$params
                 p$max * (pmin(pmax(v, 0), p$max) / p$max)^p$gamma
@@ -750,9 +899,9 @@ setMethod("asPixelOp", signature("tophatImageProcessParam"),
 #' @rdname asPixelOp
 #' @export
 setMethod("asPixelOp", signature("claheImageProcessParam"),
-    function(param, x = NULL, ...) {
-        vr <- .image_value_range(param, x)
-        span <- vr[[2L]] - vr[[1L]] + if (.image_is_int(x)) 1 else 0
+    function(param, x = NULL, state = NULL, ...) {
+        vr <- .image_value_range(param, x, state)
+        span <- vr[[2L]] - vr[[1L]] + if (.image_is_int(x, state)) 1 else 0
         tiles <- rep_len(as.integer(param$tiles), 2L)
         nbins <- as.integer(param$nbins)
         nreg <- prod(tiles)
@@ -886,12 +1035,12 @@ setMethod("asPixelOp", signature("claheImageProcessParam"),
 #' @rdname asPixelOp
 #' @export
 setMethod("asPixelOp", signature("reinhardImageProcessParam"),
-    function(param, x = NULL, ...) {
+    function(param, x = NULL, state = NULL, ...) {
         tgt <- .reinhard_target(param$target, param$tissue_max,
             size = param$sample_size)
         .pixel_op("reinhard",
             params = list(target = tgt, tissue_max = param$tissue_max,
-                max = .image_value_max(param, x)),
+                max = .image_value_max(param, x, state)),
             stats = list(
                 map = function(v, ctx) {
                     p <- ctx$params
@@ -954,11 +1103,11 @@ setMethod("asPixelOp", signature("reinhardImageProcessParam"),
 #' @rdname asPixelOp
 #' @export
 setMethod("asPixelOp", signature("deconvolveImageProcessParam"),
-    function(param, x = NULL, ...) {
+    function(param, x = NULL, state = NULL, ...) {
         m <- .stain_matrix(param$stains)
         .pixel_op("deconvolve",
             params = list(inv = solve(m), names = rownames(m),
-                max = .image_value_max(param, x)),
+                max = .image_value_max(param, x, state)),
             kernel = function(v, ctx) {
                 p <- ctx$params
                 if (ncol(v) < 3L) {
@@ -1001,9 +1150,16 @@ setMethod("asPixelOp", signature("arcsinhNormParam"),
 #' @rdname asPixelOp
 #' @export
 setMethod("asPixelOp", signature("binarizeThreshParam"),
-    function(param, x = NULL, ...) {
+    function(param, x = NULL, state = NULL, ...) {
         thr <- param$threshold
         if (is.null(thr) || identical(thr, "kmeans")) {
+            # the threshold comes from the image's values: after ops that
+            # change them it would not fit
+            if (!is.null(state) && !isTRUE(state$input_values)) {
+                stop(wrap_txt("[binarize] an automatic threshold is taken",
+                    "from the input image; after other ops give a number"),
+                    call. = FALSE)
+            }
             r <- if (inherits(x, "giottoLargeImage")) x[] else x
             if (!inherits(r, "SpatRaster")) {
                 stop("[binarize] an automatic threshold needs the image",
@@ -1059,13 +1215,21 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
     }, logical(1L)))
 }
 
-# ops whose output stays in the input's integer range, so an integer image
-# keeps its datatype
-.image_out_datatype <- function(r, params) {
-    dt <- unique(terra::datatype(r))
-    int_in <- length(dt) == 1L && grepl("^INT", dt)
-    int_ok <- all(vapply(params, preservesValueRange, logical(1L)))
-    if (int_in && int_ok) dt else "FLT4S"
+# Output datatype from the value state after the last op: the smallest
+# integer type that holds an integer range, else "FLT4S" (also when NA can
+# occur: an integer file has no NA)
+.image_out_datatype <- function(state) {
+    vr <- state$range
+    if (!isTRUE(state$integer) || isTRUE(state$na) || length(vr) != 2L ||
+            !all(is.finite(vr))) {
+        return("FLT4S")
+    }
+    types <- list(INT1U = c(0, 255), INT2U = c(0, 65535),
+        INT2S = c(-32768, 32767), INT4U = c(0, 2^32 - 1),
+        INT4S = c(-2^31, 2^31 - 1))
+    fits <- vapply(types, function(t) vr[[1L]] >= t[[1L]] &&
+        vr[[2L]] <= t[[2L]], logical(1L))
+    if (any(fits)) names(types)[fits][[1L]] else "FLT4S"
 }
 
 # compact stats for the history record: drop large ones (histograms)
@@ -1099,7 +1263,13 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
             params <- params[-1L]
         }
     }
-    ops <- lapply(params, asPixelOp, x = x)
+    # each op is set up for the values the ops before it produce
+    state <- .image_state(x)
+    ops <- vector("list", length(params))
+    for (k in seq_along(params)) {
+        ops[[k]] <- asPixelOp(params[[k]], x = x, state = state)
+        state <- pixelOpState(params[[k]], state, x = x)
+    }
     name <- name %null% objName(x)
     if (is.null(filename)) {
         if (route == "auto") {
@@ -1117,7 +1287,7 @@ setMethod("asPixelOp", signature("minmaxThreshParam"),
         filename <- file.path(sub, paste0(name,
             if (route == "tiles") ".vrt" else ".tif"))
     }
-    datatype <- datatype %null% .image_out_datatype(r, params)
+    datatype <- datatype %null% .image_out_datatype(state)
     vmsg(.v = verbose, sprintf("processing image '%s' -> %s",
         objName(x), filename))
     res <- tilework::rasterApply(r, ops, filename = filename,
@@ -1213,8 +1383,11 @@ setMethod("processData",
 #'   the `route` of [tilework::rasterApply()]). A `.vrt` name always writes
 #'   tiles.
 #' @param datatype character. Output datatype (see [terra::writeRaster()]).
-#'   Default keeps an integer input's type when every op stays in its range,
-#'   else `"FLT4S"`.
+#'   Default from the value range and integer-ness after the last op: the
+#'   smallest integer type that holds the range when the values stay
+#'   integers (or on an integer input's scale, such as `percentile_stretch`
+#'   with `out_max = 255`), else `"FLT4S"` (also when an op can produce
+#'   `NA`, as `thresholdParam("minmax", values = FALSE)`).
 #' @param parallel_params list. Parallel settings for `.vrt` output, see
 #'   [tilework::parallel_params].
 #' @param tile_size integer. Tile edge for `.vrt` output.

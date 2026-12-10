@@ -364,21 +364,106 @@ test_that("processImages stores the new image and records the param", {
         "pixel op")
 })
 
-test_that("value range preservation is a method, extensible by class", {
-    expect_true(preservesValueRange(imageProcessParam("gamma", gamma = 2)))
-    expect_false(preservesValueRange(imageProcessParam("deconvolve")))
-    expect_false(preservesValueRange(list()))
+test_that("ops without a value state method are unknown and float", {
     setClass("myRangeParam", contains = "imageProcessParam",
         where = globalenv())
     on.exit(removeClass("myRangeParam", where = globalenv()), add = TRUE)
     p <- new("myRangeParam", param = list())
-    expect_false(preservesValueRange(p))
+    st <- pixelOpState(p, .image_state(.mif_img()))
+    expect_false(st$integer)
+    expect_false(st$known)
+    expect_equal(st$range, c(0, 65535))
     expect_false(.has_pixel_op(list(p)))
     expect_true(.has_pixel_op(list(imageProcessParam("gamma", gamma = 2))))
     for (m in c("reinhard", "deconvolve", "clahe")) {
         expect_s3_class(methodCitation(imageProcessParam(m,
             target = list(mean = c(1, 1, 1), sd = c(1, 1, 1)))), "bibentry")
     }
+})
+
+# The ops of a chain are set up for what the ops before them produce, not
+# for the input image.
+test_that("an op after another takes the range the first produces", {
+    img <- .mif_img()
+    st <- list(imageProcessParam("percentile_stretch", lower = 2,
+        upper = 98, out_max = 1))
+    s1 <- .vals(processData(img, st))
+    # gamma on 0..1, not on 0..65535
+    out <- processData(img, c(st, imageProcessParam("gamma", gamma = 0.5)))
+    expect_equal(unname(.vals(out)), unname(sqrt(s1)), tolerance = 1e-5)
+    expect_lte(max(.vals(out)), 1)
+
+    # clahe after arcsinh: bins over the arcsinh range (was one constant)
+    cl <- imageProcessParam("clahe", tiles = 2)
+    out <- processData(img, list(normParam("arcsinh"), cl))
+    expect_gt(min(apply(.vals(out), 2L, stats::sd)), 0)
+    # the same as clahe on the arcsinh image with that range set
+    a <- processData(img, normParam("arcsinh"))
+    imageMetadata(a) <- list(value_range = asinh(c(0, 65535) / 5))
+    expect_equal(unname(.vals(out)), unname(.vals(processData(a, cl))),
+        tolerance = 1e-5)
+    expect_identical(terra::datatype(out@raster_object)[[1L]], "FLT4S")
+})
+
+test_that("percentile_stretch after deconvolve stretches optical density", {
+    he <- .he_img()
+    out <- processData(he, list(imageProcessParam("deconvolve",
+        stains = "HE"), imageProcessParam("percentile_stretch", lower = 1,
+        upper = 99, out_max = 1)))
+    v <- .vals(out)
+    expect_equal(range(v), c(0, 1))
+    # 1 % at 0, 1 % at 1, the rest spread in between (was all 0 or 1)
+    for (k in seq_len(ncol(v))) {
+        expect_lt(mean(v[, k] == 0), 0.05)
+        expect_lt(mean(v[, k] == 1), 0.05)
+    }
+})
+
+test_that("the output datatype follows the values after the last op", {
+    img <- .mif_img()
+    v <- .vals(img)
+    dt <- function(o) terra::datatype(o@raster_object)[[1L]]
+    # out_max = 1 is not written as integers (was INT2U: all 0 or 1)
+    out <- processData(img, imageProcessParam("percentile_stretch",
+        out_max = 1))
+    expect_identical(dt(out), "FLT4S")
+    expect_gt(length(unique(.vals(out)[, "CD3"])), 100L)
+    # 8-bit output: INT1U, the values as written in float rounded
+    out8 <- processData(img, imageProcessParam("percentile_stretch",
+        out_max = 255))
+    expect_identical(dt(out8), "INT1U")
+    # integer-preserving ops keep the integer type, gaussian included
+    expect_identical(dt(processData(img, imageProcessParam("gaussian",
+        sigma = 1))), "INT2U")
+    expect_identical(dt(processData(img, imageProcessParam("tophat",
+        radius = 2L))), "INT2U")
+    expect_identical(dt(processData(img, thresholdParam("binarize",
+        threshold = 2000))), "INT1U")
+    expect_identical(dt(processData(img, imageProcessParam("deconvolve"))),
+        "FLT4S")
+    # NA output is float: an integer file has no NA (was NA -> 0)
+    mm <- processData(img, thresholdParam("minmax", lower = 500,
+        upper = 3000, values = FALSE))
+    expect_identical(dt(mm), "FLT4S")
+    out_na <- v < 500 | v > 3000
+    expect_identical(is.na(unname(.vals(mm))), unname(out_na))
+    # a whole-number clamp stays integer
+    expect_identical(dt(processData(img, thresholdParam("minmax",
+        lower = 500, upper = 3000))), "INT2U")
+    # a given datatype wins
+    expect_identical(dt(processData(img, imageProcessParam("percentile_stretch",
+        out_max = 1), datatype = "FLT8S")), "FLT8S")
+})
+
+test_that("ops after an unknown op warn; an automatic threshold needs input", {
+    img <- .mif_img()
+    cu <- imageProcessParam("custom", fun = function(v, ctx) v / 2)
+    expect_warning(processData(img, list(cu,
+        imageProcessParam("percentile_stretch"))), "pixelOpState")
+    expect_no_warning(processData(img, list(cu,
+        imageProcessParam("percentile_stretch", max = 2000))))
+    expect_error(processData(img, list(cu, thresholdParam("binarize"))),
+        "automatic threshold")
 })
 
 test_that("processImages writes into the project of a disk-backed object", {

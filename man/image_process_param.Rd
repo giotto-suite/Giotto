@@ -92,7 +92,10 @@ other layers pass through unchanged.
 \code{max}, where used, is the top of the value range; by default that of
 \code{\link[GiottoClass:imageValueRange]{GiottoClass::imageValueRange()}}: the image's bit depth range (\code{255} for
 8-bit, \code{65535} for 16-bit images), \code{1} for float images in \verb{0..1}, or a
-range set with \code{imageMetadata(x) <- list(value_range = )}.
+range set with \code{imageMetadata(x) <- list(value_range = )}. In a list of
+params, an op after others takes the range those produce (\verb{0..out_max}
+after \code{percentile_stretch}, the arcsinh of the range after
+\code{normParam("arcsinh")}, optical density after \code{deconvolve}).
 
 The existing pixel params \code{\link[=normParam]{normParam()}} \code{("arcsinh")} and
 \code{\link[=thresholdParam]{thresholdParam()}} \verb{("binarize", "minmax")} stream the same way.

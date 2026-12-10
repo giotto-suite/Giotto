@@ -27,9 +27,9 @@ asPixelOp(param, x = NULL, ...)
 
 \S4method{asPixelOp}{selectImageProcessParam}(param, x = NULL, ...)
 
-\S4method{asPixelOp}{percentileStretchImageProcessParam}(param, x = NULL, ...)
+\S4method{asPixelOp}{percentileStretchImageProcessParam}(param, x = NULL, state = NULL, ...)
 
-\S4method{asPixelOp}{gammaImageProcessParam}(param, x = NULL, ...)
+\S4method{asPixelOp}{gammaImageProcessParam}(param, x = NULL, state = NULL, ...)
 
 \S4method{asPixelOp}{gaussianImageProcessParam}(param, x = NULL, ...)
 
@@ -37,17 +37,17 @@ asPixelOp(param, x = NULL, ...)
 
 \S4method{asPixelOp}{tophatImageProcessParam}(param, x = NULL, ...)
 
-\S4method{asPixelOp}{claheImageProcessParam}(param, x = NULL, ...)
+\S4method{asPixelOp}{claheImageProcessParam}(param, x = NULL, state = NULL, ...)
 
-\S4method{asPixelOp}{reinhardImageProcessParam}(param, x = NULL, ...)
+\S4method{asPixelOp}{reinhardImageProcessParam}(param, x = NULL, state = NULL, ...)
 
-\S4method{asPixelOp}{deconvolveImageProcessParam}(param, x = NULL, ...)
+\S4method{asPixelOp}{deconvolveImageProcessParam}(param, x = NULL, state = NULL, ...)
 
 \S4method{asPixelOp}{customImageProcessParam}(param, x = NULL, ...)
 
 \S4method{asPixelOp}{arcsinhNormParam}(param, x = NULL, ...)
 
-\S4method{asPixelOp}{binarizeThreshParam}(param, x = NULL, ...)
+\S4method{asPixelOp}{binarizeThreshParam}(param, x = NULL, state = NULL, ...)
 
 \S4method{asPixelOp}{minmaxThreshParam}(param, x = NULL, ...)
 }
@@ -58,7 +58,9 @@ asPixelOp(param, x = NULL, ...)
 for ops whose setup depends on it (value range, channel table, a
 threshold from its histogram).}
 
-\item{...}{additional params to pass}
+\item{...}{additional params to pass. In an op chain, \code{\link[=processData]{processData()}}
+passes \code{state}: the value range and integer-ness of what the ops before
+this one produce, which ops use instead of those of \code{x}.}
 }
 \value{
 A \code{\link[tilework:pixelOp]{tilework::pixelOp()}}.
