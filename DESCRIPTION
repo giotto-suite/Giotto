@@ -59,6 +59,7 @@ Suggests:
     dendextend (>= 1.13.0),
     dplyr,
     edgeicg,
+    edgeicgrs,
     FactoMineR,
     fitdistrplus,
     FNN,
@@ -76,7 +77,8 @@ Suggests:
     kableExtra,
     knitr,
     limma,
-    lrmap,
+    lrmap (>= 0.2.0),
+    lrmaprs,
     miniUI,
     mistyR,
     networkD3,
@@ -100,8 +102,8 @@ Suggests:
     sf,
     shiny,
     SingleCellExperiment,
-    smotif (>= 0.2.0),
-    smotifrs (>= 0.2.0),
+    smotif (>= 0.3.0),
+    smotifrs (>= 0.3.0),
     spatialDWLS,
     spatialHMRF,
     SpatialExperiment,
@@ -116,9 +118,11 @@ Remotes:
     drieslab/spatialDWLS,
     drieslab/spatialHMRF,
     drieslab/edgeicg,
+    drieslab/edgeicgrs,
     drieslab/smotif,
     drieslab/smotifrs,
-    drieslab/lrmap
+    drieslab/lrmap,
+    drieslab/lrmaprs
 Collate:
     'auxiliary_giotto.R'
     'block_pca.R'

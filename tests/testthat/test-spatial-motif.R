@@ -297,3 +297,44 @@ test_that("a subsetted backed network is analysed as the subset", {
         expect_lt(attr(r, "n_instances"), attr(full, "n_instances"))
     })
 })
+
+test_that("seed, strata, engine settings and provenance behave as documented", {
+    skip_if_not_installed("GiottoData")
+    skip_if_not_installed("smotif", "0.3.0")
+    g <- GiottoData::loadGiottoMini("visium")
+    run <- function(...) cellProximityMotifs(g, cluster_column = "leiden_clus",
+        size = 2L, n_perm = 99L, ...)
+    a <- run(); b <- run()
+    expect_equal(a$expected, b$expected) # set_seed = TRUE: reproducible
+    set.seed(1); c1 <- run(set_seed = FALSE)
+    set.seed(2); c2 <- run(set_seed = FALSE)
+    expect_false(isTRUE(all.equal(c1$expected, c2$expected)))
+    set.seed(1); c3 <- run(set_seed = FALSE)
+    expect_equal(c1$expected, c3$expected) # follows R's random stream
+    # the result says what it was computed on, and the plot reads it
+    info <- attr(a, "motif_info")
+    expect_identical(info$cluster_column, "leiden_clus")
+    expect_identical(info$size, 2L)
+    expect_s3_class(spatMotifPlot(g, a$motif_id[1], motifs = a,
+        show_plot = FALSE, return_plot = TRUE, save_plot = FALSE), "ggplot")
+    expect_error(spatMotifPlot(g, a$motif_id[1], show_plot = FALSE),
+        "cluster_column is required")
+    # more occurrences than the cap: a sample, and the true number is shown
+    pl <- spatMotifPlot(g, a$motif_id[which.max(a$observed)], motifs = a,
+        max_per_class = 5L, show_plot = FALSE, return_plot = TRUE,
+        save_plot = FALSE)
+    expect_match(pl$labels$subtitle, sprintf("random sample of 5 of %d",
+        as.integer(max(a$observed))))
+    # stratified without strata is an error; strata permute within strata
+    expect_error(run(null = "stratified"))
+    g2 <- addCellMetadata(g, new_metadata = data.frame(
+        cell_ID = pDataDT(g)$cell_ID,
+        half = ifelse(seq_len(nrow(pDataDT(g))) %% 2 == 0, "a", "b")),
+        by_column = TRUE, column_cell_ID = "cell_ID")
+    s <- cellProximityMotifs(g2, cluster_column = "leiden_clus", size = 2L,
+        n_perm = 99L, strata_column = "half")
+    expect_equal(s$observed[order(s$motif_id)], a$observed[order(a$motif_id)])
+    # engine settings given to motifParam(...) reach the engine
+    p <- motifParam("smotif", size = 2L, n_perm = 20L, not_an_argument = 1)
+    expect_error(analyzeData(g, p, cluster_column = "leiden_clus"))
+})

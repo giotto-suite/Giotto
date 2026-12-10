@@ -1170,9 +1170,10 @@ NULL
 #' @param method `"edgeicg"` (default): the spillover-aware, multi-scale model
 #'   of the \pkg{edgeicg} package (contact, paracrine and niche scale; leaked
 #'   transcripts from touching cells removed; niche calibrated and attributed).
-#'   It uses raw counts and the cell polygons, and works on GiottoDisk-backed
-#'   objects; see [icfParam()]. Arguments specific to the classic test
-#'   (`expression_values`, `spatial_network_name`, `diff_test`, ...) are then
+#'   It needs raw counts (`expression_values`, when given, names the raw
+#'   count matrix; default `"raw"`) and uses the cell polygons, and works on
+#'   GiottoDisk-backed objects; see [icfParam()]. Arguments specific to the
+#'   classic test (`spatial_network_name`, `diff_test`, ...) are then
 #'   ignored.
 #'   `"classic"`: the original proximity test described in Details, kept as a
 #'   baseline. It compares cells with and without a neighbour of the other
@@ -1279,7 +1280,7 @@ findInteractionChangedFeats <- function(gobject,
     method <- match.arg(method)
     if (method != "classic" || !is.null(param)) {
         classic_args <- c(
-            "expression_values", "spatial_network_name",
+            "spatial_network_name",
             "minimum_unique_cells", "minimum_unique_int_cells", "diff_test",
             "mean_method", "offset", "adjust_method", "nr_permutations",
             "exclude_selected_cells_from_test", "do_parallel"
@@ -1294,7 +1295,13 @@ findInteractionChangedFeats <- function(gobject,
                 paste0("`", given, "`", collapse = ", "), method
             ))
         }
-        if (is.null(param)) param <- icfParam(method, ...)
+        if (is.null(param)) {
+            pa <- list(...)
+            if (!missing(expression_values)) {
+                pa$expression_values <- expression_values
+            }
+            param <- do.call(icfParam, c(list(method), pa))
+        }
         if (!methods::is(param, "icfParam")) {
             .gstop("`param` must be an icfParam (see ?icfParam)")
         }

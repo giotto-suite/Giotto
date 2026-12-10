@@ -7,7 +7,7 @@
 \alias{smotifParam-class}
 \alias{autoMotifParam-class}
 \alias{motifParam}
-\alias{analyzeData,igraph,autoMotifParam-method}
+\alias{analyzeData,ANY,autoMotifParam-method}
 \alias{analyzeData,igraph,smotifParam-method}
 \alias{analyzeData,giotto,motifParam-method}
 \title{Motif enrichment parameters}
@@ -22,7 +22,7 @@ motifParam(
   ...
 )
 
-\S4method{analyzeData}{igraph,autoMotifParam}(x, param, ...)
+\S4method{analyzeData}{ANY,autoMotifParam}(x, param, ...)
 
 \S4method{analyzeData}{igraph,smotifParam}(x, param, cell_type = NULL, strata = NULL, anchored_on = NULL, ...)
 
@@ -51,9 +51,12 @@ is enriched beyond what its constituent pairs already explain.}
 
 \item{n_perm}{number of null draws.}
 
-\item{set_seed, seed_number}{seed control.}
+\item{set_seed, seed_number}{seed control. `set_seed = TRUE` (default):
+the permutations use `seed_number`, so a run is reproducible;
+`FALSE`: a new seed every run.}
 
-\item{...}{further engine-specific arguments.}
+\item{...}{further engine settings, passed to the engine when it runs
+(smotif: e.g. `cond_temp`, `cond_chains`, `threads`).}
 
 \item{x}{a `giotto` object, or a network carrier (an `igraph`, or a backed
 store)}

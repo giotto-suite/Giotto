@@ -27,7 +27,9 @@ receiver cell type and ligand-receptor pair, how much ligand from sender
 cells surrounds receiver cells that express the receptor, at three scales:
 touching cells (\code{contact}), short-range neighbours (\code{paracrine}) and the
 regional neighbourhood (\code{niche}). Significance comes from toroidal shifts
-of the sender layer. The default test asks whether ligand-high senders sit
+of the sender layer, with empirical p-values (tests the shifts rarely
+reach get more shifts, up to \code{max_shifts}, and then a fitted tail). The
+default test asks whether ligand-high senders sit
 nearer receptor-high receivers than the two cell types do on average, so
 a call is specific to the pair rather than to the cell-type layout.
 Transcripts leaked between touching cells are estimated and removed first.
@@ -42,8 +44,15 @@ receptor against shuffled cell labels). Default: the three spatial
 scales.}
 \item{\code{leak}}{\code{TRUE} (default): estimate the leak between touching cells
 on all features with \code{lrmap::lrmap_leak()} and remove it; \code{FALSE}: no
-leak removal; or leak coefficients (an \code{lrmap_leak()} table or an
-edgeicg fit).}
+leak removal; or leak coefficients: the result of
+\code{\link[=findInteractionChangedFeats]{findInteractionChangedFeats()}} (\code{method = "edgeicg"}) on the same
+cells and cell types, so both analyses remove the same leak, an
+\code{lrmap_leak()} table or an edgeicg fit. The coefficients removed are
+kept in the fit (\code{\link[=plotLRmapLeak]{plotLRmapLeak()}}).}
+\item{\code{use_polygons}}{logical (default \code{TRUE}). Take the touching cells
+of the leak model from the cell polygons when the spatial unit has
+them, as \code{\link[=findInteractionChangedFeats]{findInteractionChangedFeats()}} does; otherwise (and without
+polygons) from the \code{k} nearest cells.}
 \item{\code{leak_pool}}{how pairs of cell types with little contact get their
 leak: \code{"median"} (default), \code{"q1"} or \code{"none"} (see
 \code{lrmap::lrmap_leak()}).}
@@ -52,10 +61,15 @@ result: \code{"type"} (default; beyond the co-location of the two cell
 types), \code{"shuffle"} (within-type shuffle) or \code{"colocation"} (includes
 the co-location of the two cell types). All are kept as columns.}
 \item{\code{threads}}{threads for the Rust kernels of \pkg{lrmaprs} when
-installed (default 1).}
+installed (default: \code{GiottoUtils::determine_cores()}, the session's
+cores).}
 \item{other}{passed to \code{lrmap::lrmap()}, e.g. \code{k}, \code{sigma_p}, \code{sigma_n}
-(scale definitions), \code{B}, \code{min_shift}, \code{min_det}, \code{min_cells},
-\code{same_type}, \code{seed}.}
+(scale definitions), \code{B}, \code{max_shifts} (shifts every test gets, and
+the most a test near the smallest possible p can get; 200 and
+1000), \code{tail}, \code{min_blocks}
+(a paracrine or niche scale is skipped, with a warning, on a section
+too small for a valid shift null), \code{min_shift}, \code{min_det},
+\code{min_cells}, \code{same_type}, \code{seed}.}
 }
 }
 \examples{
