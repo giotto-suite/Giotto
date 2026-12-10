@@ -114,7 +114,7 @@ test_that("runLocalAutoCor() stores both values and spatialAutoCorLocal() routes
     lm <- getExpression(g2, values = "local_moran", output = "matrix")
     expect_identical(rownames(lm), feats)
     expect_identical(colnames(lm), spatIDs(g))
-    expect_true("local_moran_z" %in% list_expression(g2)$name)
+    expect_true("local_moran_z" %in% objManifest(g2, slots = "expression", output = "data.table")$name)
 
     if (requireNamespace("GiottoConnect", quietly = TRUE)) {
         chk <- GiottoConnect::checkGiottoMethod(g, g2, slots = "expression",
@@ -131,7 +131,7 @@ test_that("runLocalAutoCor() stores both values and spatialAutoCorLocal() routes
     g3 <- runLocalAutoCor(g, method = "gi*", feats = feats,
         spatial_network_name = "Delaunay_network", verbose = FALSE)
     expect_true(all(c("local_gistar", "local_gistar_z") %in%
-        list_expression(g3)$name))
+        objManifest(g3, slots = "expression", output = "data.table")$name))
     for (m in c("gi", "gi*", "mean")) {
         leg <- spatialAutoCorLocal(g, feats = feats, method = m,
             spatial_network_to_use = "Delaunay_network",

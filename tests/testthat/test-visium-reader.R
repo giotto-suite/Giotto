@@ -54,10 +54,10 @@ test_that("create_gobject builds spots, metadata, image and polygons", {
     cm <- pDataDT(g)
     expect_identical(cm$cell_ID, spatIDs(g))
     expect_true(all(c("in_tissue", "array_row", "array_col") %in% names(cm)))
-    expect_identical(list_spatial_info_names(g), "cell")
+    expect_identical(objManifest(g, slots = "spatial_info", output = "data.table")$name, "cell")
     expect_length(getPolygonInfo(g, name = "cell", return_giottoPolygon = FALSE),
         16L)
-    expect_identical(list_images_names(g), "image")
+    expect_identical(objManifest(g, slots = "images", output = "data.table")$name, "image")
     # spots two array columns apart are 100 px apart in the fixture
     expect_equal(instructions(g, "micron_scale"), 1)
     pe <- terra::ext(getPolygonInfo(g, name = "cell",
@@ -107,8 +107,8 @@ test_that("createGiottoVisiumObject matches the reader in both modes", {
         h5_json_scalefactors_path = file.path(sdir, "scalefactors_json.json"),
         verbose = FALSE))
     expect_equal(.counts(g_h5), .counts(g_rd))
-    expect_length(list_images_names(g_h5), 0L)
-    expect_identical(list_spatial_info_names(g_h5), "cell")
+    expect_length(objManifest(g_h5, slots = "images", output = "data.table")$name, 0L)
+    expect_identical(objManifest(g_h5, slots = "spatial_info", output = "data.table")$name, "cell")
 })
 
 test_that("backend = returns the GiottoDisk reader", {
@@ -147,7 +147,7 @@ test_that("scalefactors with extra entries and oddly named images load", {
 test_that("addVisiumPolygons uses the object's micron scale", {
     g <- .q(importVisium(.fx$root)$create_gobject(load_polygons = FALSE,
         load_image = FALSE, verbose = FALSE))
-    expect_length(list_spatial_info_names(g), 0L)
+    expect_length(objManifest(g, slots = "spatial_info", output = "data.table")$name, 0L)
     g <- .q(addVisiumPolygons(g))
     p <- getPolygonInfo(g, name = "cell", return_giottoPolygon = FALSE)
     e <- terra::ext(p[1])

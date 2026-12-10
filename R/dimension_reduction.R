@@ -2276,9 +2276,10 @@ plotDimCovariateCor <- function(gobject,
     }
 
     if (is.null(dim_reduction_name)) {
-        avail <- list_dim_reductions(gobject, spat_unit = spat_unit,
-                                     feat_type = feat_type)
-        avail <- avail[avail$dim_type == dim_reduction_to_use, ]
+        avail <- objManifest(gobject, slots = "dimension_reduction",
+                             spat_unit = spat_unit, feat_type = feat_type,
+                             reduction_method = dim_reduction_to_use,
+                             output = "data.table")
         if (!nrow(avail)) {
             stop(fname, " no '", dim_reduction_to_use, "' reduction for [",
                  spat_unit, "][", feat_type, "]", call. = FALSE)
@@ -4029,13 +4030,14 @@ runGiottoHarmony <- function(gobject,
 
     # return giotto object or harmony results
     if (isTRUE(return_gobject)) {
-        harmony_names <- list_dim_reductions_names(
-            gobject = gobject,
-            data_type = reduction,
+        harmony_names <- objManifest(gobject,
+            slots = "dimension_reduction",
+            reduction = reduction,
             spat_unit = spat_unit,
             feat_type = feat_type,
-            dim_type = "harmony"
-        )
+            reduction_method = "harmony",
+            output = "data.table"
+        )$name
 
         if (name %in% harmony_names) {
             cat(
@@ -4246,12 +4248,12 @@ runIterativeLSI <- function(
     mini_g <- giotto(instructions = instrs)
     mini_g <- setExpression(mini_g, sub_mat_exprobj, spat_unit = "cell", feat_type = feat_type)
     vmsg(.v = verbose, "Normalizing sub-matrix with TF-IDF")
-    mini_g <- processExpression(mini_g, 
-                                spat_unit = spat_unit, 
-                                feat_type = feat_type, 
-                                expression_values = "raw", 
-                                name = "normalized",
-                                normParam("tf-idf", sub_method = lsi_method, scale_factor = scale_to))
+    mini_g <- processData(mini_g,
+                          normParam("tf-idf", sub_method = lsi_method, scale_factor = scale_to),
+                          key = gkey(slot = "expression", name = "raw"),
+                          spat_unit = spat_unit,
+                          feat_type = feat_type,
+                          name = "normalized")
     tfidf <- getExpression(
       mini_g, 
       spat_unit = "cell", 
@@ -4305,11 +4307,11 @@ runIterativeLSI <- function(
       feat_type = feat_type
     )
     projected_g <- setExpression(projected_g, full_mat_exprobj, spat_unit = "cell", feat_type = feat_type)
-    projected_g <- processExpression(projected_g, 
-                                     spat_unit = spat_unit, 
-                                     feat_type = feat_type, 
-                                     expression_values = "raw", 
-                                     normParam("tf-idf", sub_method = lsi_method, scale_factor = scale_to))
+    projected_g <- processData(projected_g,
+                               normParam("tf-idf", sub_method = lsi_method, scale_factor = scale_to),
+                               key = gkey(slot = "expression", name = "raw"),
+                               spat_unit = spat_unit,
+                               feat_type = feat_type)
     tfidf_full <- getExpression(
       projected_g, 
       spat_unit = "cell", 
@@ -4449,8 +4451,9 @@ runIterativeLSI <- function(
     }
 
     nets <- tryCatch(
-        GiottoClass::list_nearest_networks(gobject, spat_unit = spat_unit,
-            feat_type = feat_type),
+        GiottoClass::objManifest(gobject, slots = "nn_network",
+            spat_unit = spat_unit, feat_type = feat_type,
+            output = "data.table"),
         error = function(e) NULL
     )
     if (is.null(nets) || !nrow(nets) ||

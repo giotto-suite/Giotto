@@ -1,6 +1,60 @@
-# Giotto 4.3.10 (in development)
+# Giotto 4.3.11 (in development)
 
-Requires GiottoClass 0.8.5.
+Requires GiottoClass 0.8.9 (with the Param family classes).
+
+## breaking changes
+- HMRF's input defaults to the stored PCA in `runHMRF()`,
+  `findSpatialDomains(method = "hmrf")` and the new `param =` route: genes
+  are used only when `feats_to_use` is given, an enrichment only with
+  `spat_enr_name`, and two inputs at once stop. Before, `runHMRF()` without
+  an input fit all genes and `findSpatialDomains()` stopped. `hmrfParam()`'s
+  `zscore` now defaults to `NULL`: chosen from the input as `runHMRF()` did
+  (`"feature"` for PCs, `"none"` for NMF), `"cell"` on a plain matrix.
+- `analyzeData(<giotto>, <spatAutoCorParam>)` always returns the result
+  table; its `return_gobject` argument is removed. Use `spatialAutoCor()`,
+  which writes the results to the feature metadata as before.
+
+## changes
+- `spatCellCellcom(param = )` stops with a clear message for an engine
+  that has no `giotto` method (such as CellChat, which runs through
+  `runCellChat()` in GiottoConnect).
+- The virtual `markersParam` and `cccParam` family classes are now defined
+  in GiottoClass too. The `giotto` method of `analyzeData()` for
+  cell-cell communication is set on `lrmapCccParam`, the lrmap engine,
+  rather than on the family.
+- `findSpatialDomains()` takes `param =`: an engine of the spatial domain
+  family (`GiottoClass::spatialDomainParam`), also from other packages:
+  `hmrfParam()` or `GiottoConnect::bayesspaceParam()`. `hmrfParam` extends
+  this family instead of `bluster::BlusterParam`, whose methods cluster the
+  rows of a matrix without the spatial context; k-means or Leiden run through
+  `clusterData()` and `doLeidenCluster()`. `clusterData()` has a `giotto`
+  method for `hmrfParam` that reads its input and spatial network, shared
+  with `runHMRF()`.
+- `runHMRF()` and `findSpatialDomains()` gain `return_gobject` (default
+  `TRUE`), like the other wrappers: `FALSE` returns the domains (for
+  `runHMRF()`, one table per setting) without writing them.
+- The `param =` routes of `spatialAutoCor()`, `findSpatialDomains()` and
+  `spatCellCellcom()` share their checks: the engine must belong to the
+  command's family and have a method for a `giotto` object, and inputs
+  given to the command that the engine's method does not take are named
+  as ignored.
+- `spatialAutoCor()` records its step and Param in the history when it
+  writes to the object, so engines' citations show in `objCitations()`.
+  `analyzeData(<giotto>, <spatAutoCorParam>)` stops when given
+  `return_gobject`, pointing to `spatialAutoCor()`.
+- `spatialAutoCor()` takes `param =`: any engine of the spatial
+  autocorrelation family, also from other packages
+  (`spatialAutoCor(g, param = GiottoConnect::nnsvgParam())`). Its
+  `expression_values` default is now `NULL`, which means `"normalized"` for
+  `method` (as before) and the engine's own default for `param`.
+- The virtual `spatAutoCorParam` family class is now defined in GiottoClass,
+  so other packages can add engines to it. `moranParam`, `gearyParam` and
+  `binSpectParam` stay here and work as before; their `analyzeData()`
+  methods are set on each engine rather than on the family.
+
+# Giotto 4.3.10
+
+Requires GiottoClass 0.8.7.
 
 ## breaking changes
 - The ONTraC v1 functions are removed: `installGiottoONTraCEnvironment()`,
@@ -126,6 +180,14 @@ Requires GiottoClass 0.8.5.
   `processExpression()`, and the thresholds used are returned as attribute
   `"thresholds"`. `thresholdParam("minmax", quantile = c(NA, 0.9999))`
   clamps each feature at its own quantiles (winsorising).
+- `calculateClusterTree()` gains `scale_feats =`. `TRUE` z-scores each feature
+  over the cells before the cluster means are correlated, so every feature
+  counts equally rather than in proportion to its expression: the tree of
+  feature-scaled values, computed from the per-cluster sums and sums of squares,
+  so it works for disk-backed expression, which `normalizeGiotto()` does not
+  scale. On a fetal liver Xenium section, the scaled tree with average linkage
+  matched lineages curated from markers far better (adjusted Rand index 0.88 at
+  10 groups) than the unscaled tree with any linkage (0.41-0.61). Default `FALSE`.
 - NMF is a Param family on `reduceData()`, like PCA: `nmfParam(method =
   c("auto", "rcppml", "als"))`. `"als"` (alternating least squares with
   RcppML's solvers) runs on in-memory matrices and is streamed over
@@ -308,6 +370,12 @@ Requires GiottoClass 0.8.5.
   (GiottoClass `imageOutputDir()`), one folder per image (a VRT's tiles
   beside it), registered there and kept by the next snapshot; images of other
   objects still go to `giotto.image_dir`.
+- `processData()` works on a `giotto` object: `key =` names its input,
+  the `raw` expression by default, and the result is set back.
+  `processExpression()` is deprecated in its favour.
+- `clusterData()` on an object takes `key =` naming what to cluster, the
+  same key `GiottoClass::getGiotto()` reads. Its name params, such as
+  `dim_reduction_name`, refine the key.
 - `findSpatialDomains(method = "hmrf")` fits the input it is given and
   stops with the steps when there is none, instead of falling back to the
   HVFs or all features. The recommended input is made beforehand: spatially
@@ -364,10 +432,18 @@ Requires GiottoClass 0.8.5.
 - `addStatistics(stats = c("area", "shape"), spat_unit = )` writes the
   polygon statistics to the cell metadata of `spat_unit` (and `feat_type`).
   They went to the default spatial unit, with that unit's cell IDs.
+- `importCosMx(micron = TRUE)` and `createGiottoCosMxObject(micron = TRUE)`
+  scale the polygons read from the CosMx polygon csv (`poly_pref = "csv"`) to
+  microns, and with them the cell centers. Only the transcripts, the images
+  and the mask polygons were scaled, so the csv polygons stayed in pixels.
 - `runPCA()` and `reduceData(<matrix>, pcaParam())` with scaling leave out
   features with zero variance, with a warning naming them. Scaling divided them
   by 0, which filled the matrix with NaN and failed the PCA or later steps
   (for example image embeddings with ReLU features that are 0 in every cell).
+- `createGiottoCosMxObject()` with RNA read only as transcripts
+  (`load_expression = FALSE, load_transcripts = TRUE`) and no protein kept
+  every polygon, including cells with no row in the RNA metadata. It now
+  keeps the RNA metadata's cells, as it does with protein.
 - `runNMF()` works on disk-backed (GiottoDisk) expression: the selected
   features are read into memory before the factorization.
 - Giotto installs from source on Windows again. A leftover configure script

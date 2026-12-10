@@ -1,6 +1,6 @@
 Package: Giotto
 Title: Spatial Single-Cell Transcriptomics Toolbox
-Version: 4.3.10
+Version: 4.3.11
 Authors@R: c(
 	person("Ruben", "Dries", email = "rubendries@gmail.com",
 		 role = c("aut", "cre"), comment = c(ORCID = "0000-0001-7650-7754")),
@@ -27,7 +27,7 @@ BugReports: https://github.com/giotto-suite/Giotto/issues
 Depends:
     R (>= 4.4.1),
     methods,
-    GiottoClass (>= 0.8.5)
+    GiottoClass (>= 0.8.9)
 Imports:
     BiocParallel,
     BiocSingular,
@@ -130,7 +130,6 @@ Collate:
     'cell_segmentation.R'
     'package_imports.R'
     'normalize.R'
-    'nucleus-deconv.R'
     'clustering.R'
     'convenience_atera.R'
     'convenience_cosmx.R'
@@ -156,18 +155,19 @@ Collate:
     'hmrf.R'
     'icf-param.R'
     'icf-visuals.R'
-    'suite_reexports.R'
-    'imagefeat-param.R'
+    'image-features.R'
     'image-process-param.R'
     'image-tiles-export.R'
-    'image-features.R'
+    'suite_reexports.R'
     'image_registration.R'
+    'imagefeat-param.R'
     'interactivity.R'
     'kriging.R'
     'misty.R'
     'pca-param.R'
     'neighborhood-pca.R'
     'nmf-param.R'
+    'nucleus-deconv.R'
     'poly_influence.R'
     'spatautocor-stats.R'
     'spatautocor-param.R'
@@ -190,4 +190,4 @@ Collate:
 biocViews: Software, Technology, Spatial, SingleCell, Transcriptomics
 VignetteBuilder: knitr
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.1

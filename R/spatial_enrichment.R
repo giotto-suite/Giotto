@@ -1856,10 +1856,9 @@ runDWLSDeconv <- function(
         return(enrObj)
     }
 
-    spenr_names <- list_spatial_enrichments_names(gobject,
-        spat_unit = spat_unit,
-        feat_type = feat_type
-    )
+    spenr_names <- objManifest(gobject, slots = "spatial_enrichment",
+        spat_unit = spat_unit, feat_type = feat_type,
+        output = "data.table")$name
     if (name %in% spenr_names) {
         cat(name, " has already been used, will be overwritten")
     }

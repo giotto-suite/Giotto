@@ -150,7 +150,10 @@
     # Check to make sure that image_unreg finds an existing image in each
     # gobject to be registered
     imgPresent <- function(gobject, image, img_type) {
-        image %in% list_images_names(gobject = gobject, img_type = img_type)
+        imgs <- objManifest(gobject, slots = "images", output = "data.table")
+        cls <- switch(img_type, image = "giottoImage",
+            largeImage = c("giottoLargeImage", "giottoAffineImage"))
+        image %in% imgs$name[imgs$class %in% cls]
     }
 
     if (!is.null(image_unreg)) img_type <- "image" # TODO needs reworking

@@ -57,17 +57,14 @@
 #'     `same_type`, `seed`.}
 #' }
 #' @md
-#' @returns a [cccParam-class]-inheriting object
+#' @returns a [GiottoClass::cccParam-class]-inheriting object
 #' @examples
 #' p <- cccParam("lrmap", sigma_p = 40, threads = 2)
 #' p$sigma_p
 #' @seealso [spatCellCellcom()], [analyze_param]
 NULL
 
-#' @rdname ccc_param
-#' @exportClass cccParam
-setClass("cccParam", contains = c("VIRTUAL", "analyzeParam"))
-
+# cccParam, the family class, is defined in GiottoClass
 #' @rdname ccc_param
 #' @exportClass lrmapCccParam
 setClass("lrmapCccParam", contains = "cccParam")
@@ -161,14 +158,15 @@ setMethod("analyzeData",
     }
 )
 
-# analyzeData(<giotto>, cccParam) ####
-# Dispatches on the VIRTUAL class, so it serves every engine. Owns everything
-# gobject-shaped: defaults, metadata, alignment by cell ID.
+# analyzeData(<giotto>, lrmapCccParam) ####
+# Reads the inputs and turns lrmap's fit into the table. It is set on the
+# lrmap engine, not the family, because the post-processing is lrmap's: an
+# engine another package adds to cccParam brings its own giotto method.
 #' @rdname ccc_lrmap
 #' @param spat_unit,feat_type spatial unit and feature type
 #' @param cluster_column cell metadata column holding cell type labels
 setMethod("analyzeData",
-    signature(x = "giotto", param = "cccParam"),
+    signature(x = "giotto", param = "lrmapCccParam"),
     function(x, param, spat_unit = NULL, feat_type = NULL,
     cluster_column = NULL, lr = NULL, ...) {
         spat_unit <- set_default_spat_unit(gobject = x, spat_unit = spat_unit)

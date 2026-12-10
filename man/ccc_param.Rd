@@ -3,7 +3,6 @@
 \docType{class}
 \name{ccc_param}
 \alias{ccc_param}
-\alias{cccParam-class}
 \alias{lrmapCccParam-class}
 \alias{cccParam}
 \title{Cell-cell communication params}
@@ -16,7 +15,7 @@ cccParam(method = "lrmap", ...)
 \item{...}{method-specific parameters; see Details.}
 }
 \value{
-a \link[=cccParam-class]{cccParam}-inheriting object
+a \link[GiottoClass:cccParam-class]{GiottoClass::cccParam}-inheriting object
 }
 \description{
 Parameter objects for ligand-receptor co-location through \code{\link[=analyzeData]{analyzeData()}}.

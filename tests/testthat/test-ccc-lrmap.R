@@ -143,3 +143,13 @@ test_that("method = 'classic' still runs the original test", {
     expect_true(all(c("LR_comb", "LR_cell_comb", "PI") %in% colnames(res)))
     expect_false("scale" %in% colnames(res))
 })
+
+test_that("spatCellCellcom(param = ) stops for an engine without a giotto method", {
+    skip_if_not_installed("lrmap")
+    setClass("noGiottoCccParam", contains = "cccParam", where = globalenv())
+    on.exit(removeClass("noGiottoCccParam", where = globalenv()), add = TRUE)
+    g <- .ccc_sim_giotto()$g
+    expect_error(spatCellCellcom(g, cluster_column = "ct",
+        param = new("noGiottoCccParam"), feat_set_1 = "a", feat_set_2 = "b"),
+        "has no analyzeData\\(\\) method for a giotto object")
+})

@@ -14,11 +14,11 @@ test_that("expression is normalized", {
     g <- setExpression(g, NULL, spat_unit = "cell", feat_type = "rna", name = "normalized", verbose = FALSE)
     g <- setExpression(g, NULL, spat_unit = "cell", feat_type = "rna", name = "scaled", verbose = FALSE)
 
-    expect_false(any(c("normalized", "scaled") %in% list_expression(g)$name))
+    expect_false(any(c("normalized", "scaled") %in% objManifest(g, slots = "expression", output = "data.table")$name))
 
     g <- normalizeGiotto(g, verbose = FALSE)
 
-    expect_true(any(c("normalized", "scaled") %in% list_expression(g)$name))
+    expect_true(any(c("normalized", "scaled") %in% objManifest(g, slots = "expression", output = "data.table")$name))
 })
 
 

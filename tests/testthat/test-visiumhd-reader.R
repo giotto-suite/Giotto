@@ -110,6 +110,7 @@ test_that("a bin directory without tissue images loads without an image", {
         g <- suppressMessages(rd$create_gobject(verbose = FALSE)),
         "no tissue_hires_image.png found"
     )
-    expect_length(list_images_names(g, img_type = "largeImage"), 0L)
+    imgs <- objManifest(g, slots = "images", output = "data.table")
+    expect_false(any(imgs$class != "giottoImage"))
     expect_setequal(spatIDs(g), .fx$grid[, unique(bc8)])
 })

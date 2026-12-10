@@ -443,7 +443,8 @@ runLocalAutoCor <- function(gobject, method = c("moran", "gi", "gi*"),
     feats <- .local_autocor_feats(gobject, spat_unit, feat_type, feats, expr)
 
     if (is.null(spatial_network_name) &&
-        !length(list_spatial_networks_names(gobject, spat_unit = spat_unit))) {
+        !nrow(objManifest(gobject, slots = "spatial_network",
+            spat_unit = spat_unit, output = "data.table"))) {
         vmsg(.v = verbose, "no spatial network: creating a Delaunay network")
         gobject <- createSpatialNetwork(gobject, spat_unit = spat_unit,
             method = "Delaunay", verbose = FALSE)

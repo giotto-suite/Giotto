@@ -10,7 +10,7 @@ NULL
 #
 # Dispatching on ANY means whatever backend implements the two blocks -- a
 # matrix, a GiottoDisk store -- gets every statistic, with no method of its
-# own. The giotto method only resolves inputs and writes results back.
+# own. The giotto method only resolves inputs and returns the table.
 # ============================================================================
 
 #' @rdname spatAutoCorParam
@@ -25,27 +25,33 @@ NULL
 #' @returns `analyzeData()`: a `data.table` with one row per feature, ordered
 #'   by decreasing `z`: `feats`, `statistic`, `expected`, `variance`, `z`,
 #'   `p.value`, `adj.p.value`; binSpect adds `n_on` (cells called on) and
-#'   `odds_ratio` (of the 2x2 table of edge types). With
-#'   `return_gobject = TRUE`, the `giotto` object with `<method>.z`,
-#'   `<method>.p` and `<method>.padj` added to the feature metadata, plus
-#'   `binSpect.pval` (the adjusted p-value) for binSpect.
+#'   `odds_ratio` (of the 2x2 table of edge types). On a `giotto` object it
+#'   returns the same table; [spatialAutoCor()] writes it to the feature
+#'   metadata.
 #' @export
 setMethod("analyzeData",
-    signature(x = "ANY", param = "spatAutoCorParam"),
+    signature(x = "ANY", param = "moranParam"),
     function(x, param, ..., network, groups = NULL) {
-        covariate <- identical(param$null, "covariate")
-        if (covariate && is.null(groups)) {
-            stop("[spatial autocorrelation] null = \"covariate\" needs ",
-                "`groups`, one per cell.", call. = FALSE)
-        }
-        if (is(param, "binSpectParam")) {
-            x <- processData(x, thresholdParam("binarize",
-                threshold = param$bin_method,
-                percentage_rank = param$percentage_rank))
-        }
-        st <- analyzeData(x, edgeStatsParam(weighted = isTRUE(param$weighted)),
-            network = network, groups = if (covariate) groups)
-        .spat_autocor_finish(param, st)
+        .spat_autocor_any(x, param, network = network, groups = groups)
+    }
+)
+
+# The same method for the other two engines. The methods sit on the engines,
+# not on the spatAutoCorParam family, so an engine another package adds to the
+# family never inherits Giotto's arithmetic.
+#' @rdname spatAutoCorParam
+#' @export
+setMethod("analyzeData", signature(x = "ANY", param = "gearyParam"),
+    function(x, param, ..., network, groups = NULL) {
+        .spat_autocor_any(x, param, network = network, groups = groups)
+    }
+)
+
+#' @rdname spatAutoCorParam
+#' @export
+setMethod("analyzeData", signature(x = "ANY", param = "binSpectParam"),
+    function(x, param, ..., network, groups = NULL) {
+        .spat_autocor_any(x, param, network = network, groups = groups)
     }
 )
 
@@ -56,48 +62,111 @@ setMethod("analyzeData",
 #' @param feats optional feature IDs to test; `NULL` tests every feature.
 #'   Each feature's statistic does not depend on the others, but the p-value
 #'   adjustment counts only the features tested.
-#' @param return_gobject logical. Return the `giotto` object with the results
-#'   in its feature metadata instead of the result table.
 #' @export
 setMethod("analyzeData",
-    signature(x = "giotto", param = "spatAutoCorParam"),
+    signature(x = "giotto", param = "moranParam"),
     function(x, param, ...,
     spat_unit = NULL, feat_type = NULL,
     expression_values = "normalized",
     spatial_network_name = "Delaunay_network",
-    feats = NULL,
-    return_gobject = FALSE) {
-        spat_unit <- set_default_spat_unit(gobject = x, spat_unit = spat_unit)
-        feat_type <- set_default_feat_type(
-            gobject = x, spat_unit = spat_unit, feat_type = feat_type
-        )
-        expr <- getExpression(x,
-            values = expression_values, spat_unit = spat_unit,
-            feat_type = feat_type, output = "exprObj"
-        )[]
-        net <- getSpatialNetwork(x,
-            spat_unit = spat_unit, name = spatial_network_name,
-            output = "spatialNetworkObj", verbose = FALSE
-        )[]
-        groups <- if (identical(param$null, "covariate")) {
-            .spat_autocor_groups(x, param, spat_unit, feat_type)
-        }
-        expr <- .spat_autocor_feats(expr, feats)
-        res <- analyzeData(expr, param, network = net, groups = groups)
-        if (!isTRUE(return_gobject)) return(res)
-
-        prefix <- param$method
-        meta <- data.table::data.table(feats = res$feats, z = res$z,
-            p = res$p.value, padj = res$adj.p.value)
-        data.table::setnames(meta, c("z", "p", "padj"),
-            paste0(prefix, c(".z", ".p", ".padj")))
-        if (is(param, "binSpectParam")) meta[, "binSpect.pval" := res$adj.p.value]
-        addFeatMetadata(x,
-            spat_unit = spat_unit, feat_type = feat_type,
-            new_metadata = meta, by_column = TRUE, column_feat_ID = "feats"
-        )
+    feats = NULL) {
+        .spat_autocor_giotto(x, param, ..., spat_unit = spat_unit,
+            feat_type = feat_type, expression_values = expression_values,
+            spatial_network_name = spatial_network_name, feats = feats)
     }
 )
+
+#' @rdname spatAutoCorParam
+#' @export
+setMethod("analyzeData", signature(x = "giotto", param = "gearyParam"),
+    function(x, param, ...,
+    spat_unit = NULL, feat_type = NULL,
+    expression_values = "normalized",
+    spatial_network_name = "Delaunay_network",
+    feats = NULL) {
+        .spat_autocor_giotto(x, param, ..., spat_unit = spat_unit,
+            feat_type = feat_type, expression_values = expression_values,
+            spatial_network_name = spatial_network_name, feats = feats)
+    }
+)
+
+#' @rdname spatAutoCorParam
+#' @export
+setMethod("analyzeData", signature(x = "giotto", param = "binSpectParam"),
+    function(x, param, ...,
+    spat_unit = NULL, feat_type = NULL,
+    expression_values = "normalized",
+    spatial_network_name = "Delaunay_network",
+    feats = NULL) {
+        .spat_autocor_giotto(x, param, ..., spat_unit = spat_unit,
+            feat_type = feat_type, expression_values = expression_values,
+            spatial_network_name = spatial_network_name, feats = feats)
+    }
+)
+
+# The engine-level and giotto-level bodies, shared by the three engines.
+.spat_autocor_any <- function(x, param, ..., network, groups = NULL) {
+    covariate <- identical(param$null, "covariate")
+    if (covariate && is.null(groups)) {
+        stop("[spatial autocorrelation] null = \"covariate\" needs ",
+            "`groups`, one per cell.", call. = FALSE)
+    }
+    if (is(param, "binSpectParam")) {
+        x <- processData(x, thresholdParam("binarize",
+            threshold = param$bin_method,
+            percentage_rank = param$percentage_rank))
+    }
+    st <- analyzeData(x, edgeStatsParam(weighted = isTRUE(param$weighted)),
+        network = network, groups = if (covariate) groups)
+    .spat_autocor_finish(param, st)
+}
+
+.spat_autocor_giotto <- function(x, param, ...,
+    spat_unit = NULL, feat_type = NULL,
+    expression_values = "normalized",
+    spatial_network_name = "Delaunay_network",
+    feats = NULL) {
+    if ("return_gobject" %in% ...names()) {
+        stop("[analyzeData] on a giotto object the method returns the table; ",
+            "use spatialAutoCor() to write it to the object.", call. = FALSE)
+    }
+    spat_unit <- set_default_spat_unit(gobject = x, spat_unit = spat_unit)
+    feat_type <- set_default_feat_type(
+        gobject = x, spat_unit = spat_unit, feat_type = feat_type
+    )
+    expr <- getExpression(x,
+        values = expression_values, spat_unit = spat_unit,
+        feat_type = feat_type, output = "exprObj"
+    )[]
+    net <- getSpatialNetwork(x,
+        spat_unit = spat_unit, name = spatial_network_name,
+        output = "spatialNetworkObj", verbose = FALSE
+    )[]
+    groups <- if (identical(param$null, "covariate")) {
+        .spat_autocor_groups(x, param, spat_unit, feat_type)
+    }
+    expr <- .spat_autocor_feats(expr, feats)
+    analyzeData(expr, param, network = net, groups = groups)
+}
+
+# Write a spatAutoCor result table into the feature metadata as
+# `<prefix>.z` (when the engine reports z), `<prefix>.p` and `<prefix>.padj`,
+# plus `binSpect.pval` for binSpect. The prefix is the method name of Giotto's
+# engines, or the class name without "Param" for an engine from another
+# package (`nnsvg`). Used by the wrappers; the verb methods only return the
+# table, with at least the family's columns.
+.spat_autocor_store <- function(gobject, res, param, spat_unit, feat_type) {
+    prefix <- param$method %null% sub("Param$", "", class(param)[[1L]])
+    meta <- data.table::data.table(feats = res$feats)
+    if ("z" %in% names(res)) meta[, (paste0(prefix, ".z")) := res$z]
+    meta[, (paste0(prefix, ".p")) := res$p.value]
+    meta[, (paste0(prefix, ".padj")) := res$adj.p.value]
+    if (is(param, "binSpectParam")) meta[, "binSpect.pval" := res$adj.p.value]
+    addFeatMetadata(gobject,
+        spat_unit = spat_unit, feat_type = feat_type,
+        new_metadata = meta, by_column = TRUE, column_feat_ID = "feats"
+    )
+}
 
 # statistic for the param class, adjusted p-values, ordered by evidence
 .spat_autocor_finish <- function(param, st) {
@@ -158,16 +227,21 @@ setMethod("analyzeData",
             "build the kNN network and pass its spatial_network_name.",
             call. = FALSE)
     }
+    spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
+    feat_type <- set_default_feat_type(
+        gobject = gobject, spat_unit = spat_unit, feat_type = feat_type
+    )
     param <- spatAutoCorParam("binspect",
         bin_method = bin_method[1L],
         percentage_rank = percentage_rank,
         adjust_method = adjust_method)
-    analyzeData(gobject, param,
+    res <- analyzeData(gobject, param,
         spat_unit = spat_unit, feat_type = feat_type,
         expression_values = expression_values[1L],
         spatial_network_name = spatial_network_name,
-        feats = subset_feats,
-        return_gobject = return_gobject)
+        feats = subset_feats)
+    if (!isTRUE(return_gobject)) return(res)
+    .spat_autocor_store(gobject, res, param, spat_unit, feat_type)
 }
 
 # The rows of `expr` (a matrix or an expression store) for `feats`, in the
@@ -223,24 +297,39 @@ setMethod("analyzeData",
 #' @param gobject a `giotto` object
 #' @inheritParams spatAutoCorParam
 #' @param spat_unit,feat_type spatial unit and feature type
-#' @param expression_values expression values to use
+#' @param expression_values expression values to use. `NULL` (default) uses
+#'   `"normalized"` for `method`, and the engine's own default for `param`.
 #' @param spatial_network_name name of the spatial network to use
+#' @param param optional engine of the spatial autocorrelation family
+#'   ([GiottoClass::spatAutoCorParam-class]), from any package, for example
+#'   `GiottoConnect::nnsvgParam()`. When given, `method`, `null` and
+#'   `covariate` are not used and `...` goes to the engine.
 #' @param return_gobject logical. Add the results to the feature metadata
 #'   (`<method>.z`, `<method>.p`, `<method>.padj`, plus `binSpect.pval` for
 #'   binSpect) and return the `giotto` object; otherwise return the table.
+#'   For an engine from `param`, the prefix is its class name without
+#'   `Param` (`nnsvg.p`), and `.z` only when the engine reports `z`.
 #' @param ... further settings passed to [spatAutoCorParam()]: `weighted`,
 #'   `adjust_method`, `n_groups`, and for binSpect `bin_method` and
-#'   `percentage_rank`.
+#'   `percentage_rank`. With `param`, settings for the engine's input (for
+#'   nnSVG `spat_loc_name`, `covariates`).
 #' @returns the `giotto` object, or with `return_gobject = FALSE` a
 #'   `data.table` with one row per feature ordered by decreasing `z`:
 #'   `feats`, `statistic`, `expected`, `variance`, `z`, `p.value`,
-#'   `adj.p.value` (binSpect adds `n_on` and `odds_ratio`).
+#'   `adj.p.value` (binSpect adds `n_on` and `odds_ratio`). An engine from
+#'   `param` returns at least `feats`, `statistic`, `p.value` and
+#'   `adj.p.value`, plus its own columns.
 #' @seealso [spatAutoCorParam()], [binSpect()], and [spatialAutoCorGlobal()]
 #'   for a custom spatial weight matrix
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #' res <- spatialAutoCor(g, method = "moran", return_gobject = FALSE)
 #' g <- spatialAutoCor(g, method = "joincount", null = "covariate")
+#' \dontrun{
+#' # an engine from another package of the same family, such as
+#' # nnsvgParam() from GiottoConnect (library(GiottoConnect) first)
+#' g <- spatialAutoCor(g, param = nnsvgParam(), feats = head(featIDs(g), 50))
+#' }
 #' @export
 spatialAutoCor <- function(gobject,
     method = c("moran", "geary", "binspect", "joincount"),
@@ -248,17 +337,44 @@ spatialAutoCor <- function(gobject,
     covariate = "libsize",
     spat_unit = NULL,
     feat_type = NULL,
-    expression_values = "normalized",
+    expression_values = NULL,
     spatial_network_name = "Delaunay_network",
     feats = NULL,
+    param = NULL,
     return_gobject = TRUE,
     ...) {
-    param <- spatAutoCorParam(method = method, null = null,
-        covariate = covariate, ...)
-    analyzeData(gobject, param,
-        spat_unit = spat_unit, feat_type = feat_type,
-        expression_values = expression_values,
-        spatial_network_name = spatial_network_name,
-        feats = feats,
-        return_gobject = return_gobject)
+    spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
+    feat_type <- set_default_feat_type(
+        gobject = gobject, spat_unit = spat_unit, feat_type = feat_type
+    )
+    if (is.null(param)) {
+        param <- spatAutoCorParam(method = method, null = null,
+            covariate = covariate, ...)
+        res <- analyzeData(gobject, param,
+            spat_unit = spat_unit, feat_type = feat_type,
+            expression_values = expression_values %null% "normalized",
+            spatial_network_name = spatial_network_name,
+            feats = feats)
+    } else {
+        .param_route(param, "spatAutoCorParam", "analyzeData",
+            fn = "spatialAutoCor",
+            ignored = c("method", "null", "covariate")[
+                !c(missing(method), missing(null), missing(covariate))],
+            forwarded = c(
+                c("expression_values", "spatial_network_name", "feats")[
+                    c(!is.null(expression_values),
+                        !missing(spatial_network_name), !is.null(feats))],
+                names(list(...))))
+        args <- list(gobject, param, spat_unit = spat_unit,
+            feat_type = feat_type, spatial_network_name = spatial_network_name,
+            feats = feats, ...)
+        if (!is.null(expression_values)) {
+            args$expression_values <- expression_values
+        }
+        res <- do.call(analyzeData, args)
+    }
+    if (!isTRUE(return_gobject)) return(res)
+    gobject <- .spat_autocor_store(gobject, res, param, spat_unit, feat_type)
+    update_giotto_params(gobject, description = "_spatial_autocor",
+        attachments = list(param = param))
 }

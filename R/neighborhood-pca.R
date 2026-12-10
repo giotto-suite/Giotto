@@ -388,7 +388,8 @@ runNeighborhoodPCA <- function(
     locs <- as.matrix(sl[, c("sdimx", "sdimy")])
     rownames(locs) <- sl$cell_ID
 
-    have <- list_spatial_networks_names(gobject, spat_unit = spat_unit)
+    have <- objManifest(gobject, slots = "spatial_network",
+        spat_unit = spat_unit, output = "data.table")$name
     net_names <- spatial_network_name
     if (is.null(net_names) && length(have)) {
         net_names <- objName(getSpatialNetwork(gobject, spat_unit = spat_unit,
@@ -412,8 +413,9 @@ runNeighborhoodPCA <- function(
         }
     }
     checkmate::assert_character(net_names, min.len = 1L, max.len = 2L)
-    missing_nets <- setdiff(net_names,
-        list_spatial_networks_names(gobject, spat_unit = spat_unit))
+    missing_nets <- setdiff(net_names, objManifest(gobject,
+        slots = "spatial_network", spat_unit = spat_unit,
+        output = "data.table")$name)
     if (length(missing_nets)) {
         stop("[runNeighborhoodPCA] no spatial network named ",
             paste(missing_nets, collapse = ", "), call. = FALSE)
