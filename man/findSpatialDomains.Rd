@@ -19,7 +19,9 @@ findSpatialDomains(
   resolution = 0.8,
   k_neighbors = 30L,
   seed = 1234L,
+  param = NULL,
   name = "spatial_domain",
+  return_gobject = TRUE,
   ...
 )
 }
@@ -36,7 +38,7 @@ metadata column such as \code{"hvf"}; \code{NULL} (default) uses \code{"hvf"} fo
 
 \item{dim_reduction_to_use, dim_reduction_name}{\code{"hmrf"}: the stored
 dimension reduction to fit, e.g. \code{"nmf"} and the name given to
-\code{\link[=runNMF]{runNMF()}}; more arguments of \code{\link[=runHMRF]{runHMRF()}}, e.g. \code{dimensions_to_use}, go
+\code{\link[=runNMF]{runNMF()}}; with no input given, the stored \code{"pca"}; more arguments of \code{\link[=runHMRF]{runHMRF()}}, e.g. \code{dimensions_to_use}, go
 through \code{...}}
 
 \item{spat_enr_name}{\code{"hmrf"} only: a spatial enrichment to fit instead
@@ -55,13 +57,28 @@ of expression, such as the module scores of \code{\link[=spatialCoexpression]{sp
 
 \item{seed}{Leiden seed (\code{"banksy"})}
 
+\item{param}{optional engine of the spatial domain family
+(\link[GiottoClass:spatialDomainParam-class]{GiottoClass::spatialDomainParam}), from any package:
+\code{\link[=hmrfParam]{hmrfParam()}} or \code{GiottoConnect::bayesspaceParam()}. When given,
+\code{method}, \code{k}, \code{beta}, \code{lambda}, \code{resolution}, \code{k_neighbors} and \code{seed}
+are not used: the Param holds the settings. The input is
+\code{dim_reduction_to_use} / \code{dim_reduction_name}, \code{spat_enr_name} or
+\code{feats_to_use}, and \code{...} goes to the engine's \code{clusterData()} method.
+Clustering without the spatial context (k-means, Leiden) runs through
+\code{\link[=clusterData]{clusterData()}} or \code{\link[=doLeidenCluster]{doLeidenCluster()}}.}
+
 \item{name}{name of the cell metadata column with the domains}
+
+\item{return_gobject}{logical. Add the domains to the cell metadata and
+return the object (default); otherwise return the domains.}
 
 \item{...}{passed to \code{\link[=runNeighborhoodPCA]{runNeighborhoodPCA()}} or \code{\link[=runHMRF]{runHMRF()}} (named
 arguments of \code{\link[=neighborhoodPCAParam]{neighborhoodPCAParam()}} or \code{\link[=hmrfParam]{hmrfParam()}})}
 }
 \value{
-The giotto object with the domains in cell metadata \code{name}.
+The giotto object with the domains in cell metadata \code{name}, or
+with \code{return_gobject = FALSE} a \code{data.table} with \code{cell_ID} and
+\code{cluster}.
 }
 \description{
 One command for spatial domains, with two native methods:

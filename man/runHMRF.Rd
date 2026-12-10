@@ -26,6 +26,7 @@ runHMRF(
   label_tol = 1e-04,
   n_icm = 10L,
   name = "hmrf",
+  return_gobject = TRUE,
   verbose = NULL
 )
 }
@@ -36,12 +37,14 @@ runHMRF(
 
 \item{expression_values}{expression values (default \code{"scaled"})}
 
-\item{feats_to_use}{features: a character vector (e.g. spatial genes from
-\code{\link[=binSpect]{binSpect()}}) or the name of a logical feature metadata column such as
-\code{"hvf"}; ignored with \code{dim_reduction_to_use} or \code{spat_enr_name}}
+\item{feats_to_use}{genes to fit instead of a dimension reduction: a
+character vector (e.g. spatial genes from \code{\link[=binSpect]{binSpect()}}) or the name of a
+logical feature metadata column such as \code{"hvf"}. Give one input:
+\code{dim_reduction_to_use}, \code{spat_enr_name} or \code{feats_to_use}.}
 
 \item{dim_reduction_to_use}{reduction method of a stored dimension
-reduction to use instead of expression (e.g. \code{"nmf"} or \code{"pca"})}
+reduction to fit (e.g. \code{"nmf"}); \code{NULL} uses the stored \code{"pca"} when no
+other input is given}
 
 \item{dim_reduction_name}{its name; \code{NULL} uses \code{dim_reduction_to_use}}
 
@@ -66,12 +69,18 @@ dimension reduction such as NMF, \code{"feature"} with \code{spat_enr_name} and
 
 \item{name}{prefix of the results}
 
+\item{return_gobject}{logical. Add the results to the object and return
+it (default); otherwise return the results.}
+
 \item{verbose}{be verbose}
 }
 \value{
 The giotto object with the domains and probabilities. The
 spatial enrichment of each setting keeps its diagnostics in \code{misc}
-(see \code{\link[=hmrfSummary]{hmrfSummary()}}).
+(see \code{\link[=hmrfSummary]{hmrfSummary()}}). With \code{return_gobject = FALSE}, a list with one
+\code{data.table} (\code{cell_ID}, \code{cluster}) per setting, named
+\verb{<name>_k<k>_b<beta>}, as returned by \code{\link[=clusterData]{clusterData()}} with \code{\link[=hmrfParam]{hmrfParam()}}
+(attributes \code{prob}, \code{likelihood}, \code{iterations} and more).
 }
 \description{
 Finds spatial domains with the hidden Markov random field model of Zhu et

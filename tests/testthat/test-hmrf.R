@@ -139,7 +139,7 @@ test_that("runHMRF and findSpatialDomains fit a dimension reduction", {
     h <- g@parameters[[length(g@parameters)]]
     expect_equal(attr(h, "attachments")$param@param$zscore, "none")
     expect_error(runHMRF(g, dim_reduction_to_use = "nmf",
-        spat_enr_name = "x"), "either")
+        spat_enr_name = "x"), "give one input")
 })
 
 # an object without an "hvf" feature metadata column, like a gene panel
@@ -152,12 +152,31 @@ no_hvf_mini <- function() {
     createSpatialNetwork(g, method = "Delaunay", verbose = FALSE)
 }
 
-test_that("findSpatialDomains defaults to HMRF and asks for its input", {
+test_that("HMRF defaults to the stored PCA and asks for it when missing", {
+    skip_if_not_installed("spatialHMRF")
     skip_if_not_installed("GiottoData")
     expect_equal(eval(formals(findSpatialDomains)$method)[1], "hmrf")
     g <- no_hvf_mini()
     expect_error(findSpatialDomains(g, k = 3),
-        "HMRF needs an input.*spatialAutoCor.*runNMF\\(\\) or runPCA\\(\\)")
+        "uses a dimension reduction.*spatialAutoCor.*runNMF\\(\\) or runPCA\\(\\)")
+    expect_error(runHMRF(g, k = 3), "uses a dimension reduction")
+    expect_error(runHMRF(g, k = 3, dim_reduction_to_use = "pca",
+        feats_to_use = "hvf"), "give one input")
+})
+
+test_that("HMRF without an input fits the stored PCA, like asking for it", {
+    skip_if_not_installed("spatialHMRF")
+    skip_if_not_installed("GiottoData")
+    g <- GiottoData::loadGiottoMini("visium")
+    g1 <- findSpatialDomains(g, k = 4, nstart = 5, name = "dom")
+    g2 <- findSpatialDomains(g, dim_reduction_to_use = "pca", k = 4,
+        nstart = 5, name = "dom")
+    expect_equal(pDataDT(g1)$dom, pDataDT(g2)$dom)
+    # the param route resolves zscore from the input as the method route does
+    g3 <- findSpatialDomains(g, param = hmrfParam(k = 4, nstart = 5),
+        name = "dom")
+    expect_equal(pDataDT(g3)$dom, pDataDT(g1)$dom)
+    expect_null(hmrfParam()@param$zscore)
 })
 
 test_that("HMRF scales PCs per feature and leaves NMF factors as they are", {
@@ -199,4 +218,89 @@ test_that("findSpatialDomains names features it cannot find", {
         "'hvf' not a feature metadata column or a feature.*calculateHVF")
     expect_error(findSpatialDomains(g, method = "banksy",
         feats_to_use = c("Gfap", "notagene")), "'notagene'")
+})
+
+test_that("findSpatialDomains(param = ) runs a spatial domain engine", {
+    skip_if_not_installed("spatialHMRF")
+    skip_if_not_installed("GiottoData")
+    g <- GiottoData::loadGiottoMini("visium")
+    # HMRF: the param route equals the method route for the same settings
+    g1 <- findSpatialDomains(g, method = "hmrf", dim_reduction_to_use = "pca",
+        k = 4, nstart = 5, name = "dom")
+    p <- hmrfParam(k = 4, nstart = 5)
+    g2 <- findSpatialDomains(g, param = p, dim_reduction_to_use = "pca",
+        name = "dom")
+    expect_equal(pDataDT(g2)$dom, pDataDT(g1)$dom)
+    h <- g2@parameters[[length(g2@parameters)]]
+    expect_s4_class(attr(h, "attachments")$param, "hmrfParam")
+    expect_match(tail(names(g2@parameters), 1L), "_spatial_domains$")
+    # the entry holds findSpatialDomains' own arguments
+    expect_true("dim_reduction_to_use" %in% names(h))
+    expect_message(findSpatialDomains(g, method = "banksy", k = 3, param = p,
+        dim_reduction_to_use = "pca"), "ignoring `method`, `k`")
+    # only settings actually given are named; `method` is not, by default
+    expect_no_message(findSpatialDomains(g, param = p,
+        dim_reduction_to_use = "pca", name = "dom"), message = "ignoring")
+    # only the spatial domain family: clustering without the spatial context
+    # runs through clusterData()
+    expect_error(findSpatialDomains(g, param = pcaParam("irlba")),
+        "must be a spatialDomainParam engine")
+    expect_error(findSpatialDomains(g,
+        param = clusterParam("kmeans", centers = 3)),
+        "must be a spatialDomainParam engine")
+    # an engine without a giotto method runs through its own wrapper
+    setClass("noGiottoDomainParam", contains = "spatialDomainParam",
+        where = globalenv())
+    on.exit(removeClass("noGiottoDomainParam", where = globalenv()),
+        add = TRUE)
+    expect_error(findSpatialDomains(g, param = new("noGiottoDomainParam")),
+        "has no clusterData\\(\\) method for a giotto object")
+})
+
+test_that("HMRF wrappers return the results with return_gobject = FALSE", {
+    skip_if_not_installed("spatialHMRF")
+    skip_if_not_installed("GiottoData")
+    g <- GiottoData::loadGiottoMini("visium")
+    g1 <- findSpatialDomains(g, dim_reduction_to_use = "pca", k = 4,
+        nstart = 5, name = "dom")
+    r1 <- findSpatialDomains(g, dim_reduction_to_use = "pca", k = 4,
+        nstart = 5, name = "dom", return_gobject = FALSE)
+    expect_s3_class(r1, "data.table")
+    expect_equal(r1$cluster[match(pDataDT(g1)$cell_ID, r1$cell_ID)],
+        pDataDT(g1)$dom)
+    r2 <- findSpatialDomains(g, param = hmrfParam(k = 4, nstart = 5),
+        dim_reduction_to_use = "pca", return_gobject = FALSE)
+    expect_equal(r2$cluster, r1$cluster)
+    rh <- runHMRF(g, dim_reduction_to_use = "pca", k = 4, betas = c(0, 2),
+        nstart = 5, return_gobject = FALSE, verbose = FALSE)
+    expect_named(rh, c("hmrf_k4_b0", "hmrf_k4_b2"))
+    expect_true(!is.null(attr(rh[[2]], "prob")))
+    # nothing was written to the object
+    expect_false("hmrf_k4_b2" %in% names(pDataDT(g)))
+})
+
+test_that("findSpatialDomains(param = ) names inputs the engine does not take", {
+    skip_if_not_installed("GiottoData")
+    g <- GiottoData::loadGiottoMini("visium")
+    # an engine whose giotto method reads only a dimension reduction
+    setClass("toyDomainParam", contains = "spatialDomainParam",
+        where = globalenv())
+    setMethod("clusterData", signature("giotto", "toyDomainParam"),
+        function(x, param, spat_unit = NULL, feat_type = NULL,
+            dim_reduction_to_use = NULL, ...) {
+            ids <- spatIDs(x)
+            data.table::data.table(cell_ID = ids,
+                cluster = rep_len(1:2, length(ids)))
+        }, where = globalenv())
+    on.exit({
+        removeMethod("clusterData", signature("giotto", "toyDomainParam"),
+            where = globalenv())
+        removeClass("toyDomainParam", where = globalenv())
+    }, add = TRUE)
+    p <- new("toyDomainParam", param = list())
+    expect_message(findSpatialDomains(g, param = p,
+        feats_to_use = head(featIDs(g), 5), return_gobject = FALSE),
+        "toyDomainParam does not use `feats_to_use`; ignoring it")
+    expect_no_message(findSpatialDomains(g, param = p,
+        dim_reduction_to_use = "pca", return_gobject = FALSE))
 })

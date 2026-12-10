@@ -2,8 +2,12 @@
 % Please edit documentation in R/spatautocor-param.R, R/spatautocor-methods.R
 \name{spatAutoCorParam}
 \alias{spatAutoCorParam}
-\alias{analyzeData,ANY,spatAutoCorParam-method}
-\alias{analyzeData,giotto,spatAutoCorParam-method}
+\alias{analyzeData,ANY,moranParam-method}
+\alias{analyzeData,ANY,gearyParam-method}
+\alias{analyzeData,ANY,binSpectParam-method}
+\alias{analyzeData,giotto,moranParam-method}
+\alias{analyzeData,giotto,gearyParam-method}
+\alias{analyzeData,giotto,binSpectParam-method}
 \title{Spatial autocorrelation parameters}
 \usage{
 spatAutoCorParam(
@@ -18,9 +22,13 @@ spatAutoCorParam(
   ...
 )
 
-\S4method{analyzeData}{ANY,spatAutoCorParam}(x, param, ..., network, groups = NULL)
+\S4method{analyzeData}{ANY,moranParam}(x, param, ..., network, groups = NULL)
 
-\S4method{analyzeData}{giotto,spatAutoCorParam}(
+\S4method{analyzeData}{ANY,gearyParam}(x, param, ..., network, groups = NULL)
+
+\S4method{analyzeData}{ANY,binSpectParam}(x, param, ..., network, groups = NULL)
+
+\S4method{analyzeData}{giotto,moranParam}(
   x,
   param,
   ...,
@@ -28,8 +36,29 @@ spatAutoCorParam(
   feat_type = NULL,
   expression_values = "normalized",
   spatial_network_name = "Delaunay_network",
-  feats = NULL,
-  return_gobject = FALSE
+  feats = NULL
+)
+
+\S4method{analyzeData}{giotto,gearyParam}(
+  x,
+  param,
+  ...,
+  spat_unit = NULL,
+  feat_type = NULL,
+  expression_values = "normalized",
+  spatial_network_name = "Delaunay_network",
+  feats = NULL
+)
+
+\S4method{analyzeData}{giotto,binSpectParam}(
+  x,
+  param,
+  ...,
+  spat_unit = NULL,
+  feat_type = NULL,
+  expression_values = "normalized",
+  spatial_network_name = "Delaunay_network",
+  feats = NULL
 )
 }
 \arguments{
@@ -83,9 +112,6 @@ grouping, one label per cell, named by cell ID}
 \item{feats}{optional feature IDs to test; `NULL` tests every feature.
 Each feature's statistic does not depend on the others, but the p-value
 adjustment counts only the features tested.}
-
-\item{return_gobject}{logical. Return the `giotto` object with the results
-in its feature metadata instead of the result table.}
 }
 \value{
 A concrete `spatAutoCorParam` subclass object.
@@ -93,10 +119,9 @@ A concrete `spatAutoCorParam` subclass object.
 `analyzeData()`: a `data.table` with one row per feature, ordered
   by decreasing `z`: `feats`, `statistic`, `expected`, `variance`, `z`,
   `p.value`, `adj.p.value`; binSpect adds `n_on` (cells called on) and
-  `odds_ratio` (of the 2x2 table of edge types). With
-  `return_gobject = TRUE`, the `giotto` object with `<method>.z`,
-  `<method>.p` and `<method>.padj` added to the feature metadata, plus
-  `binSpect.pval` (the adjusted p-value) for binSpect.
+  `odds_ratio` (of the 2x2 table of edge types). On a `giotto` object it
+  returns the same table; [spatialAutoCor()] writes it to the feature
+  metadata.
 }
 \description{
 Settings for detecting spatially autocorrelated features over a spatial

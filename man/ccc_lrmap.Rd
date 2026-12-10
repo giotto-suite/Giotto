@@ -3,12 +3,12 @@
 \name{ccc_lrmap}
 \alias{ccc_lrmap}
 \alias{analyzeData,ANY,lrmapCccParam-method}
-\alias{analyzeData,giotto,cccParam-method}
+\alias{analyzeData,giotto,lrmapCccParam-method}
 \title{lrmap ligand-receptor co-location}
 \usage{
 \S4method{analyzeData}{ANY,lrmapCccParam}(x, param, ..., coords, cell_type, lib, lr)
 
-\S4method{analyzeData}{giotto,cccParam}(
+\S4method{analyzeData}{giotto,lrmapCccParam}(
   x,
   param,
   spat_unit = NULL,

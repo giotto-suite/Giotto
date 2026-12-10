@@ -2801,9 +2801,9 @@ spatCellCellcom <- function(gobject,
         if (is.null(param)) {
             param <- cccParam(method, verbose = verbose != "none", ...)
         }
-        if (!methods::is(param, "cccParam")) {
-            .gstop("`param` must be a cccParam (see ?cccParam)")
-        }
+        # the classic-test arguments are named above, so none here
+        .param_route(param, "cccParam", "analyzeData",
+            fn = "spatCellCellcom")
         return(analyzeData(gobject, param,
             spat_unit = spat_unit, feat_type = feat_type,
             cluster_column = cluster_column, lr = lr_table
