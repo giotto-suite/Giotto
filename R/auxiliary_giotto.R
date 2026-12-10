@@ -702,6 +702,7 @@ addStatistics <- function(gobject,
     if (any(c("area", "shape") %in% stats)) {
         poly_stats <- .add_poly_statistics(gobject,
             spat_unit = spat_unit,
+            feat_type = feat_type,
             stats = stats,
             return_gobject = return_gobject,
             ...
@@ -814,6 +815,7 @@ addFeatsPerc <- function(gobject,
 # this doesn't take much time
 .add_poly_statistics <- function(gobject,
     spat_unit = "cell",
+    feat_type = NULL,
     stats = c("area"),
     return_gobject = TRUE,
     ...
@@ -829,7 +831,7 @@ addFeatsPerc <- function(gobject,
     if (inherits(gobject, "giottoMulti")) {
         res_dt <- data.table::rbindlist(lapply(names(gobject), function(s) {
             dt <- .add_poly_statistics(gobject[[s]],
-                spat_unit = spat_unit, stats = stats,
+                spat_unit = spat_unit, feat_type = feat_type, stats = stats,
                 return_gobject = FALSE, ...
             )
             dt[, cell_ID := paste0(s, "::", cell_ID)]
@@ -838,6 +840,8 @@ addFeatsPerc <- function(gobject,
         if (!isTRUE(return_gobject)) return(res_dt)
         if (ncol(res_dt) > 1L) {
             gobject <- addCellMetadata(gobject,
+                spat_unit = spat_unit,
+                feat_type = feat_type,
                 new_metadata = res_dt,
                 by_column = TRUE,
                 column_cell_ID = "cell_ID"
@@ -852,12 +856,14 @@ addFeatsPerc <- function(gobject,
     } else {
         # if no polys available, return early
         if (isTRUE(return_gobject)) return(gobject)
-        else return(data.table::data.table(cell_ID = spatIDs(gobject)))
+        else return(data.table::data.table(
+            cell_ID = spatIDs(gobject, spat_unit = spat_unit)))
     }
     res_dt <- if ("area" %in% stats) {
         expanse(gpoly, output = "data.table", ...)
     } else {
-        data.table::data.table(cell_ID = spatIDs(gobject))
+        data.table::data.table(cell_ID = spatIDs(gobject,
+            spat_unit = spat_unit))
     }
     if ("shape" %in% stats) {
         res_dt <- merge(res_dt, .poly_shape_stats(gpoly[]), by = "cell_ID",
@@ -868,6 +874,8 @@ addFeatsPerc <- function(gobject,
         # append results if there are any
         if (ncol(res_dt) > 1L) {
             gobject <- addCellMetadata(gobject,
+                spat_unit = spat_unit,
+                feat_type = feat_type,
                 new_metadata = res_dt,
                 by_column = TRUE,
                 column_cell_ID = "cell_ID"

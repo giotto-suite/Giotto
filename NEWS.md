@@ -223,6 +223,9 @@ Requires GiottoClass 0.8.0.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `addStatistics(stats = c("area", "shape"), spat_unit = )` writes the
+  polygon statistics to the cell metadata of `spat_unit` (and `feat_type`).
+  They went to the default spatial unit, with that unit's cell IDs.
 - `runPCA()` and `reduceData(<matrix>, pcaParam())` with scaling leave out
   features with zero variance, with a warning naming them. Scaling divided them
   by 0, which filled the matrix with NaN and failed the PCA or later steps
