@@ -45,3 +45,26 @@ test_that("shape alone adds no area; return_gobject = FALSE gives the table", {
         return_gobject = FALSE, verbose = FALSE)
     expect_true(is.list(res))
 })
+
+test_that("area and shape go to the cell metadata of `spat_unit`", {
+    skip_if_not_installed("GiottoData")
+    g <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
+    new <- c("area", "perimeter", "circularity", "elongation")
+    g2 <- addStatistics(g, spat_unit = "aggregate", stats = c("area", "shape"),
+        verbose = FALSE)
+    agg <- getCellMetadata(g2, spat_unit = "aggregate",
+        output = "data.table")
+    z0 <- getCellMetadata(g2, spat_unit = "z0", output = "data.table")
+    expect_true(all(new %in% names(agg)))
+    expect_false(any(new %in% names(z0)))
+    expect_false(anyNA(agg$area))
+    # the aggregate polygons' areas, by cell ID
+    ref <- expanse(getPolygonInfo(g, polygon_name = "aggregate",
+        return_giottoPolygon = TRUE), output = "data.table")
+    expect_equal(agg[ref, on = "cell_ID", area], ref$area)
+
+    res <- addStatistics(g, spat_unit = "aggregate", stats = "shape",
+        return_gobject = FALSE, verbose = FALSE)
+    expect_setequal(res$poly_stats$cell_ID,
+        spatIDs(g, spat_unit = "aggregate"))
+})
