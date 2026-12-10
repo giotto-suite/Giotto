@@ -25,7 +25,9 @@
 #' cells surrounds receiver cells that express the receptor, at three scales:
 #' touching cells (`contact`), short-range neighbours (`paracrine`) and the
 #' regional neighbourhood (`niche`). Significance comes from toroidal shifts
-#' of the sender layer. The default test asks whether ligand-high senders sit
+#' of the sender layer, with empirical p-values (tests the shifts rarely
+#' reach get more shifts, up to `max_shifts`, and then a fitted tail). The
+#' default test asks whether ligand-high senders sit
 #' nearer receptor-high receivers than the two cell types do on average, so
 #' a call is specific to the pair rather than to the cell-type layout.
 #' Transcripts leaked between touching cells are estimated and removed first.
@@ -41,8 +43,15 @@
 #'     scales.}
 #'   \item{`leak`}{`TRUE` (default): estimate the leak between touching cells
 #'     on all features with `lrmap::lrmap_leak()` and remove it; `FALSE`: no
-#'     leak removal; or leak coefficients (an `lrmap_leak()` table or an
-#'     edgeicg fit).}
+#'     leak removal; or leak coefficients: the result of
+#'     [findInteractionChangedFeats()] (`method = "edgeicg"`) on the same
+#'     cells and cell types, so both analyses remove the same leak, an
+#'     `lrmap_leak()` table or an edgeicg fit. The coefficients removed are
+#'     kept in the fit ([plotLRmapLeak()]).}
+#'   \item{`use_polygons`}{logical (default `TRUE`). Take the touching cells
+#'     of the leak model from the cell polygons when the spatial unit has
+#'     them, as [findInteractionChangedFeats()] does; otherwise (and without
+#'     polygons) from the `k` nearest cells.}
 #'   \item{`leak_pool`}{how pairs of cell types with little contact get their
 #'     leak: `"median"` (default), `"q1"` or `"none"` (see
 #'     `lrmap::lrmap_leak()`).}
@@ -51,10 +60,15 @@
 #'     types), `"shuffle"` (within-type shuffle) or `"colocation"` (includes
 #'     the co-location of the two cell types). All are kept as columns.}
 #'   \item{`threads`}{threads for the Rust kernels of \pkg{lrmaprs} when
-#'     installed (default 1).}
+#'     installed (default: `GiottoUtils::determine_cores()`, the session's
+#'     cores).}
 #'   \item{other}{passed to `lrmap::lrmap()`, e.g. `k`, `sigma_p`, `sigma_n`
-#'     (scale definitions), `B`, `min_shift`, `min_det`, `min_cells`,
-#'     `same_type`, `seed`.}
+#'     (scale definitions), `B`, `max_shifts` (shifts every test gets, and
+#'     the most a test near the smallest possible p can get; 200 and
+#'     1000), `tail`, `min_blocks`
+#'     (a paracrine or niche scale is skipped, with a warning, on a section
+#'     too small for a valid shift null), `min_shift`, `min_det`,
+#'     `min_cells`, `same_type`, `seed`.}
 #' }
 #' @md
 #' @returns a [GiottoClass::cccParam-class]-inheriting object
@@ -87,8 +101,9 @@ cccParam <- function(method = "lrmap", ...) {
     p$scales <- p$scales %null% c("contact", "paracrine", "niche")
     p$leak <- p$leak %null% TRUE
     p$leak_pool <- p$leak_pool %null% "median"
+    p$use_polygons <- !isFALSE(p$use_polygons)
     p$test <- p$test %null% "type"
-    p$threads <- as.integer(p$threads %null% 1L)
+    p$threads <- as.integer(p$threads %null% determine_cores())
     p$verbose <- isTRUE(p$verbose)
     bad <- setdiff(p$scales, c("contact", "paracrine", "niche", "expression"))
     if (length(bad)) {
@@ -120,6 +135,9 @@ cccParam <- function(method = "lrmap", ...) {
 #' @param lib library size per cell over all features, named by cell ID.
 #' @param lr ligand-receptor table: columns `ligand`, `receptor` and
 #'   optionally `ligand_subunits`, `receptor_subunits` (genes joined by `_`).
+#' @param spill_edges optional touching-cell edges (`recv`, `send`, `w`) with
+#'   `recv` / `send` indexing `colnames(x)`, for the leak model (estimate and
+#'   removal). Default: the `k` nearest cells.
 #' @param ... unused. Declared because [analyzeData()] carries it.
 #' @md
 #' @returns an `LRmap` fit (see `lrmap::lrmap()`).
@@ -127,8 +145,12 @@ cccParam <- function(method = "lrmap", ...) {
 #' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "lrmapCccParam"),
-    function(x, param, ..., coords, cell_type, lib, lr) {
+    function(x, param, ..., coords, cell_type, lib, lr, spill_edges = NULL) {
         package_check("lrmap", repository = "github:drieslab/lrmap")
+        if (utils::packageVersion("lrmap") < "0.2.0") {
+            .gstop("lrmap >= 0.2.0 is needed (empirical p-values);",
+                "remotes::install_github(\"drieslab/lrmap\")")
+        }
         ids <- colnames(x)
         if (is.null(ids)) .gstop("expression needs cell IDs as column names")
         missing <- setdiff(ids, names(cell_type))
@@ -139,20 +161,28 @@ setMethod("analyzeData",
         types <- as.character(cell_type[ids])
         xy <- coords[ids, , drop = FALSE]
         lb <- as.numeric(lib[ids])
+        a <- param@param
+        extra <- a[setdiff(names(a), c("expression_values", "scales", "leak",
+            "leak_pool", "use_polygons", "test", "threads", "verbose"))]
         leak <- param$leak
+        if (inherits(leak, "icfObject")) leak <- leak$edgeicg
         if (isTRUE(leak)) {
-            leak <- lrmap::lrmap_leak(counts, xy, types, lib = lb,
-                genes = rownames(x), pool = param$leak_pool,
-                verbose = param$verbose)
+            # the estimate and the removal use the same touching cells and k
+            la <- extra[intersect(names(extra), "k")]
+            if (!is.null(extra$leak_min_support)) {
+                la$min_support <- extra$leak_min_support
+            }
+            leak <- do.call(lrmap::lrmap_leak, c(list(counts, xy, types,
+                lib = lb, genes = rownames(x), spill_edges = spill_edges,
+                pool = param$leak_pool, verbose = param$verbose
+            ), la))
         } else if (isFALSE(leak)) {
             leak <- NULL
         }
-        a <- param@param
-        extra <- a[setdiff(names(a), c("expression_values", "scales", "leak",
-            "leak_pool", "test", "threads", "verbose"))]
         do.call(lrmap::lrmap, c(list(
             counts = counts, coords = xy, types = types, lr = lr, lib = lb,
             scales = param$scales, leak = leak, leak_pool = param$leak_pool,
+            spill_edges = if (!is.null(leak)) spill_edges,
             threads = param$threads, verbose = param$verbose
         ), extra))
     }
@@ -177,12 +207,22 @@ setMethod("analyzeData",
         if (is.null(lr) || !nrow(lr)) .gstop("a ligand-receptor table is required")
         inp <- .ccc_inputs(x, spat_unit, feat_type, cluster_column,
             param$expression_values)
+        # touching cells of the leak model: polygons when there are any, as in
+        # findInteractionChangedFeats(), so both remove the same leak
+        spill <- if (isTRUE(param$use_polygons) && !isFALSE(param$leak)) {
+            .icf_touching_edges(x, spat_unit, inp$ids)
+        }
         fit <- analyzeData(inp$expr, param,
             coords = inp$coords, cell_type = inp$cell_type, lib = inp$lib,
-            lr = lr, ...
+            lr = lr, spill_edges = spill, ...
         )
         .ccc_from_lrmap(fit, lr = lr, values = param$expression_values,
-            cluster = cluster_column, test = param$test)
+            cluster = cluster_column, test = param$test,
+            spill = if (is.null(fit$leak)) "none" else if (is.null(spill)) {
+                "knn"
+            } else {
+                "polygons"
+            })
     }
 )
 
@@ -248,7 +288,8 @@ setMethod("analyzeData",
 # The fit, the LR table and the call settings are kept as attributes.
 #' @keywords internal
 #' @noRd
-.ccc_from_lrmap <- function(fit, lr, values, cluster, test = "type") {
+.ccc_from_lrmap <- function(fit, lr, values, cluster, test = "type",
+    spill = "none") {
     tb <- data.table::as.data.table(fit$table)
     ex <- tb$scale == "expression"
     qq <- switch(test, type = tb$q_type, shuffle = tb$q_shuffle,
@@ -260,7 +301,9 @@ setMethod("analyzeData",
     ff <- if (test == "colocation") tb$fold else tb$fold_type
     qq[ex] <- tb$q[ex]; pp[ex] <- tb$p[ex]; zz[ex] <- tb$z[ex]
     ff[ex] <- tb$fold[ex]
-    lfc <- log2(pmax(ff, 1e-12))
+    # fold is 0 when a leak-corrected score is negative: no log2fc then
+    lfc <- ifelse(!is.na(ff) & ff > 0, log2(ff), NA_real_)
+    # shuffle and expression p-values are normal and can be 0
     lowest <- suppressWarnings(min(qq[!is.na(qq) & qq > 0]))
     q_eff <- ifelse(!is.na(qq) & qq == 0, lowest, qq)
     res <- data.table::data.table(
@@ -277,12 +320,14 @@ setMethod("analyzeData",
         lig_det = tb$det_L, rec_det = tb$det_R,
         fold_coloc = tb$fold, p.adj_coloc = tb$q,
         fold_type = tb$fold_type, p.adj_type = tb$q_type,
-        p.adj_shuffle = tb$q_shuffle
+        p.adj_shuffle = tb$q_shuffle, n_shifts = tb$n_shifts,
+        tail = tb$tail
     )
     attr(res, "lrmap") <- fit
     attr(res, "lr") <- lr
     attr(res, "ccc_info") <- list(method = "lrmap", test = test,
-        values = values, cluster = cluster)
+        values = values, cluster = cluster, spill = spill,
+        skipped = fit$settings$skipped)
     res[]
 }
 

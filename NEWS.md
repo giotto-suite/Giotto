@@ -15,6 +15,48 @@ Requires GiottoClass 0.8.9 (with the Param family classes).
   which writes the results to the feature metadata as before.
 
 ## changes
+- `spatCellCellcom()` (lrmap) needs lrmap >= 0.2.0. p-values are now
+  empirical (the share of shifted layouts that reach the observed score)
+  instead of a normal tail on z, which made false calls at the niche scale;
+  tests the shifts rarely reach get more shifts (`max_shifts`, 1000) and
+  then a fitted tail; the new columns `n_shifts` and `tail` report this. A paracrine or niche scale is skipped,
+  with a warning, on a section too small for a valid shift null
+  (`min_blocks`); `attr(result, "ccc_info")$skipped` lists it.
+- `spatCellCellcom()` (lrmap) and `findInteractionChangedFeats()` (edgeicg)
+  now remove the same leak: both take the touching cells from the cell
+  polygons when the spatial unit has them (`use_polygons`, new in
+  `cccParam()`), the leak is estimated on the edges it is removed on, and
+  `leak =` accepts the result of `findInteractionChangedFeats()` so one
+  estimate serves both. The coefficients removed are kept in the lrmap fit
+  and drawn by the new `plotLRmapLeak()`.
+- `plotLRmapPair()` shows expression after the leak removal of the fit, the
+  values the test was made on.
+- `spatCellCellcom()` (lrmap): `log2fc` and `PI` are `NA` when a
+  leak-corrected score is negative (before: a log2fc of about -40);
+  `threads` defaults to the session's cores (`determine_cores()`) instead
+  of 1.
+- With edgeicg >= 0.3.3, the paracrine scale of
+  `findInteractionChangedFeats()` is calibrated by the same toroidal shifts
+  as the niche scale (smooth expression trends gave false paracrine calls),
+  and a mistyped engine setting in `icfParam(...)` is an error.
+- `findInteractionChangedFeats(expression_values = )` is passed to edgeicg
+  (the raw count matrix to use) instead of being reported as ignored.
+- `cellProximityMotifs()` needs smotif and smotifrs 0.3.0 or later.
+  `set_seed = FALSE` now gives a new seed every run (the seed was always
+  set before); engine settings given to `motifParam(...)`, such as
+  `cond_temp`, reach the engine (they were stored and never read); with a
+  `strata_column` the labels are permuted within strata, and asking for
+  `null = "stratified"` without one is an error (before: a plain
+  permutation labelled stratified). `z` is `NA` when the null never varies
+  and `fold` is `NA` when its mean is 0 (before: values such as 6.7e7).
+- The result of `cellProximityMotifs()` records what it was computed on
+  (`attr(, "motif_info")`); `spatMotifPlot(motifs = )` reads the cluster
+  column, network and size from it. When a motif has more occurrences than
+  `max_per_class`, `spatMotifPlot()` draws a random sample and reports the
+  true number (before: the first ones in node order, which could make a
+  widespread motif look localised).
+- Giotto suggests edgeicgrs and lrmaprs, the Rust kernels of edgeicg and
+  lrmap.
 - `spatCellCellcom(param = )` stops with a clear message for an engine
   that has no `giotto` method (such as CellChat, which runs through
   `runCellChat()` in GiottoConnect).

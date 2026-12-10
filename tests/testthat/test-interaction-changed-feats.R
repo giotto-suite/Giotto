@@ -17,8 +17,10 @@
 }
 
 .icf_scores <- function(g, diff_test = "t.test", ...) {
+    # the classic proximity test (diff_test is its argument)
     res <- findInteractionChangedFeats(g, cluster_column = "type",
-        diff_test = diff_test, do_parallel = FALSE, ...)$ICFscores
+        method = "classic", diff_test = diff_test, do_parallel = FALSE,
+        ...)$ICFscores
     data.table::setorder(res, unif_int, cell_type, feats)
     res
 }

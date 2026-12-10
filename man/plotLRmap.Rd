@@ -3,6 +3,7 @@
 \name{plotLRmap}
 \alias{plotLRmap}
 \alias{plotLRmapOverview}
+\alias{plotLRmapLeak}
 \alias{plotLRmapPair}
 \alias{plotLRmapCompare}
 \title{Plots for lrmap ligand-receptor co-location}
@@ -20,6 +21,17 @@ plotLRmapOverview(
   save_plot = NULL,
   save_param = list(),
   default_save_name = "plotLRmapOverview"
+)
+
+plotLRmapLeak(
+  gobject,
+  cccResult,
+  cell_order = NULL,
+  show_plot = NULL,
+  return_plot = NULL,
+  save_plot = NULL,
+  save_param = list(),
+  default_save_name = "plotLRmapLeak"
 )
 
 plotLRmapPair(
@@ -109,11 +121,17 @@ Views of the result of \code{\link[=spatCellCellcom]{spatCellCellcom()}} with
 \itemize{
 \item \code{plotLRmapOverview()}: called ligand-receptor pairs per sender and
 receiver cell type at each scale.
+\item \code{plotLRmapLeak()}: the leak coefficients that were removed before the
+test (the share of a touching neighbour's expression found in the
+receiver), per receiver and sender cell type; the counterpart of
+\code{\link[=plotICFLeak]{plotICFLeak()}}. Pairs of cell types with little contact carry a pooled
+value and are marked.
 \item \code{plotLRmapPair()}: one pair on the tissue. \code{view = "tissue"} colours
 every receiver cell by its local score (receptor x ligand it is exposed
 to from sender cells at the scale); \code{view = "zoom"} shows a window with
 the ligand in sender cells (circles, orange) and the receptor in receiver
-cells (squares, blue). Expression before leak removal.
+cells (squares, blue). Expression after the leak removal of the fit,
+the values the test was made on.
 \item \code{plotLRmapCompare()}: for a result with the \code{"expression"} scale, how
 the expression-only calls (mean ligand x mean receptor, no spatial
 information) split into spatially supported, co-located cell types

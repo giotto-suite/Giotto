@@ -7,11 +7,12 @@
 spatMotifPlot(
   gobject,
   motif_id,
-  cluster_column,
+  cluster_column = NULL,
   spat_unit = NULL,
   feat_type = NULL,
-  spatial_network_name = "Delaunay_network",
-  size = 3L,
+  spatial_network_name = NULL,
+  size = NULL,
+  motifs = NULL,
   point_size = 1.2,
   background_size = 0.4,
   density_threshold = 20000L,
@@ -35,9 +36,14 @@ motifs were computed from}
 
 \item{feat_type}{feature type (e.g. "rna", "dna", "protein")}
 
-\item{spatial_network_name}{spatial network the motifs were computed on}
+\item{spatial_network_name}{spatial network the motifs were computed on
+(default without `motifs`: `"Delaunay_network"`)}
 
-\item{size}{motif size the ids came from}
+\item{size}{motif size the ids came from (default without `motifs`: 3)}
+
+\item{motifs}{optional result of [cellProximityMotifs()]; `cluster_column`,
+`spatial_network_name`, `size`, `spat_unit` and `feat_type` then default
+to what it was computed with}
 
 \item{point_size, background_size}{point sizes for participating and
 non-participating cells}
@@ -45,7 +51,8 @@ non-participating cells}
 \item{density_threshold}{above this many participating cells, draw a density
 surface rather than points}
 
-\item{max_per_class}{cap on occurrences fetched per motif class}
+\item{max_per_class}{most occurrences drawn per motif class. With more,
+a random sample is drawn and the subtitle gives the true number}
 
 \item{show_plot}{logical. show plot}
 
@@ -74,6 +81,6 @@ readable on a million-cell section rather than becoming a solid block.
 \dontrun{
 g <- GiottoData::loadGiottoMini("visium")
 m <- cellProximityMotifs(g, cluster_column = "leiden_clus", size = 3L)
-spatMotifPlot(g, m$motif_id[1], cluster_column = "leiden_clus")
+spatMotifPlot(g, m$motif_id[1], motifs = m)
 }
 }

@@ -6,7 +6,7 @@
 \alias{analyzeData,giotto,lrmapCccParam-method}
 \title{lrmap ligand-receptor co-location}
 \usage{
-\S4method{analyzeData}{ANY,lrmapCccParam}(x, param, ..., coords, cell_type, lib, lr)
+\S4method{analyzeData}{ANY,lrmapCccParam}(x, param, ..., coords, cell_type, lib, lr, spill_edges = NULL)
 
 \S4method{analyzeData}{giotto,lrmapCccParam}(
   x,
@@ -35,6 +35,10 @@ features (and, for the leak estimate, feature blocks) are read.}
 
 \item{lr}{ligand-receptor table: columns \code{ligand}, \code{receptor} and
 optionally \code{ligand_subunits}, \code{receptor_subunits} (genes joined by \verb{_}).}
+
+\item{spill_edges}{optional touching-cell edges (\code{recv}, \code{send}, \code{w}) with
+\code{recv} / \code{send} indexing \code{colnames(x)}, for the leak model (estimate and
+removal). Default: the \code{k} nearest cells.}
 
 \item{spat_unit, feat_type}{spatial unit and feature type}
 

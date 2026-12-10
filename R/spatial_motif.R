@@ -41,8 +41,11 @@
 #'   pairwise composition fixed, so a 3- or 4-cell motif that is still enriched
 #'   is enriched beyond what its constituent pairs already explain.
 #' @param n_perm number of null draws.
-#' @param set_seed,seed_number seed control.
-#' @param ... further engine-specific arguments.
+#' @param set_seed,seed_number seed control. `set_seed = TRUE` (default):
+#'   the permutations use `seed_number`, so a run is reproducible;
+#'   `FALSE`: a new seed every run.
+#' @param ... further engine settings, passed to the engine when it runs
+#'   (smotif: e.g. `cond_temp`, `cond_chains`, `threads`).
 #' @returns a `motifParam` subclass object
 NULL
 
@@ -122,10 +125,11 @@ setMethod(
     "analyzeData", signature(x = "igraph", param = "smotifParam"),
     function(x, param, cell_type = NULL, strata = NULL, anchored_on = NULL,
     ...) {
-        if (isTRUE(param$set_seed)) {
-            GiottoUtils::local_seed(seed = param$seed_number)
-        }
         package_check("smotif", repository = "r-universe:drieslab/smotif")
+        if (utils::packageVersion("smotif") < "0.3.0") {
+            .gstop("smotif >= 0.3.0 is needed;",
+                "remotes::install_github(\"drieslab/smotif\")")
+        }
         if (is.null(cell_type)) {
             .gstop("cell_type labels are required")
         }
@@ -155,16 +159,23 @@ setMethod(
                 sample_id = "s"
             )
         )
-        smotif::motif_enrichment(
+        null <- param$null
+        if (!is.null(strata) && null == "label") {
+            # strata were given: the labels are permuted within them
+            null <- "stratified"
+        }
+        # engine settings given to motifParam(...) (e.g. cond_temp); the
+        # call's own ... wins
+        args <- utils::modifyList(.motif_engine_args(param), list(...))
+        do.call(smotif::motif_enrichment, c(list(
             sg,
             size = param$size,
             n_perm = param$n_perm,
-            seed = as.integer(param$seed_number),
-            null = param$null,
+            seed = .motif_seed(param),
+            null = null,
             strata_column = if (is.null(strata)) NULL else "region_id",
-            anchored_on = anchored_on,
-            ...
-        )
+            anchored_on = anchored_on
+        ), args))
     }
 )
 
@@ -244,12 +255,40 @@ setMethod(
             anchored_on = anchored_on, ...
         )
         .motif_check_contract(res)
+        # what the result was computed on, so plots need not be told again
+        attr(res, "motif_info") <- list(
+            spat_unit = spat_unit, feat_type = feat_type,
+            spatial_network_name = spatial_network_name,
+            cluster_column = cluster_column, strata_column = strata_column,
+            size = param$size, null = param$null, n_perm = param$n_perm
+        )
         res
     }
 )
 
 
 # helpers ####
+
+# The seed of a run: `seed_number` with `set_seed = TRUE`, otherwise a fresh
+# one from R's random stream, so repeated runs differ.
+#' @keywords internal
+#' @noRd
+.motif_seed <- function(param) {
+    if (isTRUE(param$set_seed)) {
+        as.integer(param$seed_number)
+    } else {
+        sample.int(.Machine$integer.max, 1L)
+    }
+}
+
+# Engine settings given through motifParam(...): everything that is not one
+# of the param's own entries.
+#' @keywords internal
+#' @noRd
+.motif_engine_args <- function(param) {
+    a <- param@param
+    a[setdiff(names(a), c("size", "null", "n_perm", "set_seed", "seed_number"))]
+}
 
 #' @keywords internal
 #' @noRd

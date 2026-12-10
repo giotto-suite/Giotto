@@ -407,30 +407,36 @@ plotMotifGlyphs <- function(gobject,
 #' @inheritParams data_access_params
 #' @inheritParams plot_output_params
 #' @param motif_id one or more `motif_id` values to show
+#' @param motifs optional result of [cellProximityMotifs()]; `cluster_column`,
+#'   `spatial_network_name`, `size`, `spat_unit` and `feat_type` then default
+#'   to what it was computed with
 #' @param cluster_column cell metadata column with the cell type labels the
 #'   motifs were computed from
 #' @param spatial_network_name spatial network the motifs were computed on
-#' @param size motif size the ids came from
+#'   (default without `motifs`: `"Delaunay_network"`)
+#' @param size motif size the ids came from (default without `motifs`: 3)
 #' @param point_size,background_size point sizes for participating and
 #'   non-participating cells
 #' @param density_threshold above this many participating cells, draw a density
 #'   surface rather than points
-#' @param max_per_class cap on occurrences fetched per motif class
+#' @param max_per_class most occurrences drawn per motif class. With more,
+#'   a random sample is drawn and the subtitle gives the true number
 #' @returns ggplot
 #' @examples
 #' \dontrun{
 #' g <- GiottoData::loadGiottoMini("visium")
 #' m <- cellProximityMotifs(g, cluster_column = "leiden_clus", size = 3L)
-#' spatMotifPlot(g, m$motif_id[1], cluster_column = "leiden_clus")
+#' spatMotifPlot(g, m$motif_id[1], motifs = m)
 #' }
 #' @export
 spatMotifPlot <- function(gobject,
     motif_id,
-    cluster_column,
+    cluster_column = NULL,
     spat_unit = NULL,
     feat_type = NULL,
-    spatial_network_name = "Delaunay_network",
-    size = 3L,
+    spatial_network_name = NULL,
+    size = NULL,
+    motifs = NULL,
     point_size = 1.2,
     background_size = 0.4,
     density_threshold = 20000L,
@@ -441,6 +447,17 @@ spatMotifPlot <- function(gobject,
     save_param = list(),
     default_save_name = "spatMotifPlot") {
     package_check("smotif", repository = "r-universe:drieslab/smotif")
+    # defaults from the enrichment result, when given
+    info <- attr(motifs, "motif_info") %null% list()
+    cluster_column <- cluster_column %null% info$cluster_column
+    if (is.null(cluster_column)) {
+        .gstop("cluster_column is required (or give the result as `motifs`)")
+    }
+    spat_unit <- spat_unit %null% info$spat_unit
+    feat_type <- feat_type %null% info$feat_type
+    spatial_network_name <- spatial_network_name %null%
+        info$spatial_network_name %null% "Delaunay_network"
+    size <- as.integer(size %null% info$size %null% 3L)
     spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
     feat_type <- set_default_feat_type(
         gobject = gobject, spat_unit = spat_unit, feat_type = feat_type
@@ -479,6 +496,15 @@ spatMotifPlot <- function(gobject,
         spat_unit = spat_unit,
         output = "data.table"
     )
+    # with more occurrences than max_per_class a random sample is drawn; the
+    # subtitle then reports the true number
+    tot <- attr(inst, "totals")
+    n_total <- if (is.null(tot)) {
+        data.table::uniqueN(inst$instance)
+    } else {
+        sum(tot$n_total)
+    }
+    n_shown <- data.table::uniqueN(inst$instance)
     hit <- unique(inst$cell_id)
     bg <- locs[!locs$cell_ID %in% hit, ]
     fg <- merge(
@@ -518,10 +544,17 @@ spatMotifPlot <- function(gobject,
         ggplot2::coord_fixed() +
         ggplot2::labs(
             x = NULL, y = NULL,
-            subtitle = sprintf(
-                "%s occurrence(s), %s participating cells",
-                data.table::uniqueN(inst$instance), length(hit)
-            )
+            subtitle = if (n_shown < n_total) {
+                sprintf(
+                    "random sample of %s of %s occurrences, %s cells shown",
+                    n_shown, n_total, length(hit)
+                )
+            } else {
+                sprintf(
+                    "%s occurrence(s), %s participating cells",
+                    n_total, length(hit)
+                )
+            }
         ) +
         .motif_theme()
 
