@@ -97,9 +97,10 @@ features when \code{NULL}), so select them for large panels.}
 \item{method}{\code{"edgeicg"} (default): the spillover-aware, multi-scale model
 of the \pkg{edgeicg} package (contact, paracrine and niche scale; leaked
 transcripts from touching cells removed; niche calibrated and attributed).
-It uses raw counts and the cell polygons, and works on GiottoDisk-backed
-objects; see \code{\link[=icfParam]{icfParam()}}. Arguments specific to the classic test
-(\code{expression_values}, \code{spatial_network_name}, \code{diff_test}, ...) are then
+It needs raw counts (\code{expression_values}, when given, names the raw
+count matrix; default \code{"raw"}) and uses the cell polygons, and works on
+GiottoDisk-backed objects; see \code{\link[=icfParam]{icfParam()}}. Arguments specific to the
+classic test (\code{spatial_network_name}, \code{diff_test}, ...) are then
 ignored.
 \code{"classic"}: the original proximity test described in Details, kept as a
 baseline. It compares cells with and without a neighbour of the other

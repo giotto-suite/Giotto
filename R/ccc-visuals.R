@@ -19,11 +19,17 @@
 #' `method = "lrmap"`:
 #' * `plotLRmapOverview()`: called ligand-receptor pairs per sender and
 #'   receiver cell type at each scale.
+#' * `plotLRmapLeak()`: the leak coefficients that were removed before the
+#'   test (the share of a touching neighbour's expression found in the
+#'   receiver), per receiver and sender cell type; the counterpart of
+#'   [plotICFLeak()]. Pairs of cell types with little contact carry a pooled
+#'   value and are marked.
 #' * `plotLRmapPair()`: one pair on the tissue. `view = "tissue"` colours
 #'   every receiver cell by its local score (receptor x ligand it is exposed
 #'   to from sender cells at the scale); `view = "zoom"` shows a window with
 #'   the ligand in sender cells (circles, orange) and the receptor in receiver
-#'   cells (squares, blue). Expression before leak removal.
+#'   cells (squares, blue). Expression after the leak removal of the fit,
+#'   the values the test was made on.
 #' * `plotLRmapCompare()`: for a result with the `"expression"` scale, how
 #'   the expression-only calls (mean ligand x mean receptor, no spatial
 #'   information) split into spatially supported, co-located cell types
@@ -99,6 +105,49 @@ plotLRmapOverview <- function(gobject, cccResult,
 
 #' @rdname plotLRmap
 #' @export
+plotLRmapLeak <- function(gobject, cccResult, cell_order = NULL,
+    show_plot = NULL, return_plot = NULL, save_plot = NULL,
+    save_param = list(), default_save_name = "plotLRmapLeak") {
+    fit <- .ccc_lrmap_fit(cccResult)
+    if (is.null(fit$leak)) {
+        .gstop("no leak was removed in this result (leak = FALSE)")
+    }
+    lv <- fit$types
+    if (!is.null(cell_order)) {
+        lv <- c(intersect(cell_order, lv), setdiff(lv, cell_order))
+    }
+    lambda <- pooled <- NULL # NSE variables
+    lk <- data.table::as.data.table(fit$leak)
+    pr <- data.table::data.table(
+        receiver = factor(lk$receiver, rev(lv)),
+        sender = factor(lk$sender, lv),
+        lambda = lk$lambda,
+        pooled = if (is.null(lk$status)) FALSE else lk$status != "ok"
+    )[!is.na(lambda)]
+    pl <- ggplot2::ggplot(pr, ggplot2::aes(sender, receiver, fill = lambda)) +
+        ggplot2::geom_tile(colour = "white", linewidth = 0.4) +
+        ggplot2::geom_point(data = pr[pooled == TRUE], shape = 1, size = 1.6,
+            colour = "grey35") +
+        ggplot2::scale_fill_gradient(low = "#f7fbff", high = "#08306b",
+            name = "leak\n(lambda)") +
+        ggplot2::labs(x = "sender (touching neighbour)", y = "receiver",
+            title = "Transcript leak removed between touching cells",
+            subtitle = "circle: pooled value (little contact or no estimate)") +
+        .icf_theme() +
+        ggplot2::theme(
+            axis.text.x = ggplot2::element_text(angle = 45, hjust = 1),
+            panel.grid = ggplot2::element_blank()
+        )
+    GiottoVisuals::plot_output_handler(
+        gobject = gobject, plot_object = pl, save_plot = save_plot,
+        return_plot = return_plot, show_plot = show_plot,
+        default_save_name = default_save_name, save_param = save_param,
+        else_return = NULL
+    )
+}
+
+#' @rdname plotLRmap
+#' @export
 plotLRmapPair <- function(gobject, cccResult, sender, receiver, ligand,
     receptor, scale = NULL, view = c("tissue", "zoom"), zoom_size = 500,
     zoom_center = NULL, point_size = NULL, spat_unit = NULL, feat_type = NULL,
@@ -138,10 +187,16 @@ plotLRmapPair <- function(gobject, cccResult, sender, receiver, ligand,
         info$values)
     ids <- inp$ids
     st <- fit$settings
+    # the values the test was made on: the fit's leak removed, on the same
+    # touching cells
+    spill <- if (!is.null(fit$leak) && identical(info$spill, "polygons")) {
+        .icf_touching_edges(gobject, spat_unit, ids)
+    }
     loc <- lrmap::lrmap_local(.ccc_counts(inp$expr, ids),
         inp$coords[ids, , drop = FALSE], inp$cell_type[ids], sender, receiver,
         lg, rg, scale, lib = inp$lib[ids], k = st$k, sigma_p = st$sigma_p,
-        sigma_n = st$sigma_n, bin_p = st$bin_p, bin_n = st$bin_n)
+        sigma_n = st$sigma_n, bin_p = st$bin_p, bin_n = st$bin_n,
+        leak = fit$leak, spill_edges = spill)
     d <- data.table::data.table(x = inp$coords[ids, 1], y = inp$coords[ids, 2],
         role = ifelse(loc$type == sender, "sender",
             ifelse(loc$type == receiver, "receiver", "other")),
