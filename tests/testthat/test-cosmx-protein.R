@@ -481,6 +481,24 @@ test_that("csv polygons with 1e+05 coordinates read with FOVs (#27)", {
     expect_identical(sort(p$poly_ID), c("c_1_2_1", "c_1_2_3"))
 })
 
+test_that("micron = TRUE scales csv polygons and the cell centers", {
+    x <- suppressWarnings(importCosMx(fx$rna_dir, poly_pref = "csv",
+        micron = TRUE))
+    p <- x$load_polys()
+    expect_equal(as.vector(terra::ext(p[])), 0.12028 * c(
+        range(fx$polys$x_global_px), range(fx$polys$y_global_px)),
+        ignore_attr = TRUE)
+
+    px <- .mo_gobject(fx, load_expression = TRUE, poly_pref = "csv")$value
+    um <- .mo_gobject(fx, load_expression = TRUE, poly_pref = "csv",
+        micron = TRUE)$value
+    sp <- getSpatialLocations(px, output = "data.table")
+    su <- getSpatialLocations(um, output = "data.table")
+    expect_identical(su$cell_ID, sp$cell_ID)
+    expect_equal(su$sdimx, sp$sdimx * 0.12028)
+    expect_equal(su$sdimy, sp$sdimy * 0.12028)
+})
+
 test_that("a split that matches one feature stays a matrix", {
     x <- suppressWarnings(importCosMx(fx$rna_dir))
     ex <- x$load_expression(feat_type = c("rna", "negprobes"),

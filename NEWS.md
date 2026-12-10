@@ -234,6 +234,10 @@ Requires GiottoClass 0.8.7.
   as a cell missing from that matrix, with a warning naming it.
 
 ## bug fixes
+- `importCosMx(micron = TRUE)` and `createGiottoCosMxObject(micron = TRUE)`
+  scale the polygons read from the CosMx polygon csv (`poly_pref = "csv"`) to
+  microns, and with them the cell centers. Only the transcripts, the images
+  and the mask polygons were scaled, so the csv polygons stayed in pixels.
 - `runPCA()` and `reduceData(<matrix>, pcaParam())` with scaling leave out
   features with zero variance, with a warning naming them. Scaling divided them
   by 0, which filled the matrix with NaN and failed the PCA or later steps
