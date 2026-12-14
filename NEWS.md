@@ -15,6 +15,10 @@ Requires GiottoClass 0.8.9 (with the Param family classes).
   which writes the results to the feature metadata as before.
 
 ## changes
+- `calculateHVF()` marks features that no cell detects as `"no"` in the
+  feature metadata. They are left out of the statistics, and were written
+  as `NA` before. A feature with an `NA` score (e.g. its `cov_groups`
+  z-score) is also marked `"no"`.
 - `spatCellCellcom()` (lrmap) needs lrmap >= 0.2.0. p-values are now
   empirical (the share of shifted layouts that reach the observed score)
   instead of a normal tail on z, which made false calls at the niche scale;

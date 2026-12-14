@@ -652,6 +652,16 @@ calculateHVF <- function(
             data.table::setnames(HVGfeats, "selected", HVFname)
         }
 
+        # features no cell detects are left out of the statistics; they are
+        # not variable, so they are marked "no" rather than left NA
+        undetected <- setdiff(feat_metadata[][["feat_ID"]], HVGfeats$feats)
+        if (length(undetected)) {
+            extra <- data.table::data.table(feats = undetected)
+            extra[, (HVFname) := "no"]
+            HVGfeats <- data.table::rbindlist(list(HVGfeats, extra),
+                use.names = TRUE, fill = TRUE)
+        }
+
 
         gobject <- addFeatMetadata(
             gobject = gobject,
@@ -788,6 +798,8 @@ calculateHVF <- function(
 # `analyzeData()` methods do not agree on it: cov_loess and var return sorted,
 # cov_groups does not. Ties resolve by `order()`, so the count is exact.
 .hvf_select <- function(keep, score, n_top) {
+    # a feature without a score (e.g. an NA z-score) is not selected
+    keep <- keep & !is.na(keep) & !is.na(score)
     if (!is.null(n_top) && is.numeric(n_top)) {
         rank <- integer(length(score))
         rank[order(-score)] <- seq_along(score)
