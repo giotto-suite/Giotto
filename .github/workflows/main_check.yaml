@@ -8,7 +8,7 @@ on:
   push:
     branches:
       - 'suite'
-      - 'suite_dev'
+      - 'dev'
 
 permissions:
   contents: read
