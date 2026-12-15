@@ -6,7 +6,7 @@ on:
   push:
     branches:
       - 'suite'
-      - 'suite_dev'
+      - 'dev'
   # pull_request:
   #   types: closed
   #   branches: [ "main" ]
