@@ -38,6 +38,22 @@ test_that("highly variable gene detection", {
     checkmate::expect_character(fDataDT(g)$hvf)
 })
 
+test_that("features no cell detects are marked \"no\", not NA", {
+    m <- Matrix::Matrix(stats::rpois(40 * 60, 2), 40, 60, sparse = TRUE,
+        dimnames = list(paste0("f", 1:40), paste0("c", 1:60)))
+    m[c("f1", "f2"), ] <- 0
+    g0 <- createGiottoObject(expression = m, verbose = FALSE)
+    g0 <- suppressWarnings(normalizeGiotto(g0, verbose = FALSE))
+    for (meth in c("cov_groups", "cov_loess", "var")) {
+        g1 <- calculateHVF(g0, method = meth, show_plot = FALSE,
+            return_plot = FALSE, save_plot = FALSE, verbose = FALSE)
+        fm <- fDataDT(g1)
+        expect_false(anyNA(fm$hvf), label = meth)
+        expect_identical(fm[feat_ID %in% c("f1", "f2"), hvf], c("no", "no"),
+            label = meth)
+    }
+})
+
 test_that("highly variable gene detections - pearson resid", {
     rlang::local_options(lifecycle_verbosity = "quiet")
     # reset feature metadata
