@@ -113,8 +113,8 @@ Suggests:
     rmarkdown
 Remotes:
     giotto-suite/GiottoUtils@dev,
-    giotto-suite/GiottoClass@gsource,
-    giotto-suite/GiottoVisuals@gsource,
+    giotto-suite/GiottoClass@dev,
+    giotto-suite/GiottoVisuals@dev,
     drieslab/spatialDWLS,
     drieslab/spatialHMRF,
     drieslab/edgeicg,
