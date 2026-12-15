@@ -69,6 +69,32 @@ test_that("highly variable gene detections - pearson resid", {
     checkmate::expect_character(fDataDT(g)$hvf)
 })
 
+test_that("a NULL method threshold falls back to n_top_feats", {
+    withr::local_seed(1)
+    m <- Matrix::Matrix(stats::rpois(40 * 60, 2), 40, 60, sparse = TRUE,
+        dimnames = list(paste0("f", 1:40), paste0("c", 1:60)))
+    g0 <- createGiottoObject(expression = m, verbose = FALSE)
+    g0 <- suppressWarnings(normalizeGiotto(g0, verbose = FALSE))
+    args <- list(
+        cov_groups = list(zscore_threshold = NULL, nr_expression_groups = 4),
+        cov_loess = list(difference_in_cov = NULL)
+    )
+    for (meth in names(args)) {
+        g1 <- do.call("calculateHVF", c(list(gobject = g0, method = meth,
+            n_top_feats = 5, show_plot = FALSE, return_plot = FALSE,
+            save_plot = FALSE, verbose = FALSE), args[[meth]]))
+        hvf <- fDataDT(g1)$hvf
+        expect_false(anyNA(hvf), label = meth)
+        expect_identical(sum(hvf == "yes"), 5L, label = meth)
+        # the diagnostic plot is built without the threshold line
+        pl <- do.call("calculateHVF", c(list(gobject = g0, method = meth,
+            n_top_feats = 5, show_plot = FALSE, return_plot = TRUE,
+            save_plot = FALSE, return_gobject = FALSE, verbose = FALSE),
+            args[[meth]]))
+        expect_s3_class(pl, "gg")
+    }
+})
+
 test_that("var_p_resid warns that expression_values is ignored", {
     rlang::local_options(lifecycle_verbosity = "quiet")
     g <- setFeatureMetadata(g, NULL, spat_unit = "cell", feat_type = "rna",

@@ -55,12 +55,13 @@ calculateHVF(
 \item{nr_expression_groups}{(cov_groups) number of expression groups for
 cov_groups}
 
-\item{zscore_threshold}{(cov_groups) zscore to select hvg for cov_groups}
+\item{zscore_threshold}{(cov_groups) zscore to select hvg for cov_groups.
+\code{NULL} disables it, so only \code{n_top_feats} applies.}
 
 \item{HVFname}{name for highly variable features in cell metadata}
 
 \item{difference_in_cov}{(cov_loess) minimum difference in coefficient of
-variance required}
+variance required. \code{NULL} disables it, so only \code{n_top_feats} applies.}
 
 \item{var_threshold}{(var_p_resid) noise floor on the residual variance.
 Under analytic Pearson residuals a feature with no biological signal has
