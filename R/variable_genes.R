@@ -259,10 +259,11 @@ setClass("varParam", contains = "analyzeParam")
 #' @param expression_threshold expression threshold to consider a gene detected
 #' @param nr_expression_groups (cov_groups) number of expression groups for
 #' cov_groups
-#' @param zscore_threshold (cov_groups) zscore to select hvg for cov_groups
+#' @param zscore_threshold (cov_groups) zscore to select hvg for cov_groups.
+#' `NULL` disables it, so only `n_top_feats` applies.
 #' @param HVFname name for highly variable features in cell metadata
 #' @param difference_in_cov (cov_loess) minimum difference in coefficient of
-#' variance required
+#' variance required. `NULL` disables it, so only `n_top_feats` applies.
 #' @param var_threshold (var_p_resid) noise floor on the residual variance.
 #' Under analytic Pearson residuals a feature with no biological signal has
 #' variance close to 1 by construction, so the default `1` drops features that
@@ -500,10 +501,12 @@ calculateHVF <- function(
                     detection_threshold = expression_threshold,
                     use_parallel = use_parallel)
             )
-            dt[, selected := .hvf_select(
-                cov_group_zscore > zscore_threshold,
-                cov_group_zscore, n_top_feats
-            )]
+            keep <- if (is.null(zscore_threshold)) {
+                rep(TRUE, nrow(dt))
+            } else {
+                dt$cov_group_zscore > zscore_threshold
+            }
+            dt[, selected := .hvf_select(keep, cov_group_zscore, n_top_feats)]
             dt
         },
         "var" = {
@@ -528,9 +531,12 @@ calculateHVF <- function(
                     detection_threshold = expression_threshold,
                     use_parallel = use_parallel)
             )
-            dt[, selected := .hvf_select(
-                cov_diff > difference_in_cov, cov_diff, n_top_feats
-            )]
+            keep <- if (is.null(difference_in_cov)) {
+                rep(TRUE, nrow(dt))
+            } else {
+                dt$cov_diff > difference_in_cov
+            }
+            dt[, selected := .hvf_select(keep, cov_diff, n_top_feats)]
             dt
         }
     )
@@ -742,12 +748,14 @@ calculateHVF <- function(
         GiottoVisuals::aes_string2(x = "log(mean_expr)", y = "pred_cov_feats"),
         color = "blue"
     )
-    hvg_line <- paste0("pred_cov_feats+", difference_in_cov)
-    pl <- pl + ggplot2::geom_line(
-        data = feat_in_cells_detected,
-        GiottoVisuals::aes_string2(x = "log(mean_expr)", y = hvg_line), 
-        linetype = 2
-    )
+    if (!is.null(difference_in_cov)) {
+        hvg_line <- paste0("pred_cov_feats+", difference_in_cov)
+        pl <- pl + ggplot2::geom_line(
+            data = feat_in_cells_detected,
+            GiottoVisuals::aes_string2(x = "log(mean_expr)", y = hvg_line),
+            linetype = 2
+        )
+    }
     pl <- pl + ggplot2::labs(x = "log(mean expression)", y = var_col)
     pl <- pl + ggplot2::scale_color_manual(
         values = c(no = "lightgrey", yes = "orange"),

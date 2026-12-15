@@ -94,6 +94,12 @@ Requires GiottoClass 0.8.9 (with the Param family classes).
   `binSpectParam` stay here and work as before; their `analyzeData()`
   methods are set on each engine rather than on the family.
 
+## bug fixes
+- `calculateHVF()` with `zscore_threshold = NULL` (`cov_groups`) or
+  `difference_in_cov = NULL` (`cov_loess`) now selects by `n_top_feats`
+  alone, as documented, and as `var_threshold = NULL` already did. Before,
+  every detected feature got `NA`, and the `cov_loess` plot failed.
+
 # Giotto 4.3.10
 
 Requires GiottoClass 0.8.7.
