@@ -4,15 +4,14 @@ describe("Integrative testing with merfish dataset", {
     skip_on_bioc()
     skip_if_offline()
     
-    # data setup (warning about non-existing dir expected)
+    # data setup. getSpatialDataset returns the directory it wrote to, which
+    # is a per-dataset subdirectory of `directory`
     data_dir <- file.path(tempdir(), "testdata", "merfish")
-    suppressWarnings(
-        GiottoData::getSpatialDataset(
-            dataset = "merfish_preoptic", 
-            directory = data_dir
-        )
+    dataset_dir <- GiottoData::getSpatialDataset(
+        dataset = "merfish_preoptic",
+        directory = data_dir
     )
-    
+
     # register cleanup
     on.exit({
         # remove downloaded datasets after tests run
@@ -20,10 +19,10 @@ describe("Integrative testing with merfish dataset", {
             unlink(data_dir, recursive = TRUE, force = TRUE)
         }
     }, add = TRUE)
-    
-    expr_path <- file.path(data_dir, "merFISH_3D_data_expression.txt.gz")
-    loc_path  <- file.path(data_dir, "merFISH_3D_data_cell_locations.txt")
-    meta_path <- file.path(data_dir, "merFISH_3D_metadata.txt")
+
+    expr_path <- file.path(dataset_dir, "merFISH_3D_data_expression.txt.gz")
+    loc_path  <- file.path(dataset_dir, "merFISH_3D_data_cell_locations.txt")
+    meta_path <- file.path(dataset_dir, "merFISH_3D_metadata.txt")
     
     # CREATE GIOTTO OBJECT
     object <- createGiottoObject(
@@ -105,9 +104,10 @@ describe("Integrative testing with merfish dataset", {
         expect_s4_class(slot(object@expression[["cell"]][["rna"]][["normalized"]], "exprMat"), "dgCMatrix")
         expect_true(all(slot(object@expression[["cell"]][["rna"]][["normalized"]], "exprMat")@Dim == c(161, 73655)))
         
-        # gobject now also contains S4 object of class "dgeMatrix" containing scaled expression
-        expect_s4_class(slot(object@expression[["cell"]][["rna"]][["scaled"]], "exprMat"), "dgeMatrix")
-        expect_true(all(slot(object@expression[["cell"]][["rna"]][["scaled"]], "exprMat")@Dim == c(161, 73655)))
+        # scaled expression is a ScaledMatrix (DelayedArray-backed) as of
+        # the analyzeData/reduceData verb split
+        expect_s4_class(slot(object@expression[["cell"]][["rna"]][["scaled"]], "exprMat"), "ScaledMatrix")
+        expect_true(all(dim(slot(object@expression[["cell"]][["rna"]][["scaled"]], "exprMat")) == c(161, 73655)))
     })
     
     
@@ -209,7 +209,7 @@ describe("Integrative testing with merfish dataset", {
     
     it("sNN S3 object is created as expected", {
         # igraph s3 object
-        expect_s3_class(slot(object@nn_network[["cell"]][["rna"]][["sNN"]][["sNN.pca"]], "igraph"), "igraph")
+        expect_s3_class(slot(object@nn_network[["cell"]][["rna"]][["sNN"]][["sNN.pca"]], "network"), "igraph")
     })
     
     # LEIDEN CLUSTERING
@@ -243,7 +243,7 @@ describe("Integrative testing with merfish dataset", {
         expect_named(markers, c(
             "feats", "cluster", "expression", "expression_gini",
             "detection", "detection_gini", "expression_rank",
-            "detection_rank", "comb_score", "comb_rank"
+            "detection_rank", "comb_score", "comb_rank", "detection_margin"
         ))
         
         # number of markers

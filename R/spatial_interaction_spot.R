@@ -285,7 +285,11 @@ cellProximityEnrichmentSpots <- function(
     )
     data.table::setDF(dwls_values)
     rownames_dwls <- dwls_values[, "cell_ID"]
-    dwls_values <- as.matrix(dwls_values[, -1])
+    # by name: the stored enrichment keeps cell_ID last, so dropping the first
+    # column lost a cell type and left the character IDs in the matrix
+    dwls_values <- as.matrix(
+        dwls_values[, setdiff(names(dwls_values), "cell_ID"), drop = FALSE]
+    )
     rownames(dwls_values) <- rownames_dwls
     dwls_values_adjust <- dwls_values * cells_in_spot
 
@@ -1406,7 +1410,9 @@ findICFSpot <- function(gobject,
 #' @returns icfObject that contains the filtered differential feature scores
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
-#' icfObject <- findInteractionChangedFeats(g, cluster_column = "leiden_clus")
+#' icfObject <- findInteractionChangedFeats(g,
+#'     cluster_column = "leiden_clus", method = "classic"
+#' )
 #'
 #' filterICFSpot(icfObject = icfObject)
 #' @export
@@ -1430,6 +1436,7 @@ filterICFSpot <- function(
         stop("icfObject needs to be the output from
             findInteractionChangedFeats() or findICF()")
     }
+    .icf_require_classic(icfObject)
 
     zscores_column <- match.arg(
         zscores_column,
@@ -1495,6 +1502,7 @@ filterICFSpot <- function(
 #' g <- GiottoData::loadGiottoMini("visium")
 #' icfObject <- findInteractionChangedFeats(g,
 #'     cluster_column = "leiden_clus",
+#'     method = "classic",
 #'     selected_feats = c("Gna12", "Ccnd2", "Btbd17"), nr_permutations = 10
 #' )
 #'
@@ -1524,6 +1532,7 @@ plotICFSpot <- function(
         stop("icfObject needs to be the output from
             findInteractionChangedFeats() or findICF()")
     }
+    .icf_require_classic(icfObject)
 
     ICFscores <- icfObject[["ICFscores"]]
 
@@ -1616,7 +1625,9 @@ plotICFSpot <- function(
 #' @returns plot
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
-#' icfObject <- findInteractionChangedFeats(g, cluster_column = "leiden_clus")
+#' icfObject <- findInteractionChangedFeats(g,
+#'     cluster_column = "leiden_clus", method = "classic"
+#' )
 #'
 #' plotCellProximityFeatSpot(
 #'     gobject = g, icfObject = icfObject,
@@ -1650,21 +1661,22 @@ plotCellProximityFeatSpot <- function(
         stop("icfObject needs to be the output from
             findInteractionChangedFeats() or findICF()")
     }
+    .icf_require_classic(icfObject)
 
     # print, return and save parameters
     show_plot <- ifelse(
         is.null(show_plot),
-        readGiottoInstructions(gobject, param = "show_plot"),
+        instructions(gobject, "show_plot"),
         show_plot
     )
     save_plot <- ifelse(
         is.null(save_plot),
-        readGiottoInstructions(gobject, param = "save_plot"),
+        instructions(gobject, "save_plot"),
         save_plot
     )
     return_plot <- ifelse(
         is.null(return_plot),
-        readGiottoInstructions(gobject, param = "return_plot"), return_plot
+        instructions(gobject, "return_plot"), return_plot
     )
 
 

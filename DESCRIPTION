@@ -1,6 +1,6 @@
 Package: Giotto
 Title: Spatial Single-Cell Transcriptomics Toolbox
-Version: 4.2.3
+Version: 4.3.11
 Authors@R: c(
 	person("Ruben", "Dries", email = "rubendries@gmail.com",
 		 role = c("aut", "cre"), comment = c(ORCID = "0000-0001-7650-7754")),
@@ -15,45 +15,42 @@ Authors@R: c(
 	person("Edward", "Ruiz", email = "ecruiz@bu.edu",
 		 role = c("aut")),
 	person("Wen", "Wang", email = "wen.wang@mssm.edu",
-		 role = c("aut")),
+		 role = c("aut"), comment = c(ORCID = "0000-0003-4366-933X")),
 	person("Natalie", "Del Rossi", email = "natalie.delrossi@mssm.edu",
 		 role = c("aut"))
 	)
 Description: Toolbox to process, analyze and visualize spatial single-cell expression data.
 License: MIT + file LICENSE
 Encoding: UTF-8
-URL: https://giotto-suite.github.io/Giotto/, https://github.com/giotto-suite/Giotto
+URL: https://giottosuite.com, https://github.com/giotto-suite/Giotto
 BugReports: https://github.com/giotto-suite/Giotto/issues
-RoxygenNote: 7.3.3
 Depends:
     R (>= 4.4.1),
     methods,
-    GiottoClass (>= 0.5.0)
+    GiottoClass (>= 0.8.9)
 Imports:
     BiocParallel,
     BiocSingular,
-    basilisk,
     bluster,
     checkmate,
     data.table (>= 1.12.2),
     dbscan (>= 1.1-3),
     ggraph,
     ggplot2 (>= 3.1.1),
-    GiottoUtils (>= 0.2.4),
+    GiottoUtils (>= 0.2.12),
     GiottoVisuals (>= 0.2.12),
     igraph (>= 1.2.4.1),
     Matrix (>= 1.6-2),
     MatrixGenerics,
-    reticulate (>= 1.25),
     scales (>= 1.0.0),
     sparseMatrixStats,
     stats,
     terra (>= 1.8-21),
     uwot (>= 0.0.0.9010)
 Suggests:
-    ArchR,
     arrow,
     biomaRt,
+    cluster,
     ClusterR,
     clustree,
     ComplexHeatmap (>= 1.20.0),
@@ -61,97 +58,127 @@ Suggests:
     DelayedMatrixStats,
     dendextend (>= 1.13.0),
     dplyr,
+    edgeicg,
+    edgeicgrs,
     FactoMineR,
-    factoextra,
     fitdistrplus,
     FNN,
     future,
     future.apply,
-    GiottoData,
+    GiottoData (>= 0.3.0),
+    GiottoDisk,
     ggalluvial,
     ggdendro,
     ggforce,
+    ggrepel,
     ggspavis,
-    graphcoloring,
     HDF5Array (>= 1.18.1),
     hdf5r,
     kableExtra,
     knitr,
     limma,
-    MAST,
+    lrmap (>= 0.2.0),
+    lrmaprs,
     miniUI,
-    multinet (>= 3.0.2),
+    mistyR,
     networkD3,
     pheatmap,
     plotly,
-    quadprog,
     harmony,
     R.utils,
+    ranger,
+    RcppHNSW,
+    RcppML,
     remotes,
-    Rfast,
+    reticulate (>= 1.41),
     rlang,
     rhdf5,
+    ridge,
+    rnndescent,
     RTriangle (>= 1.6-0.10),
     Rtsne (>= 0.15),
     Rvision,
-    scater,
     scran (>= 1.10.1),
-    Seurat,
     sf,
     shiny,
     SingleCellExperiment,
-    smfishHmrf,
-    SPARK,
+    smotif (>= 0.3.0),
+    smotifrs (>= 0.3.0),
+    spatialDWLS,
+    spatialHMRF,
     SpatialExperiment,
     spdep,
-    STexampleData,
     SummarizedExperiment,
-    tidygraph,
-    trendsceek,
     testthat (>= 3.0.0),
     rmarkdown
 Remotes:
-    giotto-suite/GiottoUtils,
-    giotto-suite/GiottoClass,
-    giotto-suite/GiottoVisuals
+    giotto-suite/GiottoUtils@dev,
+    giotto-suite/GiottoClass@gsource,
+    giotto-suite/GiottoVisuals@gsource,
+    drieslab/spatialDWLS,
+    drieslab/spatialHMRF,
+    drieslab/edgeicg,
+    drieslab/edgeicgrs,
+    drieslab/smotif,
+    drieslab/smotifrs,
+    drieslab/lrmap,
+    drieslab/lrmaprs
 Collate:
-    'ONTraC_wrapper.R'
-    'ReconST_wrapper.R'
     'auxiliary_giotto.R'
-    'basilisk.R'
+    'block_pca.R'
+    'ccc-param.R'
+    'ccc-visuals.R'
     'cell_segmentation.R'
     'package_imports.R'
     'normalize.R'
     'clustering.R'
+    'convenience_atera.R'
     'convenience_cosmx.R'
     'convenience_general.R'
+    'convenience_merscope.R'
     'convenience_stereoseq.r'
+    'convenience_visium.R'
     'convenience_visiumHD.R'
     'convenience_xenium.R'
     'cross_section.R'
     'dd.R'
+    'deconv-param.R'
     'differential_expression.R'
     'dimension_reduction.R'
+    'enrich-param.R'
     'feature_set_enrichment.R'
     'filter.R'
+    'filter-param.R'
     'general_help.R'
     'giotto_viewer.R'
     'globals.R'
     'gstop.R'
+    'hmrf.R'
+    'icf-param.R'
+    'icf-visuals.R'
     'suite_reexports.R'
     'image_registration.R'
     'interactivity.R'
     'kriging.R'
+    'misty.R'
+    'pca-param.R'
+    'neighborhood-pca.R'
+    'nmf-param.R'
     'poly_influence.R'
-    'python_hmrf.R'
-    'python_scrublet.R'
+    'spatautocor-stats.R'
+    'spatautocor-param.R'
+    'spatautocor-local.R'
+    'spatautocor-methods.R'
     'spatial_clusters.R'
+    'spatial_coexpression.R'
     'spatial_enrichment.R'
     'spatial_enrichment_visuals.R'
     'spatial_genes.R'
     'spatial_interaction.R'
     'spatial_interaction_spot.R'
     'spatial_interaction_visuals.R'
+    'spatial_motif.R'
+    'spatial_motif_visuals.R'
     'spdep.R'
     'variable_genes.R'
     'wnn.R'
@@ -159,3 +186,4 @@ Collate:
 biocViews: Software, Technology, Spatial, SingleCell, Transcriptomics
 VignetteBuilder: knitr
 Config/testthat/edition: 3
+Config/roxygen2/version: 8.0.0

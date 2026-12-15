@@ -58,6 +58,66 @@ reduceDims <- function(gobject,
 ## * PCA  ####
 # ---------- #
 
+# Variance of each row (margin = 1) or column (margin = 2) of a matrix-like
+# object, with one pass per backend.
+.vars_flex <- function(x, margin) {
+    if (inherits(x, "IterableMatrix")) {
+        if (margin == 2L) x <- t(x)
+        return(BPCells::matrix_stats(
+            x, row_stats = "variance"
+        )$row_stats["variance", ])
+    }
+    if (inherits(x, "DelayedArray")) {
+        package_check("DelayedMatrixStats", repository = "Bioc")
+        f <- if (margin == 1L) {
+            DelayedMatrixStats::rowVars
+        } else {
+            DelayedMatrixStats::colVars
+        }
+        return(f(x))
+    }
+    if (inherits(x, "sparseMatrix")) {
+        x <- methods::as(x, "CsparseMatrix")
+        if (!inherits(x, "dgCMatrix")) x <- methods::as(x, "generalMatrix")
+        f <- if (margin == 1L) {
+            sparseMatrixStats::rowVars
+        } else {
+            sparseMatrixStats::colVars
+        }
+        return(f(x))
+    }
+    x <- as.matrix(x)
+    if (margin == 1L) matrixStats::rowVars(x) else matrixStats::colVars(x)
+}
+
+# PCA variables with zero or non-finite variance cannot be scaled to unit
+# variance: the division by 0 fills the matrix with NaN and the
+# decomposition fails. Returns the variables to keep (logical), warning
+# about the others. `margin` holds the variables: 1 = rows, 2 = columns.
+# `v` takes precomputed variances.
+.pca_keep_variable <- function(x, margin, v = .vars_flex(x, margin)) {
+    keep <- is.finite(v) & v > 0
+    if (all(keep)) return(keep)
+    ids <- dimnames(x)[[margin]]
+    drop_ids <- if (is.null(ids)) which(!keep) else ids[!keep]
+    if (!any(keep)) {
+        stop(wrap_txt(
+            "[runPCA] none of the", length(keep), "features vary, so",
+            "they cannot be scaled. Use scale_unit = FALSE or other",
+            "features."
+        ), call. = FALSE)
+    }
+    warning(wrap_txt(
+        "[runPCA]", sum(!keep), "feature(s) with zero or undefined (NA)",
+        "variance cannot be scaled and were left out:",
+        paste(utils::head(drop_ids, 5L), collapse = ", "),
+        if (sum(!keep) > 5L) "...",
+        "\nFilter them out beforehand, or use scale_unit = FALSE to keep",
+        "them."
+    ), call. = FALSE)
+    keep
+}
+
 
 
 #' @title Run PCA - factominer
@@ -83,6 +143,15 @@ reduceDims <- function(gobject,
 
     if (!methods::is(x, "matrix")) {
         x <- as.matrix(x)
+    }
+
+    # variables are columns, or rows when rev transposes below
+    if (isTRUE(scale)) {
+        if (isTRUE(rev)) {
+            x <- x[.pca_keep_variable(x, 1L), , drop = FALSE]
+        } else {
+            x <- x[, .pca_keep_variable(x, 2L), drop = FALSE]
+        }
     }
 
     if (isTRUE(rev)) {
@@ -190,7 +259,38 @@ reduceDims <- function(gobject,
     BSPARAM = c("irlba", "exact", "random"),
     BPPARAM = BiocParallel::SerialParam(),
     ...) {
-    BSPARAM <- match.arg(BSPARAM, choices = c("irlba", "exact", "random"))
+    # Accept either a character key or a pre-built BiocSingularParam
+    # object (e.g. BiocSingular::IrlbaParam(deferred = TRUE, fold = 5)).
+    # Coerce the character path to a BiocSingularParam below; the dense
+    # branch consumes the object directly via pca_param$BSPARAM.
+    if (!inherits(BSPARAM, "BiocSingularParam")) {
+        BSPARAM <- match.arg(BSPARAM, choices = c("irlba", "exact", "random"))
+    }
+
+    # Drop variables that cannot be scaled. IterableMatrix is standardised by
+    # row (below) and reuses these stats; the dense path scales columns, or
+    # rows when rev transposes.
+    bp_stats <- NULL
+    if (inherits(x, "IterableMatrix")) {
+        if (isTRUE(center) || isTRUE(scale)) {
+            bp_stats <- BPCells::matrix_stats(
+                x, row_stats = "variance"
+            )$row_stats
+        }
+        if (isTRUE(scale)) {
+            keep <- .pca_keep_variable(x, 1L, v = bp_stats["variance", ])
+            if (!all(keep)) {
+                x <- x[keep, , drop = FALSE]
+                bp_stats <- bp_stats[, keep, drop = FALSE]
+            }
+        }
+    } else if (isTRUE(scale)) {
+        if (isTRUE(rev)) {
+            x <- x[.pca_keep_variable(x, 1L), , drop = FALSE]
+        } else {
+            x <- x[, .pca_keep_variable(x, 2L), drop = FALSE]
+        }
+    }
 
     min_ncp <- min(dim(x))
 
@@ -201,7 +301,10 @@ reduceDims <- function(gobject,
     }
 
     if (inherits(x, "IterableMatrix")) {
-        x <- standardise_flex(x, center = center, scale = scale)
+        x <- standardise_flex(x,
+            center = if (isTRUE(center)) bp_stats["mean", ] else FALSE,
+            scale = if (isTRUE(scale)) sqrt(bp_stats["variance", ]) else FALSE
+        )
         if (set_seed) {
             gwith_seed(
                 seed = seed_number,
@@ -231,11 +334,15 @@ reduceDims <- function(gobject,
             BPPARAM = BPPARAM,
             ...
         )
-        pca_param$BSPARAM <- switch(BSPARAM,
-            "irlba" = BiocSingular::IrlbaParam(),
-            "exact" = BiocSingular::ExactParam(),
-            "random" = BiocSingular::RandomParam()
-        )
+        pca_param$BSPARAM <- if (inherits(BSPARAM, "BiocSingularParam")) {
+            BSPARAM
+        } else {
+            switch(BSPARAM,
+                "irlba" = BiocSingular::IrlbaParam(),
+                "exact" = BiocSingular::ExactParam(),
+                "random" = BiocSingular::RandomParam()
+            )
+        }
         if (set_seed) {
             gwith_seed(
                 seed = seed_number,
@@ -377,7 +484,8 @@ reduceDims <- function(gobject,
 #' @param feats_to_use subset of features to use for PCA
 #' @param return_gobject boolean: return giotto object (default = TRUE)
 #' @param center center data first (default = TRUE)
-#' @param scale_unit scale features before PCA (default = TRUE)
+#' @param scale_unit scale features before PCA (default = TRUE). Features
+#'   with zero variance cannot be scaled; they are left out with a warning.
 #' @param ncp number of principal components to calculate (see details)
 #' @param method which implementation to use
 #' @param method_params BiocParallelParam object
@@ -419,7 +527,7 @@ runPCA <- function(gobject,
     center = TRUE,
     scale_unit = TRUE,
     ncp = 100,
-    method = c("irlba", "exact", "random", "factominer"),
+    method = c("auto", "irlba", "exact", "random", "factominer"),
     method_params = BiocParallel::SerialParam(),
     rev = FALSE,
     set_seed = TRUE,
@@ -486,22 +594,31 @@ runPCA <- function(gobject,
     reduction <- match.arg(reduction, c("cells", "feats"))
 
     # PCA implementation
-    method <- match.arg(method, c("irlba", "exact", "random", "factominer"))
+    method <- match.arg(method,
+        c("auto", "irlba", "exact", "random", "factominer"))
 
     if (reduction == "cells") {
-        # PCA on cells
-        if (method %in% c("irlba", "exact", "random")) {
-            pca_object <- .run_pca_biocsingular(
-                x = if (inherits(expr_values, "IterableMatrix")) expr_values else t_flex(expr_values),
-                center = center,
-                scale = scale_unit,
-                ncp = ncp,
-                rev = rev,
-                set_seed = set_seed,
-                seed_number = seed_number,
-                BSPARAM = method,
-                BPPARAM = method_params,
-                ...
+        # PCA on cells dispatched via reduceData -> pcaParam. "auto"
+        # builds an autoPcaParam whose reduceData method resolves the
+        # concrete flavor via recommendPcaParam(x, param) per substrate:
+        # in-memory -> irlba, parquetExprStore -> random, etc.
+        if (method %in% c("auto", "irlba", "exact", "random")) {
+            pcaP <- pcaParam(
+                method        = method,
+                ncp           = ncp,
+                center        = center,
+                scale         = scale_unit,
+                feats_to_use  = NULL,   # already subsetted above
+                set_seed      = set_seed,
+                seed_number   = seed_number
+            )
+            reduce_res <- reduceData(expr_values, pcaP)
+            # Adapt to the legacy pca_object shape expected by downstream
+            # createDimObj: coords / loadings / eigenvalues.
+            pca_object <- list(
+                coords      = reduce_res$u,
+                loadings    = reduce_res$v,
+                eigenvalues = reduce_res$eigenvalues
             )
         } else if (method == "factominer") {
             pca_object <- .run_pca_factominer(
@@ -2004,6 +2121,346 @@ jackstrawPlot <- function(gobject,
 }
 
 
+#' @title Correlate reduced dimensions with cell covariates
+#' @name plotDimCovariateCor
+#' @description
+#' Correlates each component of a dimension reduction against one or more
+#' numeric cell covariates, to show whether a component is tracking a technical
+#' variable such as sequencing depth rather than biology.
+#'
+#' One covariate gives a bar per component. Several give a tile heatmap of
+#' components by covariate.
+#'
+#' @details
+#' Only linear reductions are accepted: PCA, NMF, Harmony-corrected PCs and
+#' LSI, whose components are the ones later steps choose from. UMAP and t-SNE
+#' are refused: their axes are coordinates of a nonlinear fit, not components
+#' that can be kept or dropped.
+
+#'
+#' `threshold` is advisory. With thousands of cells every correlation is
+#' statistically significant, so the only question is effect size. The default
+#' 0.6 means the covariate accounts for about a third of that component's
+#' variance. It colors bars and nothing else; deciding what to drop is still
+#' yours, and dropping several components risks discarding biology.
+#'
+#' @inheritParams data_access_params
+#' @inheritParams plot_output_params
+#' @param dim_reduction_to_use character. A linear reduction: "pca", "nmf",
+#'   "harmony" or "lsi".
+#' @param dim_reduction_name character. Name of the stored reduction. Defaults
+#'   to the first found for `dim_reduction_to_use`.
+#' @param covariates numeric cell metadata column names, or a matrix or
+#'   data.frame of numeric covariates whose rownames are cell IDs. The default
+#'   names are written by \code{addStatistics()}.
+#' @param dimensions_to_use numeric. Indices of the components to show, as
+#'   elsewhere in Giotto. Indices beyond the stored components are dropped.
+#' @param cor_method character. Correlation method for \code{stats::cor}.
+#' @param transform character, "log10" or "none", one value for all
+#'   covariates or one per covariate. "log10" uses `log10(pmax(x, 1))`. A
+#'   count wants a log and a coordinate must not have one, so mixed covariates
+#'   take one value each, in the order given. NULL (default) uses "log10" for
+#'   cell metadata columns and "none" for a supplied matrix.
+#' @param threshold numeric or NULL. Advisory line; NULL draws none.
+#' @param show_values logical, or NULL to print the values only where they
+#'   fit. Horizontal space is what runs out, so NULL counts the columns the
+#'   plot ends up with, after `dims_on_y` has been settled, and suppresses the
+#'   values past `max_value_cols`. Twenty components against four covariates
+#'   prints in either orientation; thirty components across the x axis does
+#'   not.
+#' @param max_value_cols numeric. Columns above which `show_values = NULL`
+#'   stops printing.
+#' @param value_text_angle numeric. Rotation of the printed values, matching
+#'   `x_text_angle` for the axis. 90 buys room on a wide, short grid.
+#' @param dims_on_y logical, or NULL to decide from the shape. TRUE puts the
+#'   components on the vertical axis, which is the readable orientation when
+#'   there are many components and few covariates.
+#' @param digits numeric. Decimal places for printed values.
+#' @param gradient_color character vector of two. Low and high heatmap colors.
+#' @param gradient_limits numeric of two. Color scale limits.
+#' @param bar_color character vector of two. Below- and above-threshold bars.
+#' @param title character. Plot title.
+#' @param xlab,ylab character. Axis titles. NULL names the reduction and the
+#'   covariate, which is usually what you want.
+#' @param x_text_size,y_text_size,x_text_angle numeric. Axis text.
+#' @param axis_text,axis_title numeric. Base sizes.
+#' @param show_legend logical.
+#' @param theme_param list. Passed to \code{ggplot2::theme}.
+#' @param verbose be verbose
+#' @param view character. Name of a \code{GiottoClass::giottoView} slotted on
+#'   `gobject`. Supplied, the object is narrowed once before either slot is
+#'   read, so the reduction and the metadata share one resolver pass.
+#' @returns ggplot
+#' @examples
+#' g <- GiottoData::loadGiottoMini("visium")
+#'
+#' # does any principal component track depth or detected features?
+#' plotDimCovariateCor(g)
+#'
+#' # one covariate gives a bar per component
+#' plotDimCovariateCor(g, covariates = "total_expr", dimensions_to_use = 1:10)
+#' @export
+plotDimCovariateCor <- function(gobject,
+    spat_unit = NULL,
+    feat_type = NULL,
+    dim_reduction_to_use = "pca",
+    dim_reduction_name = NULL,
+    covariates = c("total_expr", "nr_feats"),
+    dimensions_to_use = 1:30,
+    cor_method = c("pearson", "spearman", "kendall"),
+    transform = NULL,
+    threshold = 0.6,
+    show_values = NULL,
+    max_value_cols = 20,
+    value_text_angle = 0,
+    dims_on_y = NULL,
+    digits = 2,
+    gradient_color = c("white", "#C44E52"),
+    gradient_limits = c(0, 1),
+    bar_color = c("grey75", "#C44E52"),
+    title = NULL,
+    xlab = NULL,
+    ylab = NULL,
+    x_text_size = 8,
+    y_text_size = 9,
+    x_text_angle = 0,
+    axis_text = 9,
+    axis_title = 10,
+    show_legend = TRUE,
+    theme_param = list(),
+    verbose = NULL,
+    view = NULL,
+    show_plot = NULL,
+    return_plot = NULL,
+    save_plot = NULL,
+    save_param = list(),
+    default_save_name = "plotDimCovariateCor") {
+    # NSE vars
+    dim <- abs_cor <- covariate <- flag <- NULL
+
+    fname <- "[plotDimCovariateCor]"
+    checkmate::assert_class(gobject, "giotto")
+    checkmate::assert_character(dim_reduction_to_use, len = 1L)
+    linear <- c("pca", "nmf", "harmony", "lsi")
+    if (!dim_reduction_to_use %in% linear) {
+        stop(fname, " '", dim_reduction_to_use, "' is not a linear reduction: ",
+             "its axes are not components that can be kept or dropped. Use ",
+             "one of: ", paste(linear, collapse = ", "), call. = FALSE)
+    }
+    checkmate::assert_character(dim_reduction_name, len = 1L, null.ok = TRUE)
+    checkmate::assert_integerish(dimensions_to_use, lower = 1,
+                                 any.missing = FALSE, min.len = 1L)
+    if (!is.null(transform)) {
+        checkmate::assert_subset(transform, choices = c("log10", "none"),
+                                 empty.ok = FALSE)
+    }
+    checkmate::assert_number(threshold, lower = 0, upper = 1, null.ok = TRUE)
+    checkmate::assert_flag(show_values, null.ok = TRUE)
+    checkmate::assert_flag(dims_on_y, null.ok = TRUE)
+    checkmate::assert_character(gradient_color, len = 2L)
+    checkmate::assert_numeric(gradient_limits, len = 2L, any.missing = FALSE)
+    checkmate::assert_character(bar_color, len = 2L)
+    checkmate::assert_flag(show_legend)
+    checkmate::assert_list(theme_param)
+    cor_method <- match.arg(cor_method,
+                            choices = c("pearson", "spearman", "kendall"))
+
+    spat_unit <- set_default_spat_unit(gobject = gobject, spat_unit = spat_unit)
+    feat_type <- set_default_feat_type(gobject = gobject, spat_unit = spat_unit,
+                                       feat_type = feat_type)
+    if (!is.null(view)) {
+        checkmate::assert_string(view)
+        gobject <- GiottoClass::resolveRecipe(gobject, view = view,
+            slots = c("dimension_reduction", "cell_metadata"),
+            spat_unit = spat_unit, feat_type = feat_type)
+    }
+
+    if (is.null(dim_reduction_name)) {
+        avail <- objManifest(gobject, slots = "dimension_reduction",
+                             spat_unit = spat_unit, feat_type = feat_type,
+                             reduction_method = dim_reduction_to_use,
+                             output = "data.table")
+        if (!nrow(avail)) {
+            stop(fname, " no '", dim_reduction_to_use, "' reduction for [",
+                 spat_unit, "][", feat_type, "]", call. = FALSE)
+        }
+        dim_reduction_name <- avail$name[[1]]
+    }
+
+    coords <- getDimReduction(gobject, spat_unit = spat_unit,
+                              feat_type = feat_type,
+                              reduction_method = dim_reduction_to_use,
+                              name = dim_reduction_name, output = "matrix")
+    # Covariates arrive either as cell metadata column names or as a matrix
+    # keyed by cell ID. The second form is what lets enrichment scores, spatial
+    # coordinates and anything computed on the fly be correlated without this
+    # function knowing which slot they came from.
+    if (is.character(covariates)) {
+        meta <- getCellMetadata(gobject, spat_unit = spat_unit,
+                                feat_type = feat_type, output = "data.table")
+        absent <- setdiff(covariates, colnames(meta))
+        if (length(absent)) {
+            stat_cols <- c("total_expr", "nr_feats", "perc_feats")
+            hint <- if (any(absent %in% stat_cols)) {
+                "\n  addStatistics() writes these columns; it has not been run"
+            } else ""
+            stop(fname, " covariate(s) not in cell metadata: ",
+                 paste(absent, collapse = ", "), hint, call. = FALSE)
+        }
+        nonnum <- covariates[!vapply(covariates, function(x)
+            is.numeric(meta[[x]]), logical(1))]
+        if (length(nonnum)) {
+            stop(fname, " covariate(s) are not numeric: ",
+                 paste(nonnum, collapse = ", "), call. = FALSE)
+        }
+        cov_mat <- as.matrix(meta[, covariates, with = FALSE])
+        rownames(cov_mat) <- meta$cell_ID
+        if (is.null(transform)) transform <- "log10"
+    } else {
+        cov_mat <- as.matrix(covariates)
+        if (!is.numeric(cov_mat)) {
+            stop(fname, " covariates must be numeric", call. = FALSE)
+        }
+        if (is.null(rownames(cov_mat))) {
+            stop(fname, " a covariate matrix needs cell IDs as rownames",
+                 call. = FALSE)
+        }
+        if (is.null(colnames(cov_mat))) {
+            colnames(cov_mat) <- paste0("covariate", seq_len(ncol(cov_mat)))
+        }
+        covariates <- colnames(cov_mat)
+        if (is.null(transform)) transform <- "none"
+    }
+
+    n_cov <- length(covariates)
+    if (!length(transform) %in% c(1L, n_cov)) {
+        stop(fname, " transform takes one value, or one per covariate (",
+             n_cov, ")", call. = FALSE)
+    }
+    transform <- stats::setNames(rep_len(transform, n_cov), covariates)
+
+    cells <- intersect(rownames(coords), rownames(cov_mat))
+    if (!length(cells)) {
+        stop(fname, " no cell IDs shared between the reduction and the ",
+             "metadata", call. = FALSE)
+    }
+    if (length(cells) < nrow(coords)) {
+        GiottoUtils::vmsg(.v = verbose, fname, "correlating on",
+                          length(cells), "of", nrow(coords),
+                          "cells shared with the covariates")
+    }
+    coords <- coords[cells, , drop = FALSE]
+    cov_mat <- cov_mat[cells, , drop = FALSE]
+
+    dims <- intersect(as.integer(dimensions_to_use), seq_len(ncol(coords)))
+    if (!length(dims)) {
+        stop(fname, " none of dimensions_to_use are among the ",
+             ncol(coords), " stored components", call. = FALSE)
+    }
+    n_dims <- length(dims)
+    coords <- coords[, dims, drop = FALSE]
+
+    res <- data.table::rbindlist(lapply(covariates, function(cv) {
+        v <- cov_mat[, cv]
+        if (identical(transform[[cv]], "log10")) v <- log10(pmax(v, 1))
+        data.table::data.table(
+            dim = dims,
+            covariate = cv,
+            abs_cor = abs(as.numeric(stats::cor(coords, v,
+                                                method = cor_method,
+                                                use = "pairwise.complete.obs"))))
+    }))
+
+    # Thirty components across the short side of a two-row grid leaves about
+    # a fifth of an inch per tile, so decide the orientation from the shape
+    # rather than leaving the caller to discover the collision.
+    if (is.null(dims_on_y)) dims_on_y <- n_dims > (3L * n_cov)
+    if (is.null(show_values)) {
+        n_cols <- if (isTRUE(dims_on_y)) n_cov else n_dims
+        show_values <- n_cols <= max_value_cols
+    }
+
+    dim_lab <- sprintf("%s component", toupper(dim_reduction_to_use))
+    comp_prefix <- switch(dim_reduction_to_use, pca = "PC", nmf = "NMF",
+                          harmony = "Harmony", lsi = "LSI")
+    brks <- if (n_dims <= 12) dims else scales::breaks_pretty()
+
+    if (n_cov == 1L) {
+        res[, flag := if (is.null(threshold)) FALSE else abs_cor > threshold]
+        pl <- ggplot2::ggplot(res, ggplot2::aes(dim, abs_cor)) +
+            ggplot2::geom_col(ggplot2::aes(fill = flag), width = 0.75) +
+            ggplot2::scale_fill_manual(values = c(`FALSE` = bar_color[[1]],
+                                                  `TRUE` = bar_color[[2]]),
+                                       guide = "none") +
+            ggplot2::scale_x_continuous(breaks = brks) +
+            ggplot2::labs(x = if (is.null(xlab)) dim_lab else xlab,
+                          y = if (is.null(ylab)) {
+                              sprintf("|%s r| with %s", cor_method, covariates)
+                          } else ylab,
+                          subtitle = sprintf("%s%d |r| = %.3f", comp_prefix,
+                                             dims[[1]], res$abs_cor[[1]]))
+        if (!is.null(threshold)) {
+            pl <- pl + ggplot2::geom_hline(yintercept = threshold,
+                                           linetype = "dashed")
+        }
+    } else {
+        pl <- if (isTRUE(dims_on_y)) {
+            ggplot2::ggplot(res, ggplot2::aes(covariate, dim,
+                                              fill = abs_cor)) +
+                ggplot2::scale_y_reverse(breaks = brks, expand = c(0, 0)) +
+                ggplot2::scale_x_discrete(expand = c(0, 0)) +
+                ggplot2::labs(x = xlab,
+                              y = if (is.null(ylab)) dim_lab else ylab)
+        } else {
+            ggplot2::ggplot(res, ggplot2::aes(dim, covariate,
+                                              fill = abs_cor)) +
+                ggplot2::scale_x_continuous(breaks = brks, expand = c(0, 0)) +
+                ggplot2::scale_y_discrete(expand = c(0, 0)) +
+                ggplot2::labs(x = if (is.null(xlab)) dim_lab else xlab,
+                              y = ylab)
+        }
+        pl <- pl +
+            ggplot2::geom_tile(width = 1, height = 1, color = "white",
+                               linewidth = 0.3) +
+            ggplot2::scale_fill_gradient(low = gradient_color[[1]],
+                                         high = gradient_color[[2]],
+                                         limits = gradient_limits,
+                                         name = "|r|")
+        if (isTRUE(show_values)) {
+            pl <- pl + ggplot2::geom_text(
+                ggplot2::aes(label = formatC(abs_cor, format = "f",
+                                             digits = digits),
+                             color = abs_cor >
+                                 mean(gradient_limits)),
+                size = x_text_size / 3.2, angle = value_text_angle,
+                show.legend = FALSE) +
+                ggplot2::scale_color_manual(values = c(`FALSE` = "grey25",
+                                                        `TRUE` = "white"),
+                                             guide = "none")
+        }
+    }
+
+    if (!is.null(title)) pl <- pl + ggplot2::labs(title = title)
+
+    pl <- pl + ggplot2::theme_classic(base_size = axis_text) +
+        ggplot2::theme(
+            axis.text.x = ggplot2::element_text(size = x_text_size,
+                                                angle = x_text_angle,
+                                                hjust = if (x_text_angle) 1 else 0.5),
+            axis.text.y = ggplot2::element_text(size = y_text_size),
+            axis.title = ggplot2::element_text(size = axis_title),
+            legend.position = if (isTRUE(show_legend)) "right" else "none")
+    if (length(theme_param)) pl <- pl + do.call(ggplot2::theme, theme_param)
+
+    GiottoVisuals::plot_output_handler(
+        gobject = gobject, plot_object = pl,
+        save_plot = save_plot, return_plot = return_plot,
+        show_plot = show_plot,
+        default_save_name = default_save_name,
+        save_param = save_param, else_return = NULL)
+}
+
+
 #' @title signPCA
 #' @name signPCA
 #' @description identify significant prinicipal components (PCs)
@@ -2206,18 +2663,29 @@ signPCA <- function(gobject,
 #' @param name arbitrary name for NMF run
 #' @param feats_to_use subset of features to use for NMF
 #' @param return_gobject boolean: return giotto object (default = TRUE)
-#' @param scale_unit scale features before NMF (default = TRUE)
+#' @param scale_unit scale the cell coordinates by each factor's weight
+#'   (default = TRUE)
 #' @param k NMF rank (number of components to decompose into). Default is 20
-#' @param method which implementation to use (only rcppml right now)
+#' @param method `"auto"` (default): RcppML for in-memory expression; for
+#'   disk-backed expression RcppML when it fits GiottoDisk's memory budget,
+#'   otherwise GiottoDisk's streaming ALS. `"rcppml"` or `"als"` choose the
+#'   engine (see [nmfParam()]).
 #' @param rev do a reverse NMF
 #' @param set_seed use of seed
 #' @param seed_number seed number to use
 #' @param verbose verbosity of the function
 #' @param toplevel relative stackframe where call was made
-#' @param ... additional parameters for NMF (see details)
+#' @param ... further settings of [nmfParam()] (`tol`, `maxit`), and for
+#'   `"rcppml"` arguments of `RcppML::nmf()`
 #' @returns giotto object with updated NMF dimension reduction
 #' @details
-#' See \code{\link[RcppML]{nmf}} for more information about other parameters.
+#' A thin wrapper over `reduceData(<expression>, nmfParam(...))`. On a
+#' disk-backed object only `feats_to_use` are read. With the default
+#' `"auto"`, they are read into memory when they fit GiottoDisk's memory
+#' budget (`giottodisk.chunk_ram_frac`), and otherwise streamed over the
+#' cells, one window at a time; `method = "als"` always streams and
+#' `method = "rcppml"` always reads. The history records the engine that
+#' ran.
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #' x <- runNMF(g, k = 20)
@@ -2245,7 +2713,7 @@ runNMF <- function(gobject,
     return_gobject = TRUE,
     scale_unit = TRUE,
     k = 20,
-    method = c("rcppml"),
+    method = c("auto", "rcppml", "als"),
     rev = FALSE,
     set_seed = TRUE,
     seed_number = 1234,
@@ -2302,34 +2770,29 @@ runNMF <- function(gobject,
             verbose = verbose
         )
     }
-
-    # reduction type
-    expr_values <- switch(reduction,
-        "cells" = t_flex(expr_values),
-        "feats" = expr_values
-    )
-
-    # do NMF
-    nmf_res <- switch(method,
-        "rcppml" = .run_nmf_rcppml(
-            x = expr_values,
-            k = k,
-            scale = scale_unit,
-            rev = rev,
-            set_seed = set_seed,
-            seed_number = seed_number,
-            verbose = verbose,
-            ...
-        ),
-        stop("method not implemented")
-    )
+    my_row_names <- colnames(expr_values)
+    # reduceData() factorizes features x cells and describes the columns:
+    # the cells, or with reduction = "feats" the features
+    if (reduction == "feats") {
+        if (inherits(expr_values, "dataStore")) {
+            stop(wrap_txt("[runNMF] reduction = \"feats\" needs in-memory",
+                "expression; it is not available on a disk-backed object."),
+                call. = FALSE)
+        }
+        expr_values <- t_flex(expr_values)
+    }
+    param <- do.call(nmfParam, c(list(method = method, k = k,
+        scale = scale_unit, rev = rev,
+        seed = if (isTRUE(set_seed)) seed_number else NULL,
+        verbose = isTRUE(verbose)), list(...)))
+    nmf_res <- reduceData(expr_values, param)
+    # record the engine auto chose, so its citation reaches objCitations()
+    if (methods::is(param, "autoNmfParam")) {
+        param$dry_run <- TRUE
+        param <- reduceData(expr_values, param)
+    }
 
     if (return_gobject) {
-        if (reduction == "cells") {
-            my_row_names <- rownames(expr_values)
-        } else {
-            my_row_names <- colnames(expr_values)
-        }
 
         dimObject <- createDimObj(
             name = name,
@@ -2355,7 +2818,8 @@ runNMF <- function(gobject,
         ## update parameters used ##
         gobject <- update_giotto_params(
             gobject,
-            description = "_nmf", toplevel = toplevel + 1L
+            description = "_nmf", toplevel = toplevel + 1L,
+            attachments = list(param = param)
         )
     } else {
         return(nmf_res)
@@ -2469,9 +2933,17 @@ runNMF <- function(gobject,
 #' @param name arbitrary name for UMAP run
 #' @param feats_to_use if dim_reduction_to_use = NULL, which features to use
 #' @param return_gobject logical: return giotto object (default = TRUE)
-#' @param n_neighbors UMAP param: number of neighbors
+#' @param n_neighbors UMAP param: number of neighbors, counting the cell
+#'   itself. `NULL` (default) takes it from the stored kNN reused under
+#'   `nn_engine = "giotto"` (its `k + 1`), so no second graph is built, and
+#'   falls back to `31` -- the `k = 30` graph
+#'   [GiottoClass::createNearestNetwork()] builds by default, plus the cell
+#'   itself -- when there is none to reuse or another `nn_engine` is used. A
+#'   value wider than the stored kNN builds a new graph of that size.
 #' @param n_components UMAP param: number of components
-#' @param n_epochs UMAP param: number of epochs
+#' @param n_epochs UMAP param: number of epochs. `NULL` (default) scales with
+#'   the number of observations embedded: `200` above 50,000, otherwise uwot's
+#'   own default (500 below 10,000 observations, 200 above).
 #' @param min_dist UMAP param: minimum distance
 #' @param n_threads UMAP param: threads/cores to use
 #' @param spread UMAP param: spread
@@ -2480,11 +2952,77 @@ runNMF <- function(gobject,
 #' @param verbose verbosity of function
 #' @param toplevel_params deprecated
 #' @param toplevel relative stackframe where call was made from
-#' @inheritDotParams uwot::umap -X -n_neighbors -n_components -n_epochs
-#' -min_dist -n_threads -spread -seed -scale -pca -pca_center -pca_method
+#' @param method character. UMAP engine to use. One of `"umap2"` (default,
+#'   \code{\link[uwot]{umap2}}) or `"umap"` (\code{\link[uwot]{umap}}). The two
+#'   take identical arguments; see details.
+#' @param init UMAP param: initialization method for the embedding. `NULL`
+#'   (default) scales with the number of observations embedded: `"pca"` above
+#'   50,000 and `"spectral"` otherwise.
+#' @param batch UMAP param: use the batch optimizer. Default `TRUE`, which
+#'   under `method = "umap2"` also threads the stochastic gradient descent
+#'   across `n_threads`. The SGD is then reproducible at any thread count;
+#'   note that this says nothing about the neighbor search, which is the
+#'   stage that made this function irreproducible before `nn_engine` existed.
+#' @param nn_engine character. Where the neighbor graph UMAP runs on comes
+#'   from. `"giotto"` (default) takes it from Giotto rather than from uwot:
+#'   the kNN stored by [GiottoClass::createNearestNetwork()] when one is
+#'   available (see `network_name`), otherwise one built with
+#'   [GiottoClass::hnswKNN()]. Either way uwot runs no search, and neither
+#'   depends on a seed. `"uwot"` lets uwot choose its own backend, which is
+#'   what earlier versions did and is **not** reproducible: it prefers
+#'   RcppHNSW, whose parallel index build is a thread race the R RNG cannot
+#'   reach. Any other value names a uwot backend directly and is passed
+#'   through as its `nn_method` — `"fnn"` (exact, via \pkg{FNN}), `"annoy"`,
+#'   `"hnsw"` or `"nndescent"`. These are not equally reproducible: `"annoy"`
+#'   builds its trees from the R RNG and threads only the search, so repeated
+#'   calls agree bit for bit, while `"hnsw"` threads the index build and does
+#'   not.
+#'
+#'   Measured end-to-end on a 169,528-cell section: 5.9s reusing a stored
+#'   graph, 19.6s building one, 16.6s for `"annoy"`, 6.8s for `"uwot"`. So
+#'   reproducibility is free when the neighbor step has already run —
+#'   recovering the kNN costs 0.9s where repeating the search costs 13.8s.
+#' @param nn_network_to_use character. Type of stored nearest neighbor network
+#'   to reuse under `nn_engine = "giotto"`. Default `"kNN"`.
+#' @param network_name character. Name of the stored network to reuse. `NULL`
+#'   (default) derives it as `<nn_network_to_use>.<dim_reduction_to_use>`,
+#'   which is what [GiottoClass::createNearestNetwork()] names it. An object
+#'   can hold several kNN networks, so this is looked up by name and never
+#'   guessed: when the derived name is absent a graph is built instead, but a
+#'   name given explicitly and not found is an error.
+#' @inheritDotParams uwot::umap2 -X -n_neighbors -n_components -n_epochs
+#' -min_dist -n_threads -spread -init -batch -seed -scale -pca -pca_center
+#' -pca_method
 #' @returns giotto object with updated UMAP dimension reduction
-#' @details See \code{\link[uwot]{umap}} for more information about these and
+#' @details See \code{\link[uwot]{umap2}} for more information about these and
 #' other parameters.
+#'
+#' The default UMAP engine is \code{\link[uwot]{umap2}}, which selects a faster
+#' approximate nearest-neighbor backend when one is available: \pkg{RcppHNSW}
+#' (HNSW) is preferred for dense input with a euclidean, cosine or correlation
+#' metric, and \pkg{rnndescent} (nearest-neighbor descent) is used for sparse
+#' input and for metrics HNSW does not support. With neither installed the
+#' search falls back to Annoy, and only the \code{batch} optimizer speedup
+#' remains. Note that sparse input -- which is what \code{runUMAP()} passes
+#' when \code{dim_reduction_to_use = NULL} and the expression matrix is
+#' sparse -- \emph{requires} \pkg{rnndescent}.
+#'
+#' \code{method = "umap"} selects \code{\link[uwot]{umap}} instead, which is
+#' the engine used before Giotto 4.3.0. \code{umap2()} is the same algorithm
+#' with a different backend selection and optimizer default rather than a
+#' different method, and the two have identical formals, so every other
+#' argument means the same thing under either.
+#'
+#' \code{min_dist} and \code{spread} are not independent: uwot fits the
+#' embedding's \code{a} / \code{b} curve parameters from the pair, so changing
+#' one without the other changes how tightly points pack. They are set
+#' together.
+#'
+#' \code{n_epochs} and \code{init} are left \code{NULL} and resolved from the
+#' number of observations being embedded: uwot's own \code{n_epochs} default
+#' and \code{"spectral"} below 50,000, \code{n_epochs = 200} and
+#' \code{init = "pca"} above it. Passing either explicitly overrides the
+#' adaptation.
 #' \itemize{
 #'   \item Input for UMAP dimension reduction can be another dimension reduction
 #'   (default = 'pca')
@@ -2511,20 +3049,31 @@ runUMAP <- function(gobject,
     name = NULL,
     feats_to_use = NULL,
     return_gobject = TRUE,
-    n_neighbors = 40,
+    n_neighbors = NULL,
     n_components = 2,
-    n_epochs = 400,
-    min_dist = 0.01,
+    n_epochs = NULL,
+    min_dist = 0.05,
     n_threads = NA,
-    spread = 5,
+    spread = 1,
     set_seed = TRUE,
     seed_number = 1234L,
     verbose = TRUE,
     toplevel_params = deprecated(),
     toplevel = 1L,
+    method = c("umap2", "umap"),
+    init = NULL,
+    batch = TRUE,
+    nn_engine = c("giotto", "uwot", "fnn", "annoy", "hnsw", "nndescent"),
+    nn_network_to_use = "kNN",
+    network_name = NULL,
     ...) {
     # NSE vars
     cell_ID <- NULL
+
+    # Appended after `toplevel` rather than grouped with the other uwot
+    # params so that no existing argument changes position.
+    method <- match.arg(method)
+    nn_engine <- match.arg(nn_engine)
 
     toplevel <- deprecate_param(
         toplevel_params, toplevel,
@@ -2650,16 +3199,131 @@ runUMAP <- function(gobject,
         }
 
         ## run umap ##
-        uwot_clus <- uwot::umap(
-            X = matrix_to_use, # as.matrix(matrix_to_use) necessary?
-            n_neighbors = n_neighbors,
-            n_components = n_components,
-            n_epochs = n_epochs,
-            min_dist = min_dist,
-            n_threads = n_threads,
-            spread = spread,
-            ...
+        # n_epochs and init scale with the number of observations. Below ~50k,
+        # uwot's own n_epochs default and a spectral init, which is cheap on a
+        # small graph and separates it better. Above it, 200 epochs (uwot's own
+        # large-data default) and a PCA init, which benchmarked both tighter
+        # and faster than a random or spectral init at that scale.
+        # NULL means "not set by the caller", so an explicit value always wins.
+        n_obs <- nrow(matrix_to_use)
+        if (is.null(n_epochs) && n_obs > 50000L) n_epochs <- 200L
+        if (is.null(init)) {
+            init <- if (n_obs > 50000L) "pca" else "spectral"
+        }
+
+        # umap2() is uwot::umap() with two pieces of wiring rather than a
+        # different algorithm: it picks RcppHNSW or rnndescent for the
+        # neighbor search when either is installed (Annoy otherwise), and it
+        # threads the SGD when batch = TRUE. Formals are identical to umap(),
+        # so the switch is safe in both directions -- every argument below
+        # means the same thing to either engine.
+        umap_fn <- switch(method,
+            "umap2" = uwot::umap2,
+            "umap" = uwot::umap
         )
+
+        # The neighbor search, and why the default pins it.
+        #
+        # Left to itself, umap2() picks RcppHNSW (or rnndescent) when
+        # installed, and its HNSW index build races on insertion order. That
+        # made runUMAP() irreproducible at its defaults despite
+        # set_seed = TRUE: the nondeterminism is thread interleaving inside a
+        # C++ index build, which the R RNG cannot reach, so the seed never
+        # covered it. Measured on 169,528 cells: a Procrustes RMSE of 7.3%
+        # between two runs of an identical call.
+        #
+        # Three ways out, all measured on that section:
+        #
+        #   "giotto" (default) take the graph from Giotto rather than from
+        #            uwot. Where createNearestNetwork() has run, that is the
+        #            kNN it stored, so the embedding and the partition come
+        #            out of ONE search instead of two that agree; otherwise
+        #            one is built here with hnswKNN(), whose index build is
+        #            single-threaded. Neither depends on a seed.
+        #   "annoy"  pin uwot to Annoy. Its trees are built from the R RNG
+        #            and only the search is threaded, so two calls agree bit
+        #            for bit, in-process and across processes.
+        #   "uwot"   leave uwot to choose. Not reproducible.
+        #
+        # End-to-end at 169,528 cells: 5.9s reusing the stored graph, against
+        # 6.8s for the old irreproducible default -- reproducibility is free
+        # here, and slightly better than free, because recovering the kNN
+        # costs 0.9s where repeating the search costs 13.8s. With nothing to
+        # reuse the same call is 19.6s, and "annoy" is 16.6s.
+        #
+        # Threading is not given up in any of them: `n_threads` still drives
+        # the smooth-kNN root find and, under batch = TRUE, the SGD, both
+        # reproducible at any thread count.
+        dots <- list(...)
+        if (!identical(nn_engine, "uwot") && "nn_method" %in% names(dots)) {
+            stop("[runUMAP] `nn_method` was supplied while `nn_engine = \"",
+                 nn_engine, "\"`, which chooses the neighbor search itself. ",
+                 "Pass `nn_engine = \"uwot\"` to supply your own.",
+                 call. = FALSE)
+        }
+        # NULL means "as wide as the stored kNN"; with nothing stored to
+        # reuse, as wide as the graph createNearestNetwork() builds.
+        if (!identical(nn_engine, "giotto")) {
+            n_neighbors <- n_neighbors %null% .umap_default_n_neighbors
+        }
+        if (!nn_engine %in% c("giotto", "uwot")) {
+            # Any other value names one of uwot's own backends and is passed
+            # straight through. They are not equally reproducible: "annoy"
+            # builds its trees from the R RNG and threads only the search, so
+            # two calls agree bit for bit, while "hnsw" threads the index
+            # build and does not. "fnn" is exact. That is a fact about the
+            # backends, so it belongs in the documentation rather than in the
+            # shape of this argument.
+            dots$nn_method <- nn_engine
+        } else if (identical(nn_engine, "giotto")) {
+            # Prefer the kNN `createNearestNetwork()` already built. An sNN
+            # build stores it (keep_knn = TRUE), so when the network step has
+            # run there is nothing to recompute and the embedding is on
+            # literally the graph the partition came from, not a second one
+            # that agrees with it.
+            # Named, not discovered. An object can hold several kNN
+            # networks -- kNN.pca and kNN.harmony, or one at k = 20 and
+            # another at k = 50 -- and picking whichever was listed first
+            # would embed on a graph the caller never chose.
+            nn_name <- network_name %null%
+                paste0(nn_network_to_use, ".", dim_reduction_to_use)
+            nn <- .umap_stored_knn(
+                gobject = gobject, spat_unit = spat_unit,
+                feat_type = feat_type, cell_ids = rownames(matrix_to_use),
+                n_neighbors = n_neighbors, nn_type = nn_network_to_use,
+                network_name = nn_name,
+                required = !is.null(network_name), verbose = verbose
+            )
+            if (is.null(nn)) {
+                # k + 1 columns once the self entry is prepended, so
+                # n_neighbors keeps its meaning: uwot ignores the argument
+                # when handed a graph and reads the size off its width.
+                # `.umap_stored_knn()` has already said why it fell through.
+                n_neighbors <- n_neighbors %null% .umap_default_n_neighbors
+                nn <- GiottoClass::hnswKNN(
+                    x = as.matrix(matrix_to_use),
+                    k = as.integer(n_neighbors) - 1L,
+                    n_threads = n_threads
+                )
+            }
+            n_neighbors <- nn$k + 1L
+            dots$nn_method <- GiottoClass::nnToUwot(nn)
+        }
+
+        uwot_clus <- do.call(umap_fn, c(
+            list(
+                X = matrix_to_use, # as.matrix(matrix_to_use) necessary?
+                n_neighbors = n_neighbors,
+                n_components = n_components,
+                n_epochs = n_epochs,
+                min_dist = min_dist,
+                n_threads = n_threads,
+                spread = spread,
+                init = init,
+                batch = batch
+            ),
+            dots
+        ))
 
         uwot_clus_pos_DT <- data.table::as.data.table(uwot_clus)
 
@@ -3323,6 +3987,18 @@ runGiottoHarmony <- function(gobject,
     # get metadata
     metadata <- pDataDT(gobject, feat_type = feat_type, spat_unit = spat_unit)
 
+    # Alignment guard -- harmony::RunHarmony pairs `meta_data` rows with
+    # `data_mat` rows by position. The embedding's rownames and pDataDT's
+    # row order come from independent accessors with no shared-order
+    # guarantee, so reorder the metadata onto the embedding's cell axis.
+    # Otherwise the correction is driven by the wrong covariate per cell.
+    ord <- match(rownames(matrix_to_use), metadata$cell_ID)
+    if (anyNA(ord)) {
+        stop("[runGiottoHarmony] dim reduction rownames and pDataDT ",
+            "cell_IDs do not all match", call. = FALSE)
+    }
+    metadata <- metadata[ord, ]
+
     # start seed
     if (isTRUE(set_seed)) {
         GiottoUtils::local_seed(seed = seed_number)
@@ -3354,13 +4030,14 @@ runGiottoHarmony <- function(gobject,
 
     # return giotto object or harmony results
     if (isTRUE(return_gobject)) {
-        harmony_names <- list_dim_reductions_names(
-            gobject = gobject,
-            data_type = reduction,
+        harmony_names <- objManifest(gobject,
+            slots = "dimension_reduction",
+            reduction = reduction,
             spat_unit = spat_unit,
             feat_type = feat_type,
-            dim_type = "harmony"
-        )
+            reduction_method = "harmony",
+            output = "data.table"
+        )$name
 
         if (name %in% harmony_names) {
             cat(
@@ -3571,12 +4248,12 @@ runIterativeLSI <- function(
     mini_g <- giotto(instructions = instrs)
     mini_g <- setExpression(mini_g, sub_mat_exprobj, spat_unit = "cell", feat_type = feat_type)
     vmsg(.v = verbose, "Normalizing sub-matrix with TF-IDF")
-    mini_g <- processExpression(mini_g, 
-                                spat_unit = spat_unit, 
-                                feat_type = feat_type, 
-                                expression_values = "raw", 
-                                name = "normalized",
-                                normParam("tf-idf", sub_method = lsi_method, scale_factor = scale_to))
+    mini_g <- processData(mini_g,
+                          normParam("tf-idf", sub_method = lsi_method, scale_factor = scale_to),
+                          key = gkey(slot = "expression", name = "raw"),
+                          spat_unit = spat_unit,
+                          feat_type = feat_type,
+                          name = "normalized")
     tfidf <- getExpression(
       mini_g, 
       spat_unit = "cell", 
@@ -3630,11 +4307,11 @@ runIterativeLSI <- function(
       feat_type = feat_type
     )
     projected_g <- setExpression(projected_g, full_mat_exprobj, spat_unit = "cell", feat_type = feat_type)
-    projected_g <- processExpression(projected_g, 
-                                     spat_unit = spat_unit, 
-                                     feat_type = feat_type, 
-                                     expression_values = "raw", 
-                                     normParam("tf-idf", sub_method = lsi_method, scale_factor = scale_to))
+    projected_g <- processData(projected_g,
+                               normParam("tf-idf", sub_method = lsi_method, scale_factor = scale_to),
+                               key = gkey(slot = "expression", name = "raw"),
+                               spat_unit = spat_unit,
+                               feat_type = feat_type)
     tfidf_full <- getExpression(
       projected_g, 
       spat_unit = "cell", 
@@ -3739,3 +4416,111 @@ runIterativeLSI <- function(
   }
 }
 #-------------------------------------------------------------------------------
+
+# runUMAP()'s n_neighbors when it builds its own graph: the k = 30 kNN that
+# createNearestNetwork() builds by default, plus the cell itself (uwot counts
+# it), so a graph built here is the size the network step would have built.
+.umap_default_n_neighbors <- 31L
+
+# Recover a named stored kNN and return it in `kNN`/`NN` shape, or NULL when
+# it cannot be used -- in which case the caller builds one.
+#
+# `createNearestNetwork(type = "sNN")` stores the kNN it derived the sNN from,
+# so an embedding and a partition can rest on one search rather than on two
+# that happen to agree. The network is looked up BY NAME: an object can hold
+# several kNN networks, and ranking candidates would silently embed on a graph
+# the caller never chose.
+#
+# Usable means: the same cells, uniform degree, and at least
+# `n_neighbors - 1` neighbours each; `n_neighbors = NULL` takes every stored
+# neighbour, so any usable graph is reused. A stored graph with fewer
+# neighbours than asked for is NOT quietly accepted -- embedding on a narrower
+# neighbourhood than the caller requested is a different analysis. `required = TRUE` (the
+# caller named the network explicitly) turns every miss into an error, since
+# an explicit request that cannot be honoured is worth stopping for.
+.umap_stored_knn <- function(gobject, spat_unit, feat_type, cell_ids,
+    n_neighbors, nn_type = "kNN", network_name, required = FALSE,
+    verbose = NULL) {
+    .miss <- function(msg) {
+        if (required) {
+            stop("[runUMAP] ", msg, call. = FALSE)
+        }
+        vmsg(.v = verbose,
+             paste0("runUMAP: ", msg, "; building a neighbour graph"))
+        NULL
+    }
+
+    nets <- tryCatch(
+        GiottoClass::objManifest(gobject, slots = "nn_network",
+            spat_unit = spat_unit, feat_type = feat_type,
+            output = "data.table"),
+        error = function(e) NULL
+    )
+    if (is.null(nets) || !nrow(nets) ||
+            !network_name %in% nets$name[nets$nn_type == nn_type]) {
+        return(.miss(sprintf("no %s network named '%s'", nn_type,
+                             network_name)))
+    }
+
+    dt <- tryCatch(
+        GiottoClass::getNearestNetwork(gobject, spat_unit = spat_unit,
+            feat_type = feat_type, nn_type = nn_type,
+            name = network_name, output = "data.table"),
+        error = function(e) NULL
+    )
+    if (is.null(dt) || !nrow(dt)) {
+        return(.miss(sprintf("'%s' could not be read", network_name)))
+    }
+    dt <- data.table::as.data.table(dt)
+
+    # The accessor names the endpoints `from`/`to`; the underlying edge store
+    # names them `from_id`/`to_id`. Accept either rather than depending on
+    # which layer handed us the table.
+    from_col <- intersect(c("from", "from_id"), names(dt))[1L]
+    to_col <- intersect(c("to", "to_id"), names(dt))[1L]
+    if (is.na(from_col) || is.na(to_col) || !"distance" %in% names(dt)) {
+        return(.miss(sprintf("'%s' carries no distances", network_name)))
+    }
+
+    # Index first, order second. Sorting 5M rows on a character key costs
+    # many times what sorting on an integer one does, and the ids are only
+    # ever used as positions from here on.
+    f <- match(dt[[from_col]], cell_ids)
+    t <- match(dt[[to_col]], cell_ids)
+    if (anyNA(f) || anyNA(t)) {
+        return(.miss(sprintf("'%s' covers different cells", network_name)))
+    }
+    e <- data.table::data.table(f = f, t = t, d = dt$distance)
+    data.table::setorder(e, f, d)
+
+    counts <- e[, .N, by = "f"]
+    k_have <- counts$N[[1L]]
+    # NULL: as wide as the stored graph, which is then reused in full.
+    k_want <- if (is.null(n_neighbors)) k_have else as.integer(n_neighbors) - 1L
+    if (nrow(counts) != length(cell_ids) || any(counts$N != k_have)) {
+        return(.miss(sprintf("'%s' does not cover every cell evenly",
+                             network_name)))
+    }
+    if (k_have < k_want) {
+        return(.miss(sprintf(
+            "'%s' has %d neighbours per cell, n_neighbors = %d needs %d",
+            network_name, k_have, k_want + 1L, k_want)))
+    }
+
+    # `setorder` leaves rows grouped by `f` ascending, and `f` covers every
+    # cell exactly k_have times, so a byrow reshape lands each cell's
+    # neighbours on its own row in cell order.
+    id <- matrix(e$t, ncol = k_have, byrow = TRUE)[, seq_len(k_want),
+        drop = FALSE]
+    di <- matrix(e$d, ncol = k_have, byrow = TRUE)[, seq_len(k_want),
+        drop = FALSE]
+    dn <- list(cell_ids, seq_len(k_want))
+    dimnames(id) <- dn
+    dimnames(di) <- dn
+
+    vmsg(.v = verbose, sprintf(
+        "runUMAP: using the stored %s '%s' (%d neighbours per cell)",
+        nn_type, network_name, k_want))
+    structure(list(dist = di, id = id, k = k_want, sort = TRUE,
+                   metric = "euclidean"), class = c("kNN", "NN"))
+}

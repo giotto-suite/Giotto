@@ -99,6 +99,20 @@ adjustGiottoMatrix <- function(gobject,
     )
 
 
+    # Alignment guard -- limma::removeBatchEffect pairs `batch` and
+    # `covariates` with the columns of `x` by position. Expression and cell
+    # metadata are fetched through independent accessors, and the object
+    # model neither guarantees a shared cell order nor restores one, so key
+    # the metadata onto the expression cell axis before pulling columns off
+    # it. Without this, a cell can be corrected against another cell's batch
+    # and the result looks entirely normal.
+    ord <- match(colnames(expr_data[]), cell_metadata$cell_ID)
+    if (anyNA(ord)) {
+        stop("[adjustGiottoMatrix] expression matrix columns and ",
+            "cell_metadata cell_IDs do not all match", call. = FALSE)
+    }
+    cell_metadata <- cell_metadata[ord, ]
+
     # batch columns
     if (!is.null(batch_columns)) {
         batch_column_1 <- cell_metadata[[batch_columns[1]]]
@@ -320,24 +334,14 @@ addFeatStatistics <- function(gobject,
         set_defaults = FALSE
     )
 
-    # calculate stats
-    feat_stats <- data.table::data.table(
-        feats = rownames(expr_data[]),
-        nr_cells = rowSums_flex(expr_data[] > detection_threshold),
-        perc_cells = (rowSums_flex(expr_data[] > detection_threshold) /
-            ncol(expr_data[])) * 100,
-        total_expr = rowSums_flex(expr_data[]),
-        mean_expr = rowMeans_flex(expr_data[])
-    )
-
-    # data.table variables
-    mean_expr_det <- NULL
-
-    mean_expr_detected <- .mean_expr_det_test(
+    # calculate stats via analyzeData dispatch (includes mean_expr_det).
+    # Streaming backends (parquetExprStore in GiottoDisk) define their own
+    # setMethod on signature(., featStatsParam) and inherit this user-
+    # facing API for free.
+    feat_stats <- analyzeData(
         expr_data[],
-        detection_threshold = detection_threshold
+        analyzeParam("feat_stats", detection_threshold = detection_threshold)
     )
-    feat_stats[, mean_expr_det := mean_expr_detected]
 
 
     if (return_gobject == TRUE) {
@@ -491,14 +495,13 @@ addCellStatistics <- function(gobject,
         set_defaults = FALSE
     )
 
-    # calculate stats
-
-    cell_stats <- data.table::data.table(
-        cells = colnames(expr_data[]),
-        nr_feats = colSums_flex(expr_data[] > detection_threshold),
-        perc_feats = (colSums_flex(expr_data[] > detection_threshold) /
-            nrow(expr_data[])) * 100,
-        total_expr = colSums_flex(expr_data[])
+    # calculate stats via analyzeData dispatch -- streaming backends
+    # (parquetExprStore in GiottoDisk) define their own setMethod on
+    # signature(., cellStatsParam) and inherit this user-facing API for
+    # free.
+    cell_stats <- analyzeData(
+        expr_data[],
+        analyzeParam("cell_stats", detection_threshold = detection_threshold)
     )
 
     if (return_gobject == TRUE) {
@@ -600,6 +603,11 @@ addCellStatistics <- function(gobject,
 #' @param detection_threshold detection threshold to consider a feature detected
 #' @param return_gobject boolean: return giotto object (default = TRUE)
 #' @param verbose be verbose
+#' @param \dots additional params passed to [expanse()] when `stats` includes
+#'   `"area"`. Most useful is `engine`: on a disk-backed polygon store,
+#'   `engine = "sedona"` computes areas with a single `ST_Area` query instead
+#'   of tiling, which avoids a large fan-out cost when a parallel `future`
+#'   plan is set.
 #' @returns giotto object if return_gobject = TRUE, else a list with results
 #' @details
 #' # `stats` options
@@ -619,7 +627,8 @@ addStatistics <- function(gobject,
     expression_values = c("normalized", "scaled", "custom"),
     detection_threshold = 0,
     return_gobject = TRUE,
-    verbose = TRUE) {
+    verbose = TRUE,
+    ...) {
     # Set feat_type and spat_unit
     spat_unit <- set_default_spat_unit(
         gobject = gobject,
@@ -686,7 +695,8 @@ addStatistics <- function(gobject,
         poly_stats <- .add_poly_statistics(gobject,
             spat_unit = spat_unit,
             stats = stats,
-            return_gobject = return_gobject
+            return_gobject = return_gobject,
+            ...
         )
         if (isTRUE(return_gobject)) {
             gobject <- poly_stats
@@ -797,13 +807,37 @@ addFeatsPerc <- function(gobject,
 .add_poly_statistics <- function(gobject,
     spat_unit = "cell",
     stats = c("area"),
-    return_gobject = TRUE
+    return_gobject = TRUE,
+    ...
 ) {
     stat_choices <- c("area")
     stats <- match.arg(
         tolower(stats), choices = stat_choices, several.ok = TRUE
     )
-    
+
+    # A multi holds no polygons; each sample owns its own. Compute per sample
+    # in local IDs, then namespace them as `sample::cell_ID` to join onto the
+    # multi's cell metadata.
+    if (inherits(gobject, "giottoMulti")) {
+        res_dt <- data.table::rbindlist(lapply(names(gobject), function(s) {
+            dt <- .add_poly_statistics(gobject[[s]],
+                spat_unit = spat_unit, stats = stats,
+                return_gobject = FALSE, ...
+            )
+            dt[, cell_ID := paste0(s, "::", cell_ID)]
+        }), fill = TRUE)
+        res_dt <- res_dt[cell_ID %in% spatIDs(gobject, spat_unit = spat_unit)]
+        if (!isTRUE(return_gobject)) return(res_dt)
+        if (ncol(res_dt) > 1L) {
+            gobject <- addCellMetadata(gobject,
+                new_metadata = res_dt,
+                by_column = TRUE,
+                column_cell_ID = "cell_ID"
+            )
+        }
+        return(gobject)
+    }
+
     poly_list <- gobject[["spatial_info", spat_unit]]
     if (length(poly_list) > 0L) {
         gpoly <- poly_list[[1L]] # extract from list
@@ -813,7 +847,7 @@ addFeatsPerc <- function(gobject,
         else return(data.table::data.table(cell_ID = spatIDs(gobject)))
     }
     res_dt <- if ("area" %in% stats) {
-        expanse(gpoly, output = "data.table")
+        expanse(gpoly, output = "data.table", ...)
     } else {
         data.table::data.table(cell_ID = spatIDs(gobject))
     }
@@ -891,10 +925,13 @@ findNetworkNeighbors <- function(gobject,
     }
 
 
-    full_network_DT <- convert_to_full_spatial_network(spatial_network)
+    # bidirectionalize canonical edges so any cell can appear as `from`
+    rev <- data.table::copy(spatial_network)
+    data.table::setnames(rev, c("from", "to"), c("to", "from"))
+    full_network_DT <- unique(rbind(spatial_network, rev))
     potential_target_cells <- full_network_DT[
-        source %in% source_cells
-    ][["target"]]
+        from %in% source_cells
+    ][["to"]]
     source_and_target_cells <- potential_target_cells[
         potential_target_cells %in% source_cells
     ]
@@ -919,40 +956,55 @@ findNetworkNeighbors <- function(gobject,
 }
 
 
-# internals ####
+# a GiottoDisk store is narrowed to `feats` before it is read into memory
+.read_expr_matrix <- function(m, feats = NULL) {
+    if (inherits(m, "dataStore")) {
+        package_check("GiottoDisk",
+            repository = "github:giotto-suite/GiottoDisk")
+        if (!is.null(feats)) m <- m[feats, ]
+        return(GiottoDisk::storeRead(m, output = "dgcmatrix",
+            max_rows = Inf, max_cols = Inf))
+    }
+    if (is.null(feats)) m else m[feats, , drop = FALSE]
+}
 
 
+# param = route of a task command ####
 
-#' @title Mean expression detected test
-#' @param mymatrix matrix of expression info
-#' @param detection_threshold detection threshold. Defaults to 1 count.
-#' @returns numeric
+# The checks a task command (spatialAutoCor(), findSpatialDomains(),
+# spatCellCellcom()) makes when it is given an engine as `param =`:
+# - `param` belongs to the command's Param family;
+# - the engine has a `verb` method on a giotto object, which reads its own
+#   inputs (an engine from another package without one runs through its own
+#   wrapper);
+# - the command's own settings that `param` replaces are named when given;
+# - inputs the user gave (`forwarded`) that the engine's giotto method does
+#   not take are named too, rather than vanishing into its `...`.
+# A new task command with `param =` calls this before dispatching.
 #' @keywords internal
 #' @noRd
-.mean_expr_det_test <- function(mymatrix, detection_threshold = 1) {
-  if (inherits(mymatrix, "IterableMatrix")) {
-      count_detected <- rowSums_flex(mymatrix > detection_threshold)
-      if (detection_threshold > 0) {
-          # BPCells does not support IterableMatrix * IterableMatrix. Use identity:
-          # sum(x[x>t]) = rowSums(x) - rowSums(min_scalar(x,t)) + count_detected * t
-          # min_scalar requires upper > 0
-          sum_detected <- rowSums_flex(mymatrix) -
-              rowSums_flex(
-                  processData(mymatrix,
-                      thresholdParam("minmax", upper = detection_threshold)
-                  )
-              ) + count_detected * detection_threshold
-      } else {
-          # expression values are non-negative; all stored values pass threshold
-          sum_detected <- rowSums_flex(mymatrix)
-      }
-  } else {
-      mask <- mymatrix > detection_threshold
-      sum_detected   <- rowSums_flex(mymatrix * mask)
-      count_detected <- rowSums_flex(mask)
-  }
-
-  out <- sum_detected / count_detected
-  out[count_detected == 0] <- NaN
-  out
+.param_route <- function(param, family, verb, fn, ignored = character(),
+    forwarded = character()) {
+    if (!methods::is(param, family)) {
+        stop(sprintf("[%s] `param` must be a %s engine (see ?%s)", fn, family,
+            paste0("`", family, "-class`")), call. = FALSE)
+    }
+    m <- methods::selectMethod(verb, c("giotto", class(param)[[1L]]),
+        optional = TRUE)
+    if (is.null(m)) {
+        stop(sprintf(paste("[%s] %s has no %s() method for a giotto object;",
+            "run its own wrapper (for example run<Tool>())."), fn,
+            class(param)[[1L]], verb), call. = FALSE)
+    }
+    if (length(ignored)) {
+        message(sprintf("[%s] `param` is given; ignoring %s.", fn,
+            paste0("`", ignored, "`", collapse = ", ")))
+    }
+    unused <- setdiff(forwarded,
+        names(formals(methods::unRematchDefinition(m))))
+    if (length(unused)) {
+        message(sprintf("[%s] %s does not use %s; ignoring it.", fn,
+            class(param)[[1L]], paste0("`", unused, "`", collapse = ", ")))
+    }
+    invisible(param)
 }

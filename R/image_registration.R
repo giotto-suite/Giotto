@@ -150,7 +150,10 @@
     # Check to make sure that image_unreg finds an existing image in each
     # gobject to be registered
     imgPresent <- function(gobject, image, img_type) {
-        image %in% list_images_names(gobject = gobject, img_type = img_type)
+        imgs <- objManifest(gobject, slots = "images", output = "data.table")
+        cls <- switch(img_type, image = "giottoImage",
+            largeImage = c("giottoLargeImage", "giottoAffineImage"))
+        image %in% imgs$name[imgs$class %in% cls]
     }
 
     if (!is.null(image_unreg)) img_type <- "image" # TODO needs reworking
@@ -1223,7 +1226,9 @@ interactiveLandmarkSelection <- function(source, target) {
 #' defines this transformation.
 #' @param source,target `matrix` or `data.frame`-like. Source and target 
 #' landmarks provided as paired x (first) y (second) columns. 
-#' @returns a 3x3 `matrix` that defines an affine transform
+#' @returns a 3x3 `matrix` that defines an affine transform in the standard
+#' pre-multiply convention (`c(x', y', 1) = A %*% c(x, y, 1)`), which is what
+#' [affine()] reads by default
 #' @md
 #' @seealso [interactiveLandmarkSelection()] [affine()]
 #' @examples
@@ -1430,6 +1435,34 @@ preprocessImageToMatrix <- function(
         use_single_channel = FALSE,
         single_channel_number = NULL,
         pkg_ptr) {
+    # scikit-image runs in a worker R session (GiottoUtils::py_run())
+    res <- GiottoUtils::py_run(.preprocess_image_py,
+        args = list(x = x, invert = invert,
+            equalize_histogram = equalize_histogram,
+            flip_vertical = flip_vertical, flip_horizontal = flip_horizontal,
+            rotate_90 = rotate_90, use_single_channel = use_single_channel,
+            single_channel_number = single_channel_number),
+        requirements = .sift_requirements, name = "scikit-image",
+        package = TRUE
+    )
+    attr(res, "py_versions") <- NULL
+    res
+}
+
+# scikit-image packages for the SIFT registration
+.sift_requirements <- c("scikit-image", "matplotlib")
+
+# preprocessImageToMatrix() in the worker
+.preprocess_image_py <- function(
+        x,
+        invert = FALSE,
+        equalize_histogram = TRUE,
+        flip_vertical = FALSE,
+        flip_horizontal = FALSE,
+        rotate_90 = FALSE,
+        use_single_channel = FALSE,
+        single_channel_number = NULL,
+        pkg_ptr) {
     if (missing(pkg_ptr)) {
         GiottoUtils::package_check("skimage", repository = "pip:scikit-image")
         SKI <- reticulate::import("skimage", convert = TRUE, delay_load = TRUE)
@@ -1562,7 +1595,8 @@ preprocessImageToMatrix <- function(
 #' @param match a 2 col matrix of x to y index matched descriptors via
 #' .match_descriptor_single
 #' @returns None
-.plot_matched_descriptors <- function(x, y, keypoints1, keypoints2, match, pkg_ptr) {
+.plot_matched_descriptors <- function(x, y, keypoints1, keypoints2, match,
+    pkg_ptr, outpath = NULL) {
     if (missing(pkg_ptr)) {
         GiottoUtils::package_check("skimage", repository = "pip:scikit-image")
         SKI <- reticulate::import("skimage", convert = TRUE, delay_load = TRUE)
@@ -1592,7 +1626,7 @@ preprocessImageToMatrix <- function(
     )
 
     ax$axis("off")
-    plt$show()
+    if (is.null(outpath)) plt$show() else plt$savefig(outpath)
     plt$close()
 }
 
@@ -1613,7 +1647,10 @@ preprocessImageToMatrix <- function(
 #' estimation
 #' @param plot_match whether or not to plot the matching descriptors.
 #' Default False
-#' @returns a list of the estimated transformation object
+#' @returns a list: `params` (the estimated transformation matrix),
+#' `inverse` (its inverse), `type` and `n_matches`. scikit-image runs in a
+#' worker R session (`GiottoUtils::py_run()`); `plot_match` draws the
+#' matches from a saved image.
 #' @examples
 #' estimation <- estimateAutomatedImageRegistrationWithSIFT(
 #'     x = image_mtx1, y = image_mtx2
@@ -1627,46 +1664,45 @@ estimateAutomatedImageRegistrationWithSIFT <- function(
         estimate_fun = "affine",
         save_warp = NULL,
         verbose = TRUE) {
+    plot_file <- if (isTRUE(plot_match)) tempfile(fileext = ".png") else NULL
     GiottoUtils::vmsg(
         .v = verbose, .is_debug = TRUE,
-        "Detecting features via SIFT... "
+        "Detecting, matching and estimating via SIFT... "
     )
-    x_sift <- .sift_detect(x)
-    y_sift <- .sift_detect(y)
-
-    GiottoUtils::vmsg(
-        .v = verbose, .is_debug = TRUE,
-        "Matching Descriptors via SIFT... "
+    # scikit-image runs in a worker R session (GiottoUtils::py_run()); the
+    # transform comes back as matrices
+    estimation <- GiottoUtils::py_run(.sift_worker,
+        args = list(x = x, y = y, max_ratio = max_ratio,
+            estimate_fun = estimate_fun, save_warp = save_warp,
+            plot_file = plot_file),
+        requirements = .sift_requirements, name = "scikit-image",
+        package = TRUE
     )
-    matched <- .match_descriptor_single(
-        x_sift$descriptor, y_sift$descriptor,
-        max_ratio = max_ratio
-    )
-
-    if (plot_match == TRUE) {
-        .plot_matched_descriptors(
-            x, y, x_sift$keypoints, y_sift$keypoints, matched
-        )
+    if (!is.null(plot_file)) {
+        vmsg(.v = verbose, "matched descriptors plotted to", plot_file)
+        terra::plotRGB(terra::rast(plot_file))
     }
+    estimation
+}
 
-
-    GiottoUtils::vmsg(
-        .v = verbose, .is_debug = TRUE,
-        "Estimating transformation matrix from matched descriptor... "
-    )
-    estimation <- .estimate_transform_from_matched_descriptor(x_sift$keypoints,
-        y_sift$keypoints,
-        matched,
-        estimate_fun = estimate_fun
-    )
-
+# estimateAutomatedImageRegistrationWithSIFT() in the worker: detect, match
+# and estimate; the transform goes back as matrices
+.sift_worker <- function(x, y, max_ratio, estimate_fun, save_warp, plot_file) {
+    xs <- .sift_detect(x)
+    ys <- .sift_detect(y)
+    m <- .match_descriptor_single(xs$descriptors, ys$descriptors,
+        max_ratio = max_ratio)
+    if (!is.null(plot_file)) {
+        reticulate::import("matplotlib")$use("Agg")
+        .plot_matched_descriptors(x, y, xs$keypoints, ys$keypoints, m,
+            outpath = plot_file)
+    }
+    est <- .estimate_transform_from_matched_descriptor(xs$keypoints,
+        ys$keypoints, m, estimate_fun = estimate_fun)
     if (!is.null(save_warp)) {
-        .warp_transformed_image(
-            x = x,
-            y = y,
-            model = estimation$inverse, outpath = save_warp
-        )
+        .warp_transformed_image(x = x, y = y, model = est$inverse,
+            outpath = save_warp)
     }
-
-    return(estimation)
+    list(params = est$params, inverse = est$inverse$params,
+        type = estimate_fun, n_matches = nrow(m))
 }

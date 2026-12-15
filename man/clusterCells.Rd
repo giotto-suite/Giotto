@@ -6,8 +6,8 @@
 \usage{
 clusterCells(
   gobject,
-  cluster_method = c("leiden", "louvain_community", "louvain_multinet", "randomwalk",
-    "sNNclust", "kmeans", "hierarchical"),
+  cluster_method = c("leiden", "louvain_igraph", "randomwalk", "sNNclust", "kmeans",
+    "hierarchical"),
   name = "cluster_name",
   nn_network_to_use = "sNN",
   network_name = "sNN.pca",
@@ -18,10 +18,10 @@ clusterCells(
   pyth_leid_iterations = 1000,
   pyth_louv_resolution = 1,
   pyth_louv_weight_col = NULL,
-  python_louv_random = FALSE,
-  python_path = NULL,
-  louvain_gamma = 1,
-  louvain_omega = 1,
+  python_louv_random = deprecated(),
+  python_path = deprecated(),
+  louvain_gamma = deprecated(),
+  louvain_omega = deprecated(),
   walk_steps = 4,
   walk_clusters = 10,
   walk_weights = NA,
@@ -63,25 +63,27 @@ clusterCells(
 
 \item{pyth_leid_resolution}{resolution for leiden}
 
-\item{pyth_leid_weight_col}{column to use for weights}
+\item{pyth_leid_weight_col}{edge attribute with the weights; \code{NA} gives
+every edge weight 1}
 
-\item{pyth_leid_part_type}{partition type to use}
+\item{pyth_leid_part_type}{kept for compatibility: both partition types
+run igraph's modularity objective with \code{pyth_leid_resolution}}
 
 \item{pyth_leid_init_memb}{initial membership}
 
 \item{pyth_leid_iterations}{number of iterations}
 
-\item{pyth_louv_resolution}{resolution for louvain}
+\item{pyth_louv_resolution}{resolution for louvain (igraph)}
 
-\item{pyth_louv_weight_col}{python louvain param: weight column}
+\item{pyth_louv_weight_col}{louvain (igraph) edge attribute with the
+weights; \code{NULL} gives every edge weight 1}
 
-\item{python_louv_random}{python louvain param: random}
+\item{python_louv_random}{deprecated}
 
-\item{python_path}{specify specific path to python if required}
+\item{python_path}{deprecated.}
 
-\item{louvain_gamma}{louvain param: gamma or resolution}
-
-\item{louvain_omega}{louvain param: omega}
+\item{louvain_gamma, louvain_omega}{deprecated: they were parameters of the
+removed multinet Louvain.}
 
 \item{walk_steps}{randomwalk: number of steps}
 
@@ -147,8 +149,6 @@ clusterCells(g)
 }
 \seealso{
 \code{\link{doLeidenCluster}},
-\code{\link{.doLouvainCluster_community}},
-\code{\link{.doLouvainCluster_multinet}},
 \code{\link{doLouvainCluster}}, \code{\link{doRandomWalkCluster}},
 \code{\link{doSNNCluster}},
 \code{\link{doKmeans}}, \code{\link{doHclust}}

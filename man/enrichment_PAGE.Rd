@@ -33,45 +33,60 @@ feat signature}
 
 \item{sign_list}{list of feats in signature}
 
-\item{gobject}{Giotto object}
+\item{gobject}{giotto object}
 
-\item{spat_unit}{spatial unit}
+\item{spat_unit}{spatial unit (e.g. "cell")}
 
-\item{feat_type}{feature type}
+\item{feat_type}{feature type (e.g. "rna", "dna", "protein")}
 
-\item{sign_matrix}{binary matrix of signature feats for each cell type /
-process. Alternatively a list of signature feats can be provided to
-\code{makeSignMatrixPAGE()}, which will create the matrix for you.}
+\item{sign_matrix}{matrix of signature features (rows) by cell type or
+process (columns); a feature marks a type where its value is > 0. Build one
+with
+\code{\link{makeSignMatrixPAGE}} or \code{\link{makeSignMatrixRank}}.}
 
-\item{expression_values}{expression values to use}
+\item{expression_values}{character. Which expression values to use, e.g.
+"normalized". A method's own default is shown in its Usage section.}
 
-\item{min_overlap_genes}{minimum number of overlapping feats in
-\code{sign_matrix} required to calculate enrichment}
+\item{min_overlap_genes}{minimum number of overlapping features in
+\code{sign_matrix} required to calculate enrichment (PAGE)}
 
-\item{reverse_log_scale}{reverse expression values from log scale}
+\item{reverse_log_scale}{logical. Undo a log transform before averaging
+(default = TRUE).}
 
-\item{logbase}{log base to use if reverse_log_scale = TRUE}
+\item{logbase}{numeric. Log base to undo when \code{reverse_log_scale = TRUE}
+(default = 2).}
 
-\item{output_enrichment}{how to return enrichment output}
+\item{output_enrichment}{character. "original" (default) or "zscore", which
+standardizes the scores within each cell type.}
 
-\item{p_value}{logical. Default = \code{FALSE}. calculate p-values}
+\item{p_value}{logical. Also compute p-values, from the unscaled scores
+(default = FALSE). The \code{run*Enrich()} functions store them beside the
+scores as \verb{<name>_p}, with Benjamini-Hochberg adjusted p-values over all
+cells and types as \verb{<name>_padj}; \code{analyzeData()} returns the p-values,
+carrying the scores as their \code{"scores"} attribute.}
 
-\item{include_depletion}{calculate both enrichment and depletion}
+\item{include_depletion}{test depletion as well as enrichment, on the
+absolute z-score (default = FALSE)}
 
-\item{n_times}{number of permutations to calculate for p_value}
+\item{n_times}{no longer used: PAGE p-values come from the permutation null
+in closed form; kept so existing calls still run}
 
-\item{max_block}{number of lines to process together (default = 20e6)}
+\item{max_block}{no longer used; kept so existing calls still run}
 
-\item{name}{to give to spatial enrichment results, default = PAGE}
+\item{name}{character. Name to store the result under in the giotto object's
+spatial enrichment slot. \code{NULL} (default) uses the method's own name -- see
+the Usage section.}
 
 \item{verbose}{be verbose}
 
-\item{return_gobject}{return giotto object}
+\item{return_gobject}{logical. Return the giotto object with the result
+added (default = TRUE), or the result object on its own.}
 }
 \value{
-\code{matrix} (\code{makeSignMatrixPAGE()}) and
-\code{giotto} (\code{runPAGEEnrich(return_gobject = TRUE)}) or
-\code{data.table} (\code{runPAGEEnrich(return_gobject = FALSE)})
+\code{matrix} (\code{makeSignMatrixPAGE()}); \code{runPAGEEnrich()} returns a
+\code{giotto} (\code{return_gobject = TRUE}), else a \code{spatEnrObj}, or with
+\code{p_value = TRUE} a list of them named by enrichment: the scores, \verb{_p} and
+\verb{_padj}
 }
 \description{
 Expression feature-based enrichment scoring of labels. \cr
@@ -125,3 +140,15 @@ spatPlot2D(g,
     color_as_factor = FALSE
 )
 }
+\seealso{
+Other feature set enrichment:
+\code{\link{enrich_hyper}},
+\code{\link{enrich_page}},
+\code{\link{enrich_param}},
+\code{\link{enrich_rank}},
+\code{\link[=makeSignMatrixRank]{makeSignMatrixRank()}},
+\code{\link[=runHyperGeometricEnrich]{runHyperGeometricEnrich()}},
+\code{\link[=runRankEnrich]{runRankEnrich()}},
+\code{\link[=runSpatialEnrich]{runSpatialEnrich()}}
+}
+\concept{feature set enrichment}

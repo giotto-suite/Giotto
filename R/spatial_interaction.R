@@ -98,6 +98,56 @@ make_simulated_network <- function(gobject,
 
 
 
+#' @title .cpe_permutation_counts
+#' @name .cpe_permutation_counts
+#' @description Vectorized cell-type-pair counting for the observed network
+#' and for a set of node-label permutations.
+#' @param from,to integer vectors of 1-based node indices, one entry per
+#' (deduplicated, undirected) edge.
+#' @param codes integer vector of cell-type codes (1..K), one entry per node.
+#' @param K integer, number of cell-type levels.
+#' @param number_of_simulations number of label permutations.
+#' @param set_seed,seed_number seed control.
+#' @returns list with `obs` (integer vector of length K*K) and `sim`
+#' (K*K x number_of_simulations integer matrix) of pair counts, indexed by
+#' `(lo - 1) * K + hi` for the sorted type pair `(lo, hi)`.
+#' @details The null model permutes cell-type labels over the *nodes* of the
+#' network, so each cell keeps a single label across all of its edges. Counting
+#' is done with [tabulate()] over an integer pair key, so no intermediate
+#' edge x simulation table is ever materialized.
+#' @keywords internal
+.cpe_permutation_counts <- function(from,
+    to,
+    codes,
+    K,
+    number_of_simulations,
+    set_seed = TRUE,
+    seed_number = 1234) {
+    nbins <- K * K
+    n_nodes <- length(codes)
+
+    # canonical unordered pair key: (min - 1) * K + max
+    .pair_key <- function(cf, ct) {
+        lo <- pmin.int(cf, ct)
+        hi <- pmax.int(cf, ct)
+        (lo - 1L) * K + hi
+    }
+
+    obs <- tabulate(.pair_key(codes[from], codes[to]), nbins = nbins)
+
+    sim <- matrix(0L, nrow = nbins, ncol = number_of_simulations)
+    if (isTRUE(set_seed)) {
+        GiottoUtils::local_seed(seed = seed_number)
+    }
+    for (i in seq_len(number_of_simulations)) {
+        perm <- codes[sample.int(n_nodes)]
+        sim[, i] <- tabulate(.pair_key(perm[from], perm[to]), nbins = nbins)
+    }
+
+    list(obs = obs, sim = sim)
+}
+
+
 #' @title cellProximityEnrichment
 #' @name cellProximityEnrichment
 #' @description Compute cell-cell interaction enrichment (observed vs expected)
@@ -116,11 +166,28 @@ make_simulated_network <- function(gobject,
 #' original and simulated networks. The second data.table (enrichm_res) shows
 #' the enrichment results.
 #' @details Spatial proximity enrichment or depletion between pairs of cell
-#' types is calculated by calculating the observed over the expected frequency
-#' of cell-cell proximity interactions. The expected frequency is the average
-#' frequency calculated from a number of spatial network simulations. Each
-#' individual simulation is obtained by reshuffling the cell type labels of
-#' each node (cell) in the spatial network.
+#' types is calculated from the observed over the expected frequency of
+#' cell-cell proximity interactions. The expected frequency is the average
+#' frequency across `number_of_simulations` spatial network simulations. Each
+#' simulation reshuffles the cell type labels over the nodes (cells) of the
+#' spatial network, holding the network topology fixed; every cell therefore
+#' carries a single label across all of its edges.
+#'
+#' Empirical p-values use the unbiased estimator
+#' `(1 + #{simulated >= observed}) / (1 + number_of_simulations)`, so they lie
+#' in `(0, 1]` and can never be exactly zero.
+#'
+#' Alongside the enrichment score `enrichm`, the result carries the standard
+#' deviation of the simulated counts (`sd_sim`) and a standardized effect size
+#' (`z`).
+#'
+#' The result is only as good as the network it is given. On a large section
+#' pass `delaunay_method = "delaunayn_geometry"` to
+#' [GiottoClass::createSpatialNetwork()] -- an identical triangulation, orders
+#' of magnitude faster -- and set `maximum_distance_delaunay` explicitly, so
+#' that edges spanning empty tissue are not counted as proximity. See the
+#' *Building the network for a large section* section of
+#' [cellProximityMotifs()].
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
@@ -157,6 +224,11 @@ cellProximityEnrichment <- function(gobject,
         "BY"
     ))
 
+    # data.table variables
+    unified_cells <- unified_int <- original <- simulations <- enrichm <-
+        sd_sim <- z <- p_higher_orig <- p_lower_orig <- p.adj_higher <-
+        p.adj_lower <- PI_value <- int_ranking <- NULL
+
     spatial_network_annot <- annotateSpatialNetwork(
         gobject = gobject,
         feat_type = feat_type,
@@ -167,193 +239,117 @@ cellProximityEnrichment <- function(gobject,
 
     # remove double edges between same cells #
     # a simplified network does not have double edges between cells #
-
-    # data.table variables
-    unified_cells <- type_int <- N <- NULL
-
     spatial_network_annot <- dt_sort_combine_two_columns(
         spatial_network_annot, "to", "from", "unified_cells"
     )
     spatial_network_annot <- spatial_network_annot[!duplicated(unified_cells)]
 
-    sample_dt <- make_simulated_network(
-        gobject = gobject,
-        spat_unit = spat_unit,
-        feat_type = feat_type,
-        spatial_network_name = spatial_network_name,
-        cluster_column = cluster_column,
+    ## encode nodes and cell types as integers ##
+    node_ids <- unique(c(
+        spatial_network_annot$from, spatial_network_annot$to
+    ))
+    from_idx <- match(spatial_network_annot$from, node_ids)
+    to_idx <- match(spatial_network_annot$to, node_ids)
+
+    # one label per node, taken from whichever endpoint column mentions it
+    node_type <- character(length(node_ids))
+    node_type[match(spatial_network_annot$from, node_ids)] <-
+        as.character(spatial_network_annot$from_cell_type)
+    node_type[match(spatial_network_annot$to, node_ids)] <-
+        as.character(spatial_network_annot$to_cell_type)
+
+    type_levels <- sort(unique(node_type))
+    K <- length(type_levels)
+    codes <- match(node_type, type_levels)
+
+    ## observed + simulated pair counts ##
+    cnts <- .cpe_permutation_counts(
+        from = from_idx,
+        to = to_idx,
+        codes = codes,
+        K = K,
         number_of_simulations = number_of_simulations,
         set_seed = set_seed,
         seed_number = seed_number
     )
 
-    # combine original and simulated network
-    table_sim_results <- sample_dt[, .N, by = c(
-        "unified_int", "type_int", "round"
-    )]
+    ## keep only pairs seen in the original or in any simulation ##
+    keep <- which(cnts$obs > 0L | rowSums(cnts$sim) > 0L)
+    lo <- ((keep - 1L) %/% K) + 1L
+    hi <- keep - (lo - 1L) * K
 
-    ## create complete simulations
-    ## add 0 if no single interaction was found
-    unique_ints <- unique(table_sim_results[, .(unified_int, type_int)])
-
-    # data.table with 0's for all interactions
-    minimum_simulations <- unique_ints[rep(
-        seq_len(nrow(unique_ints)), number_of_simulations
-    ), ]
-    minimum_simulations[, round := rep(
-        paste0("sim", seq_len(number_of_simulations)),
-        each = nrow(unique_ints)
-    )]
-    minimum_simulations[, N := 0]
-
-    table_sim_minimum_results <- rbind(table_sim_results, minimum_simulations)
-    table_sim_minimum_results[, V1 := sum(N), by = c(
-        "unified_int", "type_int", "round"
-    )]
-    table_sim_minimum_results <- unique(
-        table_sim_minimum_results[, .(unified_int, type_int, round, V1)]
+    pair_dt <- data.table::data.table(
+        unified_int = paste0(type_levels[lo], "--", type_levels[hi]),
+        type_int = ifelse(lo == hi, "homo", "hetero"),
+        original = as.numeric(cnts$obs[keep])
     )
-    table_sim_results <- table_sim_minimum_results
+    sim_mat <- cnts$sim[keep, , drop = FALSE]
 
-
-    # data.table variables
-    orig <- unified_int <- V1 <- original <- enrichm <- simulations <- NULL
-
-    table_sim_results[, orig := "simulations"]
-    spatial_network_annot[, round := "original"]
-
-    table_orig_results <- spatial_network_annot[, .N, by = c(
-        "unified_int", "type_int", "round"
-    )]
-    table_orig_results[, orig := "original"]
-    data.table::setnames(table_orig_results, old = "N", new = "V1")
-
-    table_results <- rbind(table_orig_results, table_sim_results)
-
-
-
-    # add missing combinations from original or simulations
-    # probably not needed anymore
-    all_simulation_ints <- as.character(unique(table_results[
-        orig == "simulations"
-    ]$unified_int))
-    all_original_ints <- as.character(unique(table_results[
-        orig == "original"
-    ]$unified_int))
-    missing_in_original <- all_simulation_ints[
-        !all_simulation_ints %in% all_original_ints
-    ]
-    missing_in_simulations <- all_original_ints[
-        !all_original_ints %in% all_simulation_ints
-    ]
-    create_missing_for_original <- table_results[
-        unified_int %in% missing_in_original
-    ]
-    create_missing_for_original <- unique(create_missing_for_original[
-        , c("orig", "V1") := list("original", 0)
-    ])
-    create_missing_for_simulations <- table_results[
-        unified_int %in% missing_in_simulations
-    ]
-    create_missing_for_simulations <- unique(
-        create_missing_for_simulations[, c("orig", "V1") := list(
-            "simulations", 0
-        )]
-    )
-
-    table_results <- do.call(
-        "rbind",
-        list(
-            table_results, create_missing_for_original,
-            create_missing_for_simulations
+    ## long raw table: one row per (pair, round) ##
+    n_pairs <- nrow(pair_dt)
+    table_results <- rbind(
+        data.table::data.table(
+            unified_int = pair_dt$unified_int,
+            type_int = pair_dt$type_int,
+            round = "original",
+            V1 = pair_dt$original,
+            orig = "original"
+        ),
+        data.table::data.table(
+            unified_int = rep(pair_dt$unified_int, times = number_of_simulations),
+            type_int = rep(pair_dt$type_int, times = number_of_simulations),
+            round = rep(
+                paste0("sim", seq_len(number_of_simulations)),
+                each = n_pairs
+            ),
+            V1 = as.numeric(sim_mat),
+            orig = "simulations"
         )
     )
 
+    ## statistics ##
+    pair_dt[, simulations := rowMeans(sim_mat)]
+    pair_dt[, sd_sim := apply(sim_mat, 1L, stats::sd)]
+    pair_dt[, enrichm := log2((original + 1) / (simulations + 1))]
+    pair_dt[, z := (original - simulations) /
+        pmax(sd_sim, sqrt(.Machine$double.eps))]
 
-    ## p-values
-    combo_list <- rep(NA, length = length(unique(table_results$unified_int)))
-    p_high <- rep(NA, length = length(unique(table_results$unified_int)))
-    p_low <- rep(NA, length = length(unique(table_results$unified_int)))
+    # unbiased "+1" empirical p-values; never exactly 0
+    n_ge <- rowSums(sim_mat >= pair_dt$original)
+    n_le <- rowSums(sim_mat <= pair_dt$original)
+    pair_dt[, p_higher_orig := (1 + n_ge) / (1 + number_of_simulations)]
+    pair_dt[, p_lower_orig := (1 + n_le) / (1 + number_of_simulations)]
 
-    for (int_combo in seq_along(unique(table_results$unified_int))) {
-        this_combo <- as.character(unique(table_results$unified_int)[int_combo])
-
-        sub <- table_results[unified_int == this_combo]
-
-        orig_value <- sub[orig == "original"]$V1
-        sim_values <- sub[orig == "simulations"]$V1
-
-        length_simulations <- length(sim_values)
-        if (length_simulations != number_of_simulations) {
-            additional_length_needed <- number_of_simulations -
-                length_simulations
-            sim_values <- c(sim_values, rep(0, additional_length_needed))
-        }
-
-        p_orig_higher <- 1 - (sum((orig_value + 1) > (sim_values + 1)) /
-            number_of_simulations)
-        p_orig_lower <- 1 - (sum((orig_value + 1) < (sim_values + 1)) /
-            number_of_simulations)
-
-        combo_list[[int_combo]] <- this_combo
-        p_high[[int_combo]] <- p_orig_higher
-        p_low[[int_combo]] <- p_orig_lower
-    }
-    res_pvalue_DT <- data.table::data.table(
-        unified_int = as.vector(combo_list),
-        p_higher_orig = p_high,
-        p_lower_orig = p_low
-    )
-
-
-    # depletion or enrichment in barplot format
-    table_mean_results <- table_results[, .(mean(V1)), by = c(
-        "orig", "unified_int", "type_int"
-    )]
-    table_mean_results_dc <- data.table::dcast.data.table(
-        data = table_mean_results, formula = type_int + unified_int ~ orig,
-        value.var = "V1"
-    )
-    table_mean_results_dc[, original := ifelse(is.na(original), 0, original)]
-    table_mean_results_dc[, enrichm := log2((original + 1) / (simulations + 1))]
-
-
-    table_mean_results_dc <- merge(
-        table_mean_results_dc, res_pvalue_DT,
-        by = "unified_int"
-    )
-    data.table::setorder(table_mean_results_dc, enrichm)
-    table_mean_results_dc[, unified_int := factor(unified_int, unified_int)]
-
-    # adjust p-values for mht
-
-    # data.table variables
-    p.adj_higher <- p.adj_lower <- p_lower_orig <- p_higher_orig <-
-        PI_value <- int_ranking <- NULL
-
-    table_mean_results_dc[, p.adj_higher := stats::p.adjust(
+    pair_dt[, p.adj_higher := stats::p.adjust(
         p_higher_orig,
         method = sel_adjust_method
     )]
-    table_mean_results_dc[, p.adj_lower := stats::p.adjust(
+    pair_dt[, p.adj_lower := stats::p.adjust(
         p_lower_orig,
         method = sel_adjust_method
     )]
 
-
-    table_mean_results_dc[, PI_value := ifelse(p.adj_higher <= p.adj_lower,
+    pair_dt[, PI_value := ifelse(p.adj_higher <= p.adj_lower,
         -log10(p.adj_higher + (1 / number_of_simulations)) * enrichm,
         -log10(p.adj_lower + (1 / number_of_simulations)) * enrichm
     )]
-    data.table::setorder(table_mean_results_dc, PI_value)
 
-    # order
-    table_mean_results_dc <- table_mean_results_dc[order(-PI_value)]
-    table_mean_results_dc[, int_ranking := seq_len(.N)]
+    # factor levels follow ascending enrichment (barplot x-axis ordering),
+    # row order follows descending PI_value
+    data.table::setorder(pair_dt, enrichm)
+    pair_dt[, unified_int := factor(unified_int, unified_int)]
+    pair_dt <- pair_dt[order(-PI_value)]
+    pair_dt[, int_ranking := seq_len(.N)]
+
+    data.table::setcolorder(pair_dt, c(
+        "unified_int", "type_int", "original", "simulations", "enrichm",
+        "p_higher_orig", "p_lower_orig", "p.adj_higher", "p.adj_lower",
+        "PI_value", "int_ranking", "sd_sim", "z"
+    ))
 
     return(list(
         raw_sim_table = table_results,
-        enrichm_res = table_mean_results_dc
+        enrichm_res = pair_dt
     ))
 }
 
@@ -512,11 +508,11 @@ NULL
     p.value <- p.adj <- NULL
 
     mean_sel <- my_rowMeans(
-        expr_values[, select_ind],
+        expr_values[, select_ind, drop = FALSE],
         method = mean_method, offset = offset
     )
     mean_all <- my_rowMeans(
-        expr_values[, other_ind],
+        expr_values[, other_ind, drop = FALSE],
         method = mean_method, offset = offset
     )
 
@@ -563,7 +559,8 @@ NULL
     sel <- other <- feats <- P.Value <- adj.P.Val <- p.adj <- NULL
 
     expr_values_subset <- cbind(
-        expr_values[, select_ind], expr_values[, other_ind]
+        expr_values[, select_ind, drop = FALSE],
+        expr_values[, other_ind, drop = FALSE]
     )
     mygroups <- c(
         rep("sel", length(select_ind)),
@@ -587,18 +584,19 @@ NULL
     # limma to DT
     limma_result <- limma::topTable(
         fitc_ebayes,
-        coef = 1, number = 100000, confint = TRUE
+        coef = 1, number = 100000, confint = TRUE, sort.by = "none"
     )
     limmaDT <- data.table::as.data.table(limma_result)
-    limmaDT[, feats := rownames(limma_result)]
+    # limma drops the row names of a one-feature fit
+    limmaDT[, feats := rownames(expr_values)]
 
     # other info
     mean_sel <- my_rowMeans(
-        expr_values[, select_ind],
+        expr_values[, select_ind, drop = FALSE],
         method = mean_method, offset = offset
     )
     mean_all <- my_rowMeans(
-        expr_values[, other_ind],
+        expr_values[, other_ind, drop = FALSE],
         method = mean_method, offset = offset
     )
 
@@ -643,11 +641,11 @@ NULL
     p.value <- p.adj <- NULL
 
     mean_sel <- my_rowMeans(
-        expr_values[, select_ind],
+        expr_values[, select_ind, drop = FALSE],
         method = mean_method, offset = offset
     )
     mean_all <- my_rowMeans(
-        expr_values[, other_ind],
+        expr_values[, other_ind, drop = FALSE],
         method = mean_method, offset = offset
     )
 
@@ -690,10 +688,12 @@ NULL
     feats <- NULL
 
     mean_sel <- my_rowMeans(expr_values[
-        , select_ind
+        , select_ind,
+        drop = FALSE
     ], method = mean_method, offset = offset)
     mean_all <- my_rowMeans(expr_values[
-        , other_ind
+        , other_ind,
+        drop = FALSE
     ], method = mean_method, offset = offset)
 
     log2fc <- log2((mean_sel + offset) / (mean_all + offset))
@@ -735,11 +735,11 @@ NULL
 
     # alternative
     mean_sel <- my_rowMeans(
-        expr_values[, random_select],
+        expr_values[, random_select, drop = FALSE],
         method = mean_method, offset = offset
     )
     mean_all <- my_rowMeans(
-        expr_values[, random_other],
+        expr_values[, random_other, drop = FALSE],
         method = mean_method, offset = offset
     )
 
@@ -1151,7 +1151,9 @@ NULL
 #' @param feat_type feature type
 #' @param spat_unit spatial unit
 #' @param expression_values expression values to use
-#' @param selected_feats subset of selected features (optional)
+#' @param selected_feats subset of selected features (optional). On a
+#'   GiottoDisk-backed object only these features are read into memory (all
+#'   features when `NULL`), so select them for large panels.
 #' @param cluster_column name of column to use for cell types
 #' @param spatial_network_name name of spatial network to use
 #' @param minimum_unique_cells minimum number of target cells required
@@ -1165,6 +1167,21 @@ NULL
 #' @param do_parallel run calculations in parallel with mclapply
 #' @param set_seed set a seed for reproducibility
 #' @param seed_number seed number
+#' @param method `"edgeicg"` (default): the spillover-aware, multi-scale model
+#'   of the \pkg{edgeicg} package (contact, paracrine and niche scale; leaked
+#'   transcripts from touching cells removed; niche calibrated and attributed).
+#'   It needs raw counts (`expression_values`, when given, names the raw
+#'   count matrix; default `"raw"`) and uses the cell polygons, and works on
+#'   GiottoDisk-backed objects; see [icfParam()]. Arguments specific to the
+#'   classic test (`spatial_network_name`, `diff_test`, ...) are then
+#'   ignored.
+#'   `"classic"`: the original proximity test described in Details, kept as a
+#'   baseline. It compares cells with and without a neighbour of the other
+#'   type in a spatial network and does not model transcripts leaked from
+#'   touching cells; it also loads the full expression matrix into memory.
+#' @param param optional [icfParam()] object; overrides `method`.
+#' @param ... with `method = "edgeicg"`, settings passed to [icfParam()], e.g.
+#'   `workers` or `block_genes`.
 #' @returns `icfObject` that contains the Interaction Changed differential
 #' feature scores
 #' @details Function to calculate if features are differentially expressed in
@@ -1191,10 +1208,25 @@ NULL
 #' @seealso [filterInteractionChangedFeats()] [findICFSpot()]
 #' @md
 #' @examples
+#' # edgeicg (default): spillover-aware, contact / paracrine / niche scale.
+#' # The mini object is too small for the niche calibration, hence
+#' # calibrate = FALSE; keep the default on real tissue sections.
+#' if (requireNamespace("edgeicg", quietly = TRUE)) {
+#'     gv <- GiottoData::loadGiottoMini("vizgen")
+#'     icf <- findInteractionChangedFeats(gv,
+#'         spat_unit = "aggregate",
+#'         cluster_column = "leiden_clus",
+#'         calibrate = FALSE
+#'     )
+#'     force(icf$ICFscores)
+#' }
+#'
+#' # the original proximity test, kept as a baseline
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
 #' icf1 <- findInteractionChangedFeats(g,
 #'     cluster_column = "leiden_clus",
+#'     method = "classic",
 #'     selected_feats = c("Gna12", "Ccnd2", "Btbd17"),
 #'     nr_permutations = 10
 #' )
@@ -1204,6 +1236,7 @@ NULL
 #' # this is just an alias with a shorter name
 #' icf2 <- findICF(g,
 #'     cluster_column = "leiden_clus",
+#'     method = "classic",
 #'     selected_feats = c("Gna12", "Ccnd2", "Btbd17"),
 #'     nr_permutations = 10
 #' )
@@ -1228,7 +1261,10 @@ findInteractionChangedFeats <- function(gobject,
     exclude_selected_cells_from_test = TRUE,
     do_parallel = TRUE,
     set_seed = TRUE,
-    seed_number = 1234) {
+    seed_number = 1234,
+    method = c("edgeicg", "classic"),
+    param = NULL,
+    ...) {
     # Set feat_type and spat_unit
     spat_unit <- set_default_spat_unit(
         gobject = gobject,
@@ -1239,6 +1275,41 @@ findInteractionChangedFeats <- function(gobject,
         spat_unit = spat_unit,
         feat_type = feat_type
     )
+
+    # model-based engines: icfParam -> analyzeData() (see icf-param.R)
+    method <- match.arg(method)
+    if (method != "classic" || !is.null(param)) {
+        classic_args <- c(
+            "spatial_network_name",
+            "minimum_unique_cells", "minimum_unique_int_cells", "diff_test",
+            "mean_method", "offset", "adjust_method", "nr_permutations",
+            "exclude_selected_cells_from_test", "do_parallel"
+        )
+        fenv <- environment()
+        given <- classic_args[!vapply(classic_args, function(a) {
+            eval(call("missing", as.name(a)), fenv)
+        }, logical(1L))]
+        if (length(given)) {
+            wrap_msg(sprintf(
+                "Ignoring %s: classic-test arguments (method = \"%s\"). Use method = \"classic\" for the original test.",
+                paste0("`", given, "`", collapse = ", "), method
+            ))
+        }
+        if (is.null(param)) {
+            pa <- list(...)
+            if (!missing(expression_values)) {
+                pa$expression_values <- expression_values
+            }
+            param <- do.call(icfParam, c(list(method), pa))
+        }
+        if (!methods::is(param, "icfParam")) {
+            .gstop("`param` must be an icfParam (see ?icfParam)")
+        }
+        return(analyzeData(gobject, param,
+            spat_unit = spat_unit, feat_type = feat_type,
+            cluster_column = cluster_column, selected_feats = selected_feats
+        ))
+    }
 
     # expression values to be used
     values <- match.arg(
@@ -1255,8 +1326,11 @@ findInteractionChangedFeats <- function(gobject,
 
     ## test selected feats ##
     if (!is.null(selected_feats)) {
-        expr_values <- expr_values[rownames(expr_values) %in% selected_feats, ]
+        selected_feats <- rownames(expr_values)[
+            rownames(expr_values) %in% selected_feats
+        ]
     }
+    expr_values <- .read_expr_matrix(expr_values, selected_feats)
 
     ## stop test selected feats ##
 
@@ -1367,6 +1441,21 @@ findInteractionChangedFeats <- function(gobject,
 findICF <- findInteractionChangedFeats
 
 #' @name print.icfObject
+# The classic downstream functions read columns of the classic test (sel,
+# other, nr_select, ...). An edgeicg result has its own columns and plots.
+.icf_require_classic <- function(icfObject) {
+    if (identical(icfObject$test_info$test, "edgeicg")) {
+        .gstop(
+            "this function needs a result of the classic test",
+            "(findInteractionChangedFeats(method = \"classic\")).",
+            "For an edgeicg result use plotICFOverview(), plotICFPair(),",
+            "plotICFExposure(), plotICFAttribution() or plotICFLeak();",
+            "$ICFscores is already filtered (report_q, min_lfc)."
+        )
+    }
+    invisible(TRUE)
+}
+
 #' @title icfObject print method
 #' @param x object to print
 #' @param \dots additional params to pass (none implemented)
@@ -1418,6 +1507,7 @@ print.icfObject <- function(x, ...) {
 #'
 #' icf <- findInteractionChangedFeats(g,
 #'     cluster_column = "leiden_clus",
+#'     method = "classic",
 #'     selected_feats = c("Gna12", "Ccnd2", "Btbd17"),
 #'     nr_permutations = 10
 #' )
@@ -1452,6 +1542,7 @@ filterInteractionChangedFeats <- function(icfObject,
         stop("icfObject needs to be the output from
             findInteractionChangedFeats() or findICF()")
     }
+    .icf_require_classic(icfObject)
 
     zscores_column <- match.arg(
         zscores_column,
@@ -1543,6 +1634,7 @@ filterICF <- filterInteractionChangedFeats
         stop("icfObject needs to be the output from
             findInteractionChangedFeats() or findICF()")
     }
+    .icf_require_classic(icfObject)
 
     ICFscore <- copy(icfObject[["ICFscores"]])
 
@@ -1912,6 +2004,7 @@ filterICF <- filterInteractionChangedFeats
 #' g <- GiottoData::loadGiottoMini("visium")
 #' g_icf <- findInteractionChangedFeats(g,
 #'     cluster_column = "leiden_clus",
+#'     method = "classic",
 #'     selected_feats = c("Gna12", "Ccnd2", "Btbd17"),
 #'     nr_permutations = 10
 #' )
@@ -1941,6 +2034,7 @@ combineInteractionChangedFeats <- function(icfObject,
         stop("icfObject needs to be the output from
             findInteractionChangedFeats() or findICF()")
     }
+    .icf_require_classic(icfObject)
     ICFscore <- copy(icfObject[["ICFscores"]])
 
     if (!is.null(selected_ints)) {
@@ -2092,21 +2186,45 @@ print.combIcfObject <- function(x, ...) {
         feat_type = feat_type
     )
 
-    # TODO: replace with analyzeData(x, featStatsParam) once that reaches this
-    # branch from gsource. See .average_by_group() in differential_expression.R
-    average_DT <- .average_by_group(
+    # per-cluster mean expression, from the grouped feature-statistics verb.
+    # `mean_expr` is what create_average_DT() returned, minus its "cluster_"
+    # prefix and the gsub that used to strip it back off.
+    expr_data <- getExpression(
         gobject = gobject,
-        feat_type = feat_type,
         spat_unit = spat_unit,
-        meta_data_name = cluster_column,
-        expression_values = "normalized"
+        feat_type = feat_type,
+        values = "normalized",
+        output = "matrix"
+    )
+    cell_metadata <- getCellMetadata(gobject,
+        spat_unit = spat_unit,
+        feat_type = feat_type,
+        output = "data.table",
+        copy_obj = TRUE
     )
 
-    # change column names back to original
-    new_colnames <- gsub(
-        pattern = "cluster_", replacement = "", colnames(average_DT)
+    # data.table variables
+    feats <- group <- NULL
+
+    st <- GiottoClass::analyzeData(
+        expr_data,
+        analyzeParam("feat_stats"),
+        # named so the verb matches on cell ID rather than position
+        groups = stats::setNames(
+            as.character(cell_metadata[[cluster_column]]),
+            cell_metadata[["cell_ID"]]
+        ),
+        stats = "sum"
     )
-    colnames(average_DT) <- new_colnames
+
+    wide <- data.table::dcast(st, feats ~ group, value.var = "mean_expr")
+    average_DT <- as.data.frame(wide[, -1L])
+    rownames(average_DT) <- wide[["feats"]]
+
+    # keep the column order the previous helper produced, since it feeds the
+    # melt below
+    new_colnames <- unique(as.character(cell_metadata[[cluster_column]]))
+    average_DT <- average_DT[, new_colnames, drop = FALSE]
 
     # keep order of colnames
     colnames_order <- sort(new_colnames)
@@ -2319,12 +2437,28 @@ exprCellCellcom <- function(gobject,
             random_cell_types <- sample(
                 x = cell_types, size = length(cell_types)
             )
-            tempGiotto <- addCellMetadata(
+            # A shuffled label belongs to no cell, so there is no ID to
+            # key it by and the metadata setter is the wrong door: it
+            # aligns on cell_ID, and refuses input it cannot align. Write
+            # onto the metadata object directly instead -- the column is
+            # positional on purpose, and this is the one place that is
+            # true. `cell_types` is read from the same spat_unit /
+            # feat_type that `tempGiotto` was subset on, so the lengths
+            # agree by construction.
+            cmeta <- getCellMetadata(
                 gobject = tempGiotto,
                 feat_type = feat_type,
                 spat_unit = spat_unit,
-                new_metadata = random_cell_types,
-                by_column = FALSE # on purpose since values are random
+                output = "cellMetaObj",
+                copy_obj = TRUE
+            )
+            data.table::set(cmeta[],
+                j = "random_cell_types", value = random_cell_types)
+            tempGiotto <- setCellMetadata(
+                gobject = tempGiotto,
+                x = cmeta,
+                verbose = FALSE,
+                initialize = FALSE
             )
 
             # get random communication scores
@@ -2493,9 +2627,43 @@ exprCellCellcom <- function(gobject,
 #' @param set_seed set a seed for reproducibility
 #' @param seed_number seed number
 #' @param verbose verbose
+#' @param method `"lrmap"` (default): multi-scale ligand-receptor co-location
+#'   of the \pkg{lrmap} package. For every sender cell type (ligand), receiver
+#'   cell type (receptor) and pair it scores how much ligand from sender cells
+#'   surrounds receptor-expressing receiver cells at contact, paracrine and
+#'   niche scale, tests it against toroidal shifts of the sender layer, and by
+#'   default asks whether ligand-high senders sit nearer receptor-high
+#'   receivers than the two cell types do on average. Transcripts leaked
+#'   between touching cells are estimated and removed first. It uses raw
+#'   counts and works on GiottoDisk-backed objects; see [cccParam()].
+#'   Arguments specific to the classic test (`spatial_network_name`,
+#'   `random_iter`, `log2FC_addendum`, ...) are then ignored, and `feat_set_1`
+#'   / `feat_set_2` are the ligands and receptors.
+#'   `"classic"`: the original test described in Details, kept as a baseline.
+#'   It compares the mean ligand + receptor expression of cells that are
+#'   neighbours in a spatial network with random cell positions, at contact
+#'   range only, without modelling leaked transcripts.
+#' @param param optional [cccParam()] object; overrides `method`.
+#' @param lr_table with `method = "lrmap"`, optional ligand-receptor table
+#'   used instead of `feat_set_1` / `feat_set_2`: columns `ligand`, `receptor`
+#'   and optionally `ligand_subunits`, `receptor_subunits` (genes joined by
+#'   `"_"`; a complex ligand is the minimum over its subunits, a complex
+#'   receptor the mean), e.g. converted from CellPhoneDB.
+#' @param ... with `method = "lrmap"`, settings passed to [cccParam()], e.g.
+#'   `scales`, `leak`, `threads`, `sigma_p`, `B`.
 #' @returns Cell-Cell communication scores for feature pairs based on spatial
 #' interaction
-#' @details Statistical framework to identify if pairs of genes
+#' @details With `method = "lrmap"` the result has one row per ligand-receptor
+#' pair, sender / receiver cell type and scale (`scale`), with the columns
+#' below where they apply (`lig_cell_type` = sender, `rec_cell_type` =
+#' receiver, `LR_expr` = the co-location score, `rand_expr` = its expectation
+#' under the chosen test, `p.adj` = BH within each scale) and the lrmap
+#' columns `z`, `fold_coloc`, `p.adj_coloc`, `fold_type`, `p.adj_type`,
+#' `p.adj_shuffle`, `lig_det`, `rec_det`. The full fit is kept in
+#' `attr(result, "lrmap")`; see [plotLRmapOverview()] and [plotLRmapPair()].
+#'
+#' Classic method:
+#' Statistical framework to identify if pairs of genes
 #' (such as ligand-receptor combinations)
 #' are expressed at higher levels than expected based on a reshuffled null
 #' distribution of feature expression values in cells that are spatially in
@@ -2527,6 +2695,23 @@ exprCellCellcom <- function(gobject,
 #'
 #' @md
 #' @examples
+#' # lrmap (default): leak-aware, contact / paracrine / niche scale. The mini
+#' # object is small, hence two scales, few shifts and a short min_shift;
+#' # keep the defaults on real tissue sections.
+#' if (requireNamespace("lrmap", quietly = TRUE)) {
+#'     gv <- GiottoData::loadGiottoMini("vizgen")
+#'     res0 <- spatCellCellcom(gv,
+#'         spat_unit = "aggregate",
+#'         cluster_column = "leiden_clus",
+#'         feat_set_1 = "Cxcl12",
+#'         feat_set_2 = "Cxcr4",
+#'         scales = c("contact", "paracrine"),
+#'         B = 20, min_shift = 100, leak = FALSE
+#'     )
+#'     force(res0)
+#' }
+#'
+#' # the original test, kept as a baseline
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
 #' res1 <- spatCellCellcom(
@@ -2534,6 +2719,7 @@ exprCellCellcom <- function(gobject,
 #'     cluster_column = "leiden_clus",
 #'     feat_set_1 = "Gm19935",
 #'     feat_set_2 = "9630013A20Rik",
+#'     method = "classic",
 #'     verbose = "a lot",
 #'     random_iter = 10
 #' )
@@ -2571,7 +2757,11 @@ spatCellCellcom <- function(gobject,
     cores = NA,
     set_seed = TRUE,
     seed_number = 1234,
-    verbose = c("a little", "a lot", "none")) {
+    verbose = c("a little", "a lot", "none"),
+    method = c("lrmap", "classic"),
+    param = NULL,
+    lr_table = NULL,
+    ...) {
     verbose <- match.arg(verbose, choices = c("a little", "a lot", "none"))
 
     # Set feat_type and spat_unit
@@ -2585,10 +2775,51 @@ spatCellCellcom <- function(gobject,
         feat_type = feat_type
     )
 
+    # model-based engines: cccParam -> analyzeData() (see ccc-param.R)
+    method <- match.arg(method)
+    if (method != "classic" || !is.null(param)) {
+        classic_args <- c(
+            "spatial_network_name", "random_iter", "log2FC_addendum",
+            "min_observations", "detailed", "adjust_method", "adjust_target",
+            "do_parallel", "cores", "set_seed", "seed_number"
+        )
+        fenv <- environment()
+        given <- classic_args[!vapply(classic_args, function(a) {
+            eval(call("missing", as.name(a)), fenv)
+        }, logical(1L))]
+        if (length(given)) {
+            wrap_msg(sprintf(
+                "Ignoring %s: classic-test arguments (method = \"%s\"). Use method = \"classic\" for the original test.",
+                paste0("`", given, "`", collapse = ", "), method
+            ))
+        }
+        if (is.null(lr_table)) {
+            if (!is.null(gene_set_1)) feat_set_1 <- gene_set_1
+            if (!is.null(gene_set_2)) feat_set_2 <- gene_set_2
+            if (missing(feat_set_1) || missing(feat_set_2)) {
+                .gstop("give ligands and receptors as feat_set_1 / feat_set_2",
+                    "or a table as lr_table")
+            }
+            if (length(feat_set_1) != length(feat_set_2)) {
+                .gstop("feat_set_1 and feat_set_2 must have the same length")
+            }
+            lr_table <- data.frame(ligand = feat_set_1, receptor = feat_set_2)
+        }
+        if (is.null(param)) {
+            param <- cccParam(method, verbose = verbose != "none", ...)
+        }
+        # the classic-test arguments are named above, so none here
+        .param_route(param, "cccParam", "analyzeData",
+            fn = "spatCellCellcom")
+        return(analyzeData(gobject, param,
+            spat_unit = spat_unit, feat_type = feat_type,
+            cluster_column = cluster_column, lr = lr_table
+        ))
+    }
+
     ## check if spatial network exists ##
-    spat_networks <- list_spatial_networks_names(gobject,
-        spat_unit = spat_unit
-    )
+    spat_networks <- objManifest(gobject, slots = "spatial_network",
+        spat_unit = spat_unit, output = "data.table")$name
 
     if (!spatial_network_name %in% spat_networks) {
         stop(
@@ -3021,6 +3252,7 @@ specificCellCellcommunicationScores <- function(
 #' )
 #'
 #' spatialCC <- spatCellCellcom(
+#'     method = "classic",
 #'     gobject = g,
 #'     cluster_column = "leiden_clus",
 #'     feat_set_1 = "Gm19935",
@@ -3040,6 +3272,7 @@ combCCcom <- function(spatialCC,
     min_log2fc = 0,
     min_av_diff = 0,
     detailed = FALSE) {
+    .ccc_one_scale(spatialCC, "combCCcom()")
     # data.table variables
     lig_nr <- rec_nr <- p.adj <- log2fc <- av_diff <- NULL
 

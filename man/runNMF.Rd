@@ -15,7 +15,7 @@ runNMF(
   return_gobject = TRUE,
   scale_unit = TRUE,
   k = 20,
-  method = c("rcppml"),
+  method = c("auto", "rcppml", "als"),
   rev = FALSE,
   set_seed = TRUE,
   seed_number = 1234,
@@ -41,11 +41,15 @@ runNMF(
 
 \item{return_gobject}{boolean: return giotto object (default = TRUE)}
 
-\item{scale_unit}{scale features before NMF (default = TRUE)}
+\item{scale_unit}{scale the cell coordinates by each factor's weight
+(default = TRUE)}
 
 \item{k}{NMF rank (number of components to decompose into). Default is 20}
 
-\item{method}{which implementation to use (only rcppml right now)}
+\item{method}{`"auto"` (default): RcppML for in-memory expression; for
+disk-backed expression RcppML when it fits GiottoDisk's memory budget,
+otherwise GiottoDisk's streaming ALS. `"rcppml"` or `"als"` choose the
+engine (see [nmfParam()]).}
 
 \item{rev}{do a reverse NMF}
 
@@ -57,7 +61,8 @@ runNMF(
 
 \item{toplevel}{relative stackframe where call was made}
 
-\item{...}{additional parameters for NMF (see details)}
+\item{...}{further settings of [nmfParam()] (`tol`, `maxit`), and for
+`"rcppml"` arguments of `RcppML::nmf()`}
 }
 \value{
 giotto object with updated NMF dimension reduction
@@ -66,7 +71,13 @@ giotto object with updated NMF dimension reduction
 Use NMF to perform dimension reduction.
 }
 \details{
-See \code{\link[RcppML]{nmf}} for more information about other parameters.
+A thin wrapper over `reduceData(<expression>, nmfParam(...))`. On a
+disk-backed object only `feats_to_use` are read. With the default
+`"auto"`, they are read into memory when they fit GiottoDisk's memory
+budget (`giottodisk.chunk_ram_frac`), and otherwise streamed over the
+cells, one window at a time; `method = "als"` always streams and
+`method = "rcppml"` always reads. The history records the engine that
+ran.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

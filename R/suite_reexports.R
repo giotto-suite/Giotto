@@ -129,8 +129,6 @@ GiottoClass::aggregateStacksPolygonOverlaps
 #' @export
 GiottoClass::aggregateStacksPolygons
 #' @export
-GiottoClass::anndataToGiotto
-#' @export
 GiottoClass::annotateGiotto
 #' @export
 GiottoClass::annotateSpatialGrid
@@ -151,8 +149,6 @@ GiottoClass::calculateOverlapSerial
 #' @export
 GiottoClass::calculateSpatCellMetadataProportions
 #' @export
-GiottoClass::changeGiottoInstructions
-#' @export
 GiottoClass::changeImageBg
 #' @export
 GiottoClass::checkGiottoEnvironment
@@ -172,8 +168,6 @@ GiottoClass::combineSpatialCellMetadataInfo
 GiottoClass::combineToMultiPolygon
 #' @export
 GiottoClass::convertGiottoLargeImageToMG
-#' @export
-GiottoClass::createBentoAdata
 #' @export
 GiottoClass::createCellMetaObj
 #' @export
@@ -237,8 +231,6 @@ GiottoClass::fDataDT
 #' @export
 GiottoClass::featureNetwork
 #' @export
-GiottoClass::gefToGiotto
-#' @export
 GiottoClass::getCellMetadata
 #' @export
 GiottoClass::getDimReduction
@@ -285,16 +277,6 @@ GiottoClass::giottoPoints
 #' @export
 GiottoClass::giottoPolygon
 #' @export
-GiottoClass::giottoToAnnData
-#' @export
-GiottoClass::giottoToSeurat
-#' @export
-GiottoClass::giottoToSeuratV4
-#' @export
-GiottoClass::giottoToSeuratV5
-#' @export
-GiottoClass::giottoToSpatialExperiment
-#' @export
 GiottoClass::hexVertices
 #' @export
 GiottoClass::hist
@@ -333,8 +315,6 @@ GiottoClass::readFeatData
 #' @export
 GiottoClass::readFeatMetadata
 #' @export
-GiottoClass::readGiottoInstructions
-#' @export
 GiottoClass::readNearestNetData
 #' @export
 GiottoClass::readPolygonData
@@ -354,8 +334,6 @@ GiottoClass::removeCellAnnotation
 GiottoClass::removeFeatAnnotation
 #' @export
 GiottoClass::removeGiottoEnvironment
-#' @export
-GiottoClass::replaceGiottoInstructions
 #' @export
 GiottoClass::rescalePolygons
 #' @export
@@ -387,12 +365,6 @@ GiottoClass::setSpatialLocations
 #' @export
 GiottoClass::setSpatialNetwork
 #' @export
-GiottoClass::seuratToGiotto
-#' @export
-GiottoClass::seuratToGiottoV4
-#' @export
-GiottoClass::seuratToGiottoV5
-#' @export
 GiottoClass::showGiottoCellMetadata
 #' @export
 GiottoClass::showGiottoDimRed
@@ -404,8 +376,6 @@ GiottoClass::showGiottoFeatInfo
 GiottoClass::showGiottoFeatMetadata
 #' @export
 GiottoClass::showGiottoImageNames
-#' @export
-GiottoClass::showGiottoInstructions
 #' @export
 GiottoClass::showGiottoNearestNetworks
 #' @export
@@ -424,8 +394,6 @@ GiottoClass::showProcessingSteps
 GiottoClass::smoothGiottoPolygons
 #' @export
 GiottoClass::spatQueryGiottoPolygons
-#' @export
-GiottoClass::spatialExperimentToGiotto
 #' @export
 GiottoClass::stitchFieldCoordinates
 #' @export

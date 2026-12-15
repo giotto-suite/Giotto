@@ -14,11 +14,11 @@ test_that("expression is normalized", {
     g <- setExpression(g, NULL, spat_unit = "cell", feat_type = "rna", name = "normalized", verbose = FALSE)
     g <- setExpression(g, NULL, spat_unit = "cell", feat_type = "rna", name = "scaled", verbose = FALSE)
 
-    expect_false(any(c("normalized", "scaled") %in% list_expression(g)$name))
+    expect_false(any(c("normalized", "scaled") %in% objManifest(g, slots = "expression", output = "data.table")$name))
 
     g <- normalizeGiotto(g, verbose = FALSE)
 
-    expect_true(any(c("normalized", "scaled") %in% list_expression(g)$name))
+    expect_true(any(c("normalized", "scaled") %in% objManifest(g, slots = "expression", output = "data.table")$name))
 })
 
 
@@ -53,11 +53,13 @@ test_that("highly variable gene detections - pearson resid", {
         update_slot = "pearson"
     )
 
+    # var_p_resid builds the residuals itself from raw counts, so the
+    # pearson_resid normalization above is no longer a prerequisite and
+    # expression_values is not consulted.
     g <- calculateHVF(
         g,
         method = "var_p_resid",
-        var_threshold = 7,
-        expression_values = "pearson"
+        var_threshold = 7
     )
 
     expect_true(any(c("var", "hvf") %in% names(fDataDT(g))))
@@ -65,6 +67,31 @@ test_that("highly variable gene detections - pearson resid", {
     # character "yes" and "no" expected
     checkmate::expect_numeric(fDataDT(g)$var)
     checkmate::expect_character(fDataDT(g)$hvf)
+})
+
+test_that("var_p_resid warns that expression_values is ignored", {
+    rlang::local_options(lifecycle_verbosity = "quiet")
+    g <- setFeatureMetadata(g, NULL, spat_unit = "cell", feat_type = "rna",
+                            verbose = FALSE)
+    expect_warning(
+        calculateHVF(g, method = "var_p_resid", expression_values = "normalized"),
+        "ignored for method"
+    )
+})
+
+test_that("highly variable features by plain variance", {
+    rlang::local_options(lifecycle_verbosity = "quiet")
+    g <- setFeatureMetadata(g, NULL, spat_unit = "cell", feat_type = "rna",
+        verbose = FALSE)
+    g <- calculateHVF(g, method = "var", n_top_feats = 50,
+        show_plot = FALSE, return_plot = FALSE, save_plot = FALSE)
+    fm <- fDataDT(g)
+    x <- getExpression(g, values = "normalized", output = "matrix")
+    v <- apply(as.matrix(x), 1, stats::var)
+    top <- names(sort(v[v > 0], decreasing = TRUE))[1:50]
+    expect_setequal(fm[hvf == "yes"]$feat_ID, top)
+    expect_equal(fm$var[match(top, fm$feat_ID)], unname(v[top]),
+        tolerance = 1e-8)
 })
 
 test_that("var_p_resid row variance matches base variance on Giotto matrices", {

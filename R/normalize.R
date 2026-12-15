@@ -20,8 +20,11 @@
 #' @name processExpression
 #' @title Expression Data Processing
 #' @description
-#' Perform data transformations, or set up chains of transformations and
-#' operations to be applied to expression type data in the `giotto` object.
+#' `r lifecycle::badge("deprecated")`
+#'
+#' Use [processData()] on the object instead, which names its input with
+#' `key =`: `processExpression(g, param, expression_values = "raw")` is
+#' `processData(g, param, key = gkey(slot = "expression", name = "raw"))`.
 #' @param gobject `giotto` object
 #' @inheritParams processData
 #' @param expression_values character. Name of matrix to use
@@ -31,32 +34,8 @@
 #' When FALSE, the `exprObj` is returned instead.
 #' @returns A `giotto` object when `return_gobject = TRUE`. Otherwise, an
 #' `exprObj`
-#' @seealso [process_param] for processing operations that can be performed
-#' 
-#' [processData()] for the lower level generic handling these operations
-#' @examples
-#' g <- GiottoData::loadGiottoMini("visium")
-#' # single operation
-#' processExpression(g, normParam("library"), name = "library")
-#' 
-#' # single operation with changed parameter
-#' lib <- normParam("library")
-#' lib$scalefactor = 1000
-#' processExpression(g, lib, name = "library2")
-#' 
-#' # return the exprObj instead
-#' processExpression(g, lib, name = "library2", return_gobject = FALSE)
-#' 
-#' # chained operation (this is the Giotto standard normalization)
-#' processExpression(g,
-#'     list(
-#'         normParam("library"),
-#'         normParam("log"),
-#'         scaleParam("zscore", MARGIN = 1),
-#'         scaleParam("zscore", MARGIN = 2)
-#'     ),
-#'     name = "scaled2"
-#' )
+#' @seealso [processData()]
+#' @keywords internal
 #' @md
 NULL
 
@@ -64,9 +43,10 @@ NULL
 #' @title Composable Data Processing
 #' @description
 #' Perform data transformations, or set up chains of transformations and
-#' operations to be applied to matrix type data. `processData()` is a generic
-#' for which methods can be defined off both `x` (the data to transform),
-#' and `param` (the transform operation).
+#' operations to be applied to matrix type data or to a `giotto` object.
+#' `processData()` is a generic for which methods can be defined off both `x`
+#' (the data to transform), and `param` (the transform operation). On an
+#' object, `key =` names the input, which is processed and set back.
 #' @param x data to transform
 #' @param param S4 parameter class defining the transform operation and
 #' params affecting it. Can also be a list of several of these objects, acting
@@ -94,11 +74,18 @@ NULL
 #' # this is essentially the same as the default giotto normalization
 #' # only difference is the library norm scalefactor change.
 #' processData(m, list(lib_norm, log_norm, zscore_rows, zscore_cols))
+#'
+#' # on a giotto object: the raw expression by default, set back
+#' g <- GiottoData::loadGiottoMini("visium")
+#' g <- processData(g, normParam("library"), name = "library")
+#' # another input, named by its key
+#' processData(g, normParam("log"),
+#'     key = gkey(slot = "expression", name = "library"),
+#'     return_gobject = FALSE)
 #' @seealso [process_param] for processing operations that can be performed
 #' through `processData()`
-#' @seealso [processExpression()] for the way to use this framework with the 
-#' `giotto` object
-#' @returns The same class as `x`
+#' @returns The same class as `x`; on an object, the object with the result
+#' set, or with `return_gobject = FALSE` the processed subobject
 #' @md
 NULL
 
@@ -128,7 +115,10 @@ NULL
 #' * [`"l2"`][norm_l2] - L2 normalization (also known as Euclidean
 #' normalization)
 #' * [`"arcsinh"`][norm_arcsinh] - arcsinh transformation
-#' 
+#' * [`"clr"`][norm_clr] - centred log-ratio across the features of each cell
+#' * [`"gamma_pearson"`][norm_gamma_pearson] - Pearson residuals of a
+#' per-feature Gamma GLM
+#'
 #' @section scaleParam methods: 
 #' 
 #' * [`"default"`][scale_default] - default Giotto scaling steps (scale along
@@ -171,7 +161,8 @@ NULL
 #' \tabular{ll}{
 #'   `library_size_norm` \tab logical (default = `TRUE`). whether to perform
 #'   library size normalization \cr
-#'   `scalefactor` \tab numeric (default = 6000). Scalefactor to use after
+#'   `scalefactor` \tab numeric (default = 6000), or `"median"` for the
+#'   median library size of the cells. Scalefactor to use after
 #'   library size normalization. (skipped if `library_size_norm = FALSE`) \cr
 #'   `log_norm` \tab logical (default = `TRUE`). Whether to transform values to
 #'   log-scale. \cr
@@ -211,7 +202,9 @@ NULL
 #' 
 #' \tabular{ll}{
 #'   `scalefactor` \tab numeric (default = 6000). Scalefactor to use after 
-#'   library size normalization. Expressed as ***k*** in the above equation
+#'   library size normalization. Expressed as ***k*** in the above equation.
+#'   `"median"` uses the median library size of the cells (cells with a
+#'   library size of 0 left out), so values stay on the scale of the counts.
 #' }
 #' @md
 #' @family normalization parameters
@@ -554,9 +547,94 @@ NULL
 #' 
 #' \tabular{ll}{
 #'   `c` \tab numeric (default = 5). Expressed as \eqn{c} in the above
-#'   formula.
+#'   formula: one value, or a value per feature as a named vector, e.g.
+#'   `c(5, CD45 = 150)`, where the unnamed value applies to the features not
+#'   named.
 #' }
-#' 
+#'
+#' @references
+#' Bendall, S.C., Simonds, E.F., Qiu, P. et al. Single-cell mass cytometry of
+#' differential immune and drug responses across a human hematopoietic
+#' continuum. Science 332, 687-696 (2011).
+#' https://doi.org/10.1126/science.1198704
+#'
+#' Nowicka, M., Krieg, C., Crowell, H.L. et al. CyTOF workflow: differential
+#' discovery in high-throughput high-dimensional cytometry datasets.
+#' F1000Research 6, 748 (2017). https://doi.org/10.12688/f1000research.11622.3
+#' @family normalization parameters
+#' @seealso [process_param()]
+#' @returns normalized object
+#' @md
+NULL
+
+#' @name norm_clr
+#' @title Centred Log-Ratio Normalization
+#' @description
+#' Centred log-ratio across the features of each cell, introduced for
+#' antibody-derived tags in CITE-seq (Stoeckius et al. 2017) and used for
+#' protein intensities. It removes each cell's overall brightness.
+#'
+#' \deqn{\LARGE
+#' x'_{i,j} = \log\left(1 + \frac{x_{i,j}}{g_j}\right)
+#' }
+#'
+#' Where:
+#' * (\eqn{x_{i,j}}) is the raw intensity for feature \eqn{i} in cell \eqn{j}
+#' * (\eqn{g_j}) is the geometric mean of \eqn{x_{i,j} + 1} over the features
+#' of cell \eqn{j}
+#'
+#' # Note
+#' Stoeckius et al. define the centred log-ratio as
+#' \eqn{\log((x_{i,j} + 1) / g_j)}. This is the form of established packages:
+#' \eqn{g_j} is added before the log instead of 1, so values are never
+#' negative, 0 stays 0, features below the cell's geometric mean (mostly
+#' background) are compressed toward 0, and features well above it get nearly
+#' the published values.
+#'
+#' @references
+#' Stoeckius, M., Hafemeister, C., Stephenson, W. et al. Simultaneous epitope
+#' and transcriptome measurement in single cells. Nat Methods 14, 865-868
+#' (2017). https://doi.org/10.1038/nmeth.4380
+#' @family normalization parameters
+#' @seealso [process_param()]
+#' @returns normalized object
+#' @md
+NULL
+
+#' @name norm_gamma_pearson
+#' @title Gamma GLM Pearson Residual Normalization
+#' @description
+#' Pearson residuals of a per-feature Gamma GLM with log link and each cell's
+#' total intensity as offset, after clipping each feature at quantiles, as in
+#' Bruker's reference code for CosMx protein (`pearson_normalize_gamma_glm()`
+#' in the CosMx Analysis Scratch Space). The intercept-only model has a
+#' closed form:
+#'
+#' \deqn{\LARGE
+#' x'_{i,j} = \frac{x_{i,j}}{s_j \mu_i} - 1
+#' }
+#'
+#' Where:
+#' * (\eqn{x_{i,j}}) is the clipped intensity for feature \eqn{i} in cell
+#' \eqn{j}
+#' * (\eqn{s_j}) is \eqn{\exp(\max(\log t_j, 0))}, with \eqn{t_j} the cell's
+#' total intensity before clipping
+#' * (\eqn{\mu_i}) is the mean of \eqn{x_{i,j} / s_j} over cells
+#'
+#' A feature that is 0 in every cell is set to 0, with a warning.
+#'
+#' @section params:
+#'
+#' \tabular{ll}{
+#'   `clip_quantile` \tab numeric (default = `c(0.01, 0.99)`). Per-feature
+#'   lower and upper quantiles at which intensities are clipped; one value is
+#'   the upper quantile, `c(0, 1)` switches clipping off.
+#' }
+#'
+#' @references
+#' Bruker Spatial Biology. CosMx Analysis Scratch Space, scPearsonPCA:
+#' `pearson_normalize_gamma_glm()`.
+#' https://github.com/Nanostring-Biostats/CosMx-Analysis-Scratch-Space
 #' @family normalization parameters
 #' @seealso [process_param()]
 #' @returns normalized object
@@ -650,15 +728,29 @@ NULL
 #' Binarize values to 0 and 1 based on a minimal value. For matrices, the
 #' default threshold is 0. For rasters, the default is a value determined
 #' through sampled (5e5 pixels) otsu.
-#' 
+#'
+#' For matrices the threshold can also differ per feature (row): give one
+#' value per row, or a rule that picks each row's threshold from its values.
+#' Rules see a feature's zeros, stored or not:
+#' * `"kmeans"` — the split minimising the within-group sum of squares (exact
+#'   1-D 2-means, the Otsu split), see [histThreshold()].
+#' * `"rank"` — the top `percentage_rank` percent of cells by value, ties at
+#'   their average rank.
+#'
 #' @section params:
-#' 
+#'
 #' \tabular{ll}{
-#'   `threshold` \tab numeric (optional) Values above or equal to the threshold
-#'   will be set to 1. Below will be set to 0. If not provided, defaults to 0
-#'   for matrices and a value determined by otsu for rasters. \cr
+#'   `threshold` \tab numeric or character (optional) Values above the
+#'   threshold will be set to 1 (rasters: above or equal). Below will be set
+#'   to 0. One value, one value per row, or `"kmeans"` / `"rank"`. If not
+#'   provided, defaults to 0 for matrices and a value determined by otsu for
+#'   rasters (which is also what `"kmeans"` means for a raster). \cr
+#'   `percentage_rank` \tab numeric (default = 30) percentage of cells called
+#'   on per feature by `threshold = "rank"` \cr
+#'   `n_bins` \tab integer (default = 1024) histogram bins per feature for
+#'   backends that stream values instead of holding them \cr
 #'   `drop0` \tab logical (only for `dgCMatrix`, default = FALSE) Whether to
-#'   run [Matrix::drop0] after binarization 
+#'   run [Matrix::drop0] after binarization
 #' }
 #' @returns binarizeThreshParam
 #' @examples
@@ -765,6 +857,12 @@ setClass("l2NormParam", contains = "normParam")
 #' @rdname process_param
 #' @exportClass arcsinhNormParam
 setClass("arcsinhNormParam", contains = "normParam")
+#' @rdname process_param
+#' @exportClass clrNormParam
+setClass("clrNormParam", contains = "normParam")
+#' @rdname process_param
+#' @exportClass gammaPearsonNormParam
+setClass("gammaPearsonNormParam", contains = "normParam")
 
 #' @rdname process_param
 #' @exportClass defaultScaleParam
@@ -784,8 +882,8 @@ setClass("binarizeThreshParam", contains = "threshParam")
 #' @exportClass minmaxThreshParam
 setClass("minmaxThreshParam", contains = "threshParam")
 
-# allMatrix signature ####
-setClassUnion("allMatrix", members = c("matrix", "Matrix"))
+# `allMatrix` is defined in GiottoClass, with the load hook that adds
+# DelayedArray and BPCells' IterableMatrix to it.
 
 
 
@@ -797,7 +895,7 @@ setClassUnion("allMatrix", members = c("matrix", "Matrix"))
 normParam <- function(method = "default", ...) {
     method <- match.arg(tolower(method),
         c("default", "library", "log", "osmfish", "pearson", "quantile", 
-        "tf-idf", "l2", "arcsinh")
+        "tf-idf", "l2", "arcsinh", "clr", "gamma_pearson")
     )
     switch(method,
         "default" = .norm_param_default(...),
@@ -808,7 +906,9 @@ normParam <- function(method = "default", ...) {
         "quantile" = .norm_param_quantile(...),
         "tf-idf" = .norm_param_tfidf(...),
         "l2" = .norm_param_l2(...),
-        "arcsinh" = .norm_param_arcsinh(...)
+        "arcsinh" = .norm_param_arcsinh(...),
+        "clr" = .norm_param_clr(...),
+        "gamma_pearson" = .norm_param_gamma_pearson(...)
     )
 }
 
@@ -860,6 +960,51 @@ signature(x = "ANY", param = "ANY"), function(x, param, ...) {
         class(param), class(x)),
         call. = FALSE)
 })
+
+# A list of params is applied in order, for any data that has methods for
+# each param. Classes with their own list method (giottoLargeImage, exprObj)
+# keep it.
+#' @rdname processData
+setMethod("processData",
+    signature(x = "ANY", param = "list"),
+    function(x, param, ...) {
+        for (p in param) {
+            x <- processData(x, p, ...)
+        }
+        return(x)
+    }
+)
+
+# * gAny ####
+
+#' @rdname processData
+#' @param key [GiottoClass::gkey()], or its string form, naming the input on
+#'   a `giotto` object. `NULL` (default) is the `raw` expression.
+#'   `spat_unit` and `feat_type`, when given, take precedence over the key's
+#' @param spat_unit,feat_type character (optional). On an object, the spatial
+#'   unit and feature type of the input
+#' @param return_gobject logical. On an object, whether to return it with
+#'   the result set (default), or the processed subobject
+setMethod("processData",
+    signature(x = "gAny", param = "processParam"),
+    function(x, param, key = NULL, name = NULL, spat_unit = NULL,
+        feat_type = NULL, return_gobject = TRUE, ...) {
+        .process_gobject(x, param, key = key, name = name,
+            spat_unit = spat_unit, feat_type = feat_type,
+            return_gobject = return_gobject, ...)
+    }
+)
+
+#' @rdname processData
+setMethod("processData",
+    signature(x = "gAny", param = "list"),
+    function(x, param, key = NULL, name = NULL, spat_unit = NULL,
+        feat_type = NULL, return_gobject = TRUE, ...) {
+        .process_gobject(x, param, key = key, name = name,
+            spat_unit = spat_unit, feat_type = feat_type,
+            return_gobject = return_gobject, ...)
+    }
+)
 
 # * giottoLargeImage ####
 
@@ -1004,7 +1149,8 @@ setMethod("processData",
     function(x, param, ...) {
         libsizes <- colSums_flex(x)
         .libzero_warn(libsizes = libsizes)
-        t_flex(t_flex(x) / libsizes) * param$scalefactor
+        t_flex(t_flex(x) / libsizes) *
+            .lib_scalefactor(param$scalefactor, libsizes)
     }
 )
 setMethod("processData",
@@ -1013,8 +1159,8 @@ setMethod("processData",
         libsizes <- colSums_flex(x)
         .libzero_warn(libsizes = libsizes)
         # x / colSums(x) equivalent for dgc
-        x@x <- .dgc_div_csum_sparse_vector(x, colsums = libsizes) * 
-            param$scalefactor
+        x@x <- .dgc_div_csum_sparse_vector(x, colsums = libsizes) *
+            .lib_scalefactor(param$scalefactor, libsizes)
         x
     }
 )
@@ -1145,13 +1291,27 @@ setMethod("processData",
 setMethod("processData",
     signature(x = "allMatrix", param = "arcsinhNormParam"),
     function(x, param, ...) {
-        .arcsinh_norm(x, c = param$c)
+        .arcsinh_norm(x, c = .norm_cofactor(param$c, rownames(x)))
     }
 )
 setMethod("processData",
     signature(x = "SpatRaster", param = "arcsinhNormParam"),
     function(x, param, ...) {
         .arcsinh_norm(x, c = param$c)
+    }
+)
+# *** clr norm ####
+setMethod("processData",
+    signature(x = "allMatrix", param = "clrNormParam"),
+    function(x, param, ...) {
+        .clr_norm(x)
+    }
+)
+# *** gamma pearson norm ####
+setMethod("processData",
+    signature(x = "allMatrix", param = "gammaPearsonNormParam"),
+    function(x, param, ...) {
+        .gamma_pearson_norm(x, clip_quantile = param$clip_quantile)
     }
 )
 
@@ -1162,14 +1322,16 @@ setMethod("processData",
 setMethod("processData",
     signature(x = "allMatrix", param = "binarizeThreshParam"),
     function(x, param, ...) {
-        threshold <- param$threshold %null% 0
+        threshold <- .binarize_threshold(x, param)
+        # a per-row vector recycles down the columns, i.e. row-wise
         (x > threshold) * 1L # coerce to integer
     }
 )
 setMethod("processData",
     signature(x = "dgCMatrix", param = "binarizeThreshParam"),
     function(x, param, ...) {
-        threshold <- param$threshold %null% 0
+        threshold <- .binarize_threshold(x, param)
+        if (length(threshold) > 1L) threshold <- threshold[x@i + 1L]
         # direct @x manipulation is ~2x faster than callNextMethod (allMatrix path)
         bool <- x@x > threshold
         drop0 <- param$drop0 %null% FALSE
@@ -1183,8 +1345,11 @@ setMethod("processData",
     signature(x = "SpatRaster", param = "binarizeThreshParam"),
     function(x, param, ...) {
         lyrnames <- names(x)
-        if (is.null(param$threshold)) {
+        if (is.null(param$threshold) || identical(param$threshold, "kmeans")) {
             threshold <- .otsu(x)
+        } else if (is.character(param$threshold)) {
+            stop("[binarize] a raster takes a number or \"kmeans\" (otsu) ",
+                "as `threshold`.", call. = FALSE)
         } else {
             threshold <- param$threshold
         }
@@ -1330,34 +1495,32 @@ processExpression <- function(gobject, param,
     feat_type = NULL, 
     return_gobject = TRUE,
     ...) {
-    ex <- getExpression(gobject,
-        values = expression_values,
-        spat_unit = spat_unit,
-        feat_type = feat_type,
-        output = "exprObj",
-        set_defaults = TRUE
-    )
-    process_args <- list(
-        x = ex,
-        param = param,
-        ...
-    )
-    if (!is.null(name)) {
-        process_args$name <- name
-    }
+    deprecate_soft("4.3.10", "processExpression()", "processData()")
+    processData(gobject, param,
+        key = gkey(slot = "expression", name = expression_values),
+        name = name, spat_unit = spat_unit, feat_type = feat_type,
+        return_gobject = return_gobject, ...)
+}
 
-    # detect svkeys
-    if (!is.list(param)) param <- list(param)
-    param_dump <- lapply(param, function(p) {
-        p@param
-    })
-    has_svk <- .check_svkey(unlist(param_dump), type = "any")
-    
-    if (has_svk) process_args$context <- gobject
-    
+# processData() on an object: the input named by `key`, processed, and set
+# back (adr/0013). The default input is the `raw` expression.
+.process_gobject <- function(x, param, key = NULL, name = NULL,
+    spat_unit = NULL, feat_type = NULL, return_gobject = TRUE, ...) {
+    input <- getGiotto(x,
+        key = key %||% gkey(slot = "expression", name = "raw"),
+        spat_unit = spat_unit, feat_type = feat_type)
+    process_args <- list(x = input, param = param, ...)
+    if (!is.null(name)) process_args$name <- name
+
+    # svkeys in a param read values from the object
+    params <- if (is.list(param)) param else list(param)
+    has_svk <- .check_svkey(unlist(lapply(params, function(p) p@param)),
+        type = "any")
+    if (has_svk) process_args$context <- x
+
     res <- do.call(processData, args = process_args)
-    if(!isTRUE(return_gobject)) return(res)
-    setGiotto(gobject, res)
+    if (!isTRUE(return_gobject)) return(res)
+    setGiotto(x, res)
 }
 
 
@@ -1373,7 +1536,8 @@ processExpression <- function(gobject, param,
 #' @param expression_values expression values to use
 #' @param norm_methods normalization method to use
 #' @param library_size_norm normalize cells by library size
-#' @param scalefactor scale factor to use after library size normalization
+#' @param scalefactor scale factor to use after library size normalization:
+#' a number, or `"median"` for the median library size of the cells
 #' @param log_norm transform values to log-scale
 #' @param log_offset offset value to add to expression matrix, default = 1
 #' @param logbase log base to use to log normalize expression values
@@ -1381,7 +1545,13 @@ processExpression <- function(gobject, param,
 #' @param scale_cells z-score cells over all genes
 #' @param scale_order order to scale feats and cells
 #' @param theta theta parameter for the pearson residual normalization step
-#' @param name character. name to use for normalization results
+#' @param cofactor cofactor of the `"arcsinh"` method: one value, or a value
+#'   per feature, e.g. `c(5, CD45 = 150)`. See [norm_arcsinh].
+#' @param clip_quantile per-feature quantiles at which intensities are clipped
+#'   by the `"gamma_pearson"` method. See [norm_gamma_pearson].
+#' @param name character. name to use for normalization results. The
+#'   `"clr"`, `"gamma_pearson"` and `"arcsinh"` methods write `"normalized"`
+#'   unless `name` is given.
 #' @param verbose be verbose
 #' @param scale_genes deprecated, use scale_feats
 #' @param update_slot deprecated. Use `name` param instead
@@ -1422,16 +1592,28 @@ processExpression <- function(gobject, param,
 #' }
 #' By default the latter two results will be saved in the Giotto slot for
 #' scaled expression, this can be changed by changing the update_slot parameters
+#'
+#' E. Intensity data such as protein mean intensities (e.g. `feat_type =
+#' "protein"`) are normalized per cell with [`"clr"`][norm_clr], per feature
+#' with [`"gamma_pearson"`][norm_gamma_pearson], or with
+#' [`"arcsinh"`][norm_arcsinh]. They expect raw (non-negative) intensities.
+#' A GiottoDisk-backed matrix is read into memory for these methods, so they
+#' suit panels of tens of features.
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
 #' normalizeGiotto(g) # default is method A
+#'
+#' x <- getExpression(g, values = "raw", output = "matrix")[1:10, ]
+#' g <- setExpression(g, createExprObj(x, name = "raw", feat_type = "protein"))
+#' g <- normalizeGiotto(g, feat_type = "protein", norm_methods = "clr")
 #' @export
 normalizeGiotto <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     expression_values = "raw",
-    norm_methods = c("standard", "pearson_resid", "osmFISH", "quantile"),
+    norm_methods = c("standard", "pearson_resid", "osmFISH", "quantile",
+        "clr", "gamma_pearson", "arcsinh"),
     library_size_norm = TRUE,
     scalefactor = 6e3,
     log_norm = TRUE,
@@ -1442,9 +1624,12 @@ normalizeGiotto <- function(gobject,
     scale_cells = TRUE,
     scale_order = c("first_feats", "first_cells"),
     theta = 100,
+    cofactor = 5,
+    clip_quantile = c(0.01, 0.99),
     name = "scaled",
     update_slot = deprecated(),
     verbose = TRUE) {
+    name_given <- !missing(name) || !missing(update_slot)
     ## deprecated arguments
     scale_feats <- deprecate_param(
         scale_genes, scale_feats,
@@ -1480,9 +1665,14 @@ normalizeGiotto <- function(gobject,
 
     norm_methods <- match.arg(
         arg = norm_methods, choices = c(
-            "standard", "pearson_resid", "osmFISH", "quantile"
+            "standard", "pearson_resid", "osmFISH", "quantile",
+            "clr", "gamma_pearson", "arcsinh"
         )
     )
+    if (norm_methods %in% c("clr", "gamma_pearson", "arcsinh") &&
+        !name_given) {
+        name <- "normalized"
+    }
 
     # normalization according to standard methods
     gobject <- switch(norm_methods,
@@ -1521,6 +1711,33 @@ normalizeGiotto <- function(gobject,
         "quantile" = .quantile_norm(
             gobject = gobject,
             raw_expr = raw_expr,
+            feat_type = feat_type,
+            spat_unit = spat_unit,
+            name = name,
+            verbose = verbose
+        ),
+        "clr" = .intensity_normalization(
+            gobject = gobject,
+            raw_expr = raw_expr,
+            param = normParam("clr"),
+            feat_type = feat_type,
+            spat_unit = spat_unit,
+            name = name,
+            verbose = verbose
+        ),
+        "gamma_pearson" = .intensity_normalization(
+            gobject = gobject,
+            raw_expr = raw_expr,
+            param = normParam("gamma_pearson", clip_quantile = clip_quantile),
+            feat_type = feat_type,
+            spat_unit = spat_unit,
+            name = name,
+            verbose = verbose
+        ),
+        "arcsinh" = .intensity_normalization(
+            gobject = gobject,
+            raw_expr = raw_expr,
+            param = normParam("arcsinh", c = cofactor),
             feat_type = feat_type,
             spat_unit = spat_unit,
             name = name,
@@ -1568,8 +1785,16 @@ normalizeGiotto <- function(gobject,
 
 # * params setup ####
 .norm_param_arcsinh <- function(...) {
-    p <- new("arcsinhNormParam", ...)
+    p <- new("arcsinhNormParam", param = list(...))
     p$c <- p$c %null% 5
+    p
+}
+.norm_param_clr <- function(...) {
+    new("clrNormParam", param = list(...))
+}
+.norm_param_gamma_pearson <- function(...) {
+    p <- new("gammaPearsonNormParam", param = list(...))
+    p$clip_quantile <- p$clip_quantile %null% c(0.01, 0.99)
     p
 }
 
@@ -1660,6 +1885,15 @@ normalizeGiotto <- function(gobject,
 .thresh_param_binarize <- function(...) {
     p <- new("binarizeThreshParam", param = list(...))
     p$threshold <- p$threshold %null% NULL
+    thr <- p$threshold
+    if (is.character(thr)) {
+        p$threshold <- match.arg(thr, c("kmeans", "rank"))
+        p$percentage_rank <- p$percentage_rank %null% 30
+        checkmate::assert_number(p$percentage_rank, lower = 0, upper = 100)
+    } else {
+        checkmate::assert_numeric(thr, any.missing = FALSE, null.ok = TRUE)
+    }
+    p$n_bins <- p$n_bins %null% 1024L
     p
 }
 .thresh_param_minmax <- function(...) {
@@ -1728,6 +1962,78 @@ normalizeGiotto <- function(gobject,
     asinh(x / c)
 }
 
+.norm_cofactor <- function(cofactor, feats) {
+    checkmate::assert_numeric(cofactor, finite = TRUE, any.missing = FALSE,
+        min.len = 1L)
+    if (any(cofactor <= 0)) {
+        stop("[arcsinh] the cofactor must be > 0.", call. = FALSE)
+    }
+    nm <- names(cofactor) %null% rep("", length(cofactor))
+    default <- cofactor[!nzchar(nm)]
+    named <- cofactor[nzchar(nm)]
+    if (!length(named)) {
+        if (length(default) > 1L) {
+            stop("[arcsinh] give one cofactor, or name them by feature.",
+                call. = FALSE)
+        }
+        return(unname(default))
+    }
+    if (length(default) > 1L) {
+        stop("[arcsinh] the cofactor has more than one unnamed value.",
+            call. = FALSE)
+    }
+    unknown <- setdiff(names(named), feats)
+    if (length(unknown)) {
+        stop(wrap_txt("[arcsinh] cofactor names that are not features:",
+            paste(unknown, collapse = ", ")), call. = FALSE)
+    }
+    missing_feats <- setdiff(feats, names(named))
+    if (!length(default) && length(missing_feats)) {
+        stop(wrap_txt("[arcsinh] the cofactor has no value for",
+            length(missing_feats), "features: add an unnamed default, e.g.",
+            "c(5, CD45 = 150)."), call. = FALSE)
+    }
+    out <- stats::setNames(rep(if (length(default)) default else NA_real_,
+        length(feats)), feats)
+    out[names(named)] <- named
+    unname(out)
+}
+
+.clr_norm <- function(x) {
+    gm <- exp(colSums_flex(log1p(x)) / nrow(x))
+    log1p(t_flex(t_flex(x) / gm))
+}
+
+.gamma_pearson_norm <- function(x, clip_quantile = c(0.01, 0.99)) {
+    checkmate::assert_numeric(clip_quantile, lower = 0, upper = 1,
+        min.len = 1L, max.len = 2L, any.missing = FALSE)
+    q <- if (length(clip_quantile) == 1L) c(0, clip_quantile) else
+        clip_quantile
+    if (q[1L] >= q[2L]) {
+        stop("[gamma_pearson] `clip_quantile` must be (lower, upper).",
+            call. = FALSE)
+    }
+    x <- as.matrix(x)
+    s <- exp(pmax(log(colSums(x)), 0))
+    if (q[1L] > 0 || q[2L] < 1) {
+        lo <- apply(x, 1L, stats::quantile, probs = q[1L], names = FALSE)
+        hi <- apply(x, 1L, stats::quantile, probs = q[2L], names = FALSE)
+        x <- pmin(pmax(x, lo), hi)
+    }
+    rel <- t(t(x) / s)
+    mu <- rowMeans(rel)
+    zero <- mu <= 0
+    if (any(zero)) {
+        warning(wrap_txt("[gamma_pearson] features that are 0 in every cell",
+            "are set to 0:", paste(rownames(x)[zero], collapse = ", ")),
+            call. = FALSE)
+        mu[zero] <- 1
+    }
+    out <- rel / mu - 1
+    out[zero, ] <- 0
+    out
+}
+
 .l2_norm <- function(x) {
     # Calculate column norms (Euclidean length of each column)
     col_norms <- sqrt(colSums_flex(x^2))
@@ -1766,11 +2072,34 @@ normalizeGiotto <- function(gobject,
 #' @param mymatrix matrix object
 #' @param scalefactor scalefactor
 #' @returns matrix
+#' Test whether a matrix-like backend is streaming (cannot densify)
+#' @keywords internal
+#' @noRd
+.is_streaming_backend <- function(x) {
+    # Currently only parquetExprStore (GiottoDisk) qualifies. Other
+    # backends (dgCMatrix, IterableMatrix, DelayedArray, dbMatrix) all
+    # support densification or in-place scale operations.
+    inherits(x, "parquetExprStore")
+}
+
+# scalefactor of a library normalization: a number, or "median" for the
+# median library size of the cells with any counts
+#' @keywords internal
+#' @noRd
+.lib_scalefactor <- function(scalefactor, libsizes) {
+    if (identical(scalefactor, "median")) {
+        return(stats::median(libsizes[libsizes > 0]))
+    }
+    checkmate::assert_number(scalefactor, lower = 0, finite = TRUE)
+    scalefactor
+}
+
 #' @keywords internal
 #' @noRd
 .lib_norm_giotto <- function(mymatrix, scalefactor) {
     libsizes <- colSums_flex(mymatrix)
     .libzero_warn(libsizes = libsizes)
+    scalefactor <- .lib_scalefactor(scalefactor, libsizes)
 
     libsizes[libsizes == 0] <- 1 # Prevent matrix densification via div by 0
 
@@ -1902,22 +2231,35 @@ normalizeGiotto <- function(gobject,
     feat_names <- rownames(raw_expr[])
     col_names <- colnames(raw_expr[])
 
-    ## 1. library size normalize
+    ## Streaming-friendly backend (e.g. parquetExprStore) cannot be scaled
+    ## without densifying — surface that early with a clear message.
+    if (.is_streaming_backend(raw_expr[]) &&
+        (isTRUE(scale_feats) || isTRUE(scale_cells))) {
+        stop("[normalizeGiotto] expression backend `",
+             class(raw_expr[])[1L], "` does not support per-cell or ",
+             "per-gene z-score scaling because it densifies the matrix ",
+             "and breaks the streaming O(N*k) memory profile. Call ",
+             "normalizeGiotto(..., scale_feats = FALSE, scale_cells = FALSE) ",
+             "or convert to dgCMatrix first.", call. = FALSE)
+    }
+
+    ## 1. library size normalize  — routed through processData dispatch
+    ##    so streaming backends store JIT scale factors instead of
+    ##    rewriting data.
     if (isTRUE(library_size_norm)) {
-        norm_expr <- .lib_norm_giotto(
-            mymatrix = raw_expr[],
-            scalefactor = scalefactor
+        norm_expr <- processData(
+            raw_expr[],
+            normParam(method = "library", scalefactor = scalefactor)
         )
     } else {
         norm_expr <- raw_expr[]
     }
 
-    ## 2. log normalize
+    ## 2. log normalize  — same dispatch
     if (isTRUE(log_norm)) {
-        norm_expr <- .log_norm_giotto(
-            mymatrix = norm_expr,
-            base = logbase,
-            offset = log_offset
+        norm_expr <- processData(
+            norm_expr,
+            normParam(method = "log", base = logbase, offset = log_offset)
         )
     }
 
@@ -2005,20 +2347,23 @@ normalizeGiotto <- function(gobject,
         )
     }
 
-    norm_scaled_expr <- createExprObj(
-        expression_data = norm_scaled_expr,
-        name = "scaled",
-        spat_unit = spat_unit,
-        feat_type = feat_type,
-        provenance = provenance,
-        misc = NULL
-    )
-
     ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
     gobject <- setGiotto(
         gobject, norm_expr, verbose = verbose, initialize = FALSE)
-    gobject <- setGiotto(
-        gobject, norm_scaled_expr, verbose = verbose, initialize = FALSE)
+
+    # no scaling requested -- no scaled slot
+    if (!is.null(norm_scaled_expr)) {
+        norm_scaled_expr <- createExprObj(
+            expression_data = norm_scaled_expr,
+            name = "scaled",
+            spat_unit = spat_unit,
+            feat_type = feat_type,
+            provenance = provenance,
+            misc = NULL
+        )
+        gobject <- setGiotto(
+            gobject, norm_scaled_expr, verbose = verbose, initialize = FALSE)
+    }
     ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 
     ## 6. return Giotto object
@@ -2141,6 +2486,34 @@ normalizeGiotto <- function(gobject,
     ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 
     return(gobject)
+}
+
+.intensity_normalization <- function(gobject,
+    raw_expr,
+    param,
+    feat_type,
+    spat_unit,
+    name = "normalized",
+    verbose = TRUE) {
+    if (identical(name, objName(raw_expr))) {
+        stop(wrap_txt("[normalizeGiotto] `name` equals the input values",
+            sQuote(name), ": they would be overwritten."), call. = FALSE)
+    }
+    x <- .read_expr_matrix(raw_expr[])
+    vals <- if (inherits(x, "sparseMatrix")) x@x else x
+    if (!all(is.finite(vals)) || any(vals < 0)) {
+        stop(wrap_txt("[normalizeGiotto] clr, gamma_pearson and arcsinh",
+            "expect raw intensities (finite, >= 0); the expression values",
+            "contain non-finite or negative values."), call. = FALSE)
+    }
+    z <- createExprObj(
+        expression_data = processData(x, param),
+        name = name,
+        spat_unit = spat_unit,
+        feat_type = feat_type,
+        provenance = prov(raw_expr)
+    )
+    setGiotto(gobject, z, verbose = verbose)
 }
 
 # pearson residuals normalization
@@ -2273,45 +2646,114 @@ normalizeGiotto <- function(gobject,
     # create histogram
     h <- hist(vals, breaks = seq(min(vals), max(vals), length.out = nbins + 1),
               plot = FALSE)
-    counts <- h$counts
-    breaks <- h$breaks
+    histThreshold(h$mids, h$counts, upper = h$breaks[-1], method = "kmeans")
+}
 
-    # Calculate the normalized histogram (probability distribution)
-    p <- counts / sum(counts)
-    
-    # initialize vars
-    max_variance <- 0
-    optimal_idx <- 0
-    # Cumulative sum of probabilities
-    cum_sum <- cumsum(p)
-    # Cumulative mean
-    cum_mean <- cumsum(p * seq_along(p) * (breaks[2] - breaks[1])) / cum_sum
-    # Global mean
-    global_mean <- sum(p * seq_along(p) * (breaks[2] - breaks[1]))
-    
-    # For each possible threshold, calculate between-class variance
-    for (i in 1:(length(p) - 1)) {
-        # Weight of background class
-        w0 <- cum_sum[i]
-        # Weight of foreground class
-        w1 <- 1 - w0
-        # If one of the classes is empty, skip this threshold
-        if (w0 <= 0 || w1 <= 0) {
-            next
+#' @title Threshold from a value histogram
+#' @name histThreshold
+#' @description
+#' The on/off threshold of one feature from the histogram of its values:
+#' values above the returned threshold are on. Works on exact values (each
+#' distinct value its own bin) and on binned values alike, so a backend that
+#' holds the values and one that streams a binned histogram make the same
+#' call.
+#' @param value numeric. Representative value of each bin (its midpoint, or
+#'   the value itself for an exact histogram), ascending. Zeros, stored or
+#'   not, belong in a bin of their own with value 0.
+#' @param count numeric. Number of values in each bin.
+#' @param upper numeric. Upper edge of each bin; the threshold is always one
+#'   of these. Defaults to `value`, which is right for an exact histogram.
+#' @param method `"kmeans"`: the split that maximises the between-group sum
+#'   of squares (exact 1-D 2-means; Otsu's method). `"rank"`: the top
+#'   `percentage_rank` percent of values, ties at their average rank.
+#' @param percentage_rank numeric. Percentage of values called on by
+#'   `method = "rank"`.
+#' @returns numeric(1). `Inf` when nothing can be on (fewer than two
+#'   non-empty bins, or no value inside the rank cut); `-Inf` when everything
+#'   is.
+#' @examples
+#' histThreshold(c(0, 1, 2, 8, 9), c(10, 3, 2, 4, 1), method = "kmeans")
+#' @export
+histThreshold <- function(value, count, upper = value,
+    method = c("kmeans", "rank"), percentage_rank = 30) {
+    method <- match.arg(method)
+    # doubles: products of counts overflow integers past ~46k values
+    count <- as.numeric(count)
+    keep <- count > 0
+    value <- value[keep]
+    count <- count[keep]
+    upper <- upper[keep]
+    if (length(value) < 2L) return(Inf)
+    switch(method,
+        kmeans = .hist_2means(value, count, upper),
+        rank = .hist_rank(count, upper, percentage_rank)
+    )
+}
+
+# Otsu: maximise the between-class sum of squares w0 w1 (m0 - m1)^2 over the
+# split points. The first maximum wins, so a run of empty bins resolves to the
+# lowest edge.
+.hist_2means <- function(value, count, upper) {
+    w0 <- cumsum(count)
+    s0 <- cumsum(count * value)
+    n <- length(value)
+    W <- w0[n]
+    S <- s0[n]
+    w0 <- w0[-n]
+    s0 <- s0[-n]
+    w1 <- W - w0
+    between <- w0 * w1 * (s0 / w0 - (S - s0) / w1)^2
+    upper[which.max(between)]
+}
+
+# Values ranked from the top, ties at their average rank; on while the average
+# rank is within `percentage_rank` percent. Returns the upper edge of the
+# highest bin left off.
+.hist_rank <- function(count, upper, percentage_rank) {
+    n <- length(count)
+    max_rank <- sum(count) / 100 * percentage_rank
+    rc <- rev(count)
+    avg_rank <- rev(c(0, cumsum(rc)[-n]) + (rc + 1) / 2)
+    on <- which(avg_rank <= max_rank)
+    if (!length(on)) return(Inf)
+    first_on <- min(on)
+    if (first_on == 1L) return(-Inf)
+    upper[first_on - 1L]
+}
+
+# A binarizeThreshParam's threshold for a matrix: one value, or one per row.
+# A rule is solved per row on the row's exact histogram, zeros included.
+.binarize_threshold <- function(x, param) {
+    thr <- param$threshold %null% 0
+    if (!is.character(thr)) {
+        if (!length(thr) %in% c(1L, nrow(x))) {
+            stop("[binarize] `threshold` must be one value or one per row (",
+                nrow(x), ").", call. = FALSE)
         }
-        # Mean of background class
-        mean0 <- cum_mean[i]
-        # Mean of foreground class
-        mean1 <- (global_mean - w0 * mean0) / w1
-        # Calculate between-class variance
-        between_variance <- w0 * w1 * (mean0 - mean1)^2
-        # Update optimal threshold if current variance is greater
-        if (between_variance > max_variance) {
-            max_variance <- between_variance
-            optimal_idx <- i
-        }
+        return(as.numeric(thr))
     }
-    breaks[optimal_idx + 1]
+    v <- n <- NULL  # NSE
+    pr <- param$percentage_rank %null% 30
+    N <- ncol(x)
+    G <- nrow(x)
+    # exact histogram of every row in one grouped pass: distinct nonzero
+    # values with their counts, plus each row's zeros (stored or not)
+    tx <- Matrix::t(methods::as(x, "CsparseMatrix"))
+    h <- data.table::data.table(
+        g = rep.int(seq_len(G), diff(tx@p)), v = tx@x
+    )[v != 0, list(n = as.numeric(.N)), keyby = c("g", "v")]
+    zeros <- rep(as.numeric(N), G)
+    nnz <- h[, list(s = sum(n)), keyby = "g"]
+    zeros[nnz$g] <- N - nnz$s
+    h <- data.table::rbindlist(list(h,
+        data.table::data.table(g = seq_len(G), v = 0, n = zeros)))
+    data.table::setorderv(h, c("g", "v"))
+    rule <- thr
+    res <- h[, list(t = histThreshold(v, n, method = rule,
+        percentage_rank = pr)), by = "g"]
+    out <- rep(Inf, G)
+    out[res$g] <- res$t
+    out
 }
 
 # detect image bitdepth

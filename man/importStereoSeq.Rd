@@ -11,13 +11,16 @@ importStereoSeq(
   bin_size = "bin100",
   gene_column = c("geneName", "geneID"),
   negative_y = TRUE,
-  gef_type = NULL
+  gef_type = NULL,
+  backend = NULL
 )
 
 \S4method{plot}{StereoSeqReader,missing}(x, y, ...)
 }
 \arguments{
-\item{stereoseq_dir}{filepath to the Stereo-seq `outs` directory.}
+\item{stereoseq_dir}{filepath to the Stereo-seq `outs` directory, with
+`feature_expression/` and `image/` subdirectories, or to a folder holding
+the GEF and registered image files directly (as downloaded from STOmics).}
 
 \item{type}{character. One of `"bin"` (square bin, default) or `"cell"`
 (cell bin / cellbin).}
@@ -34,12 +37,17 @@ One of `"geneName"` (default) or `"geneID"`.}
 \item{negative_y}{logical. Map data to negative y spatial values (default
 `TRUE`). Origin is placed at the upper-left instead of lower-left.}
 
+\item{backend}{(optional) a `gsource`-inheriting project backend (typically
+produced by `GiottoDisk::sourceCreate()`). When provided, creates the
+`giotto` object as a managed on-disk project.}
+
 \item{x}{`StereoSeqReader`}
 
 \item{...}{additional params to pass}
 }
 \value{
-`StereoSeqReader` object
+`StereoSeqReader` object, or `StereoSeqDiskReader` when `backend`
+is set
 }
 \description{
 Giotto import functionalities for Stereo-seq datasets. This

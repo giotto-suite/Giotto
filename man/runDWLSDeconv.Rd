@@ -2,7 +2,7 @@
 % Please edit documentation in R/spatial_enrichment.R
 \name{runDWLSDeconv}
 \alias{runDWLSDeconv}
-\title{runDWLSDeconv}
+\title{Estimate cell type proportions with spatialDWLS}
 \usage{
 runDWLSDeconv(
   gobject,
@@ -15,38 +15,68 @@ runDWLSDeconv(
   n_cell = 50,
   cutoff = 2,
   name = NULL,
-  return_gobject = TRUE
+  return_gobject = TRUE,
+  na_as_zero = FALSE,
+  BPPARAM = NULL
 )
 }
 \arguments{
 \item{gobject}{giotto object}
 
-\item{spat_unit}{spatial unit}
+\item{spat_unit}{spatial unit (e.g. "cell")}
 
-\item{feat_type}{feature type}
+\item{feat_type}{feature type (e.g. "rna", "dna", "protein")}
 
-\item{expression_values}{expression values to use}
+\item{expression_values}{character. Which expression values to use, e.g.
+"normalized". A method's own default is shown in its Usage section.}
 
-\item{logbase}{base used for log normalization}
+\item{logbase}{numeric. Log base of the expression values (default = 2).}
 
-\item{cluster_column}{name of cluster column}
+\item{cluster_column}{character. Cell metadata column holding the cluster
+assignment used to group cells.}
 
-\item{sign_matrix}{sig matrix for deconvolution}
+\item{sign_matrix}{matrix of mean expression per cell type: signature
+features (rows) by cell type (columns). Build one with
+\code{\link{makeSignMatrixDWLS}} or
+\code{\link{makeSignMatrixDWLSfromMatrix}}. This is not the binary matrix
+the enrichment methods take.}
 
-\item{n_cell}{number of cells per spot}
+\item{n_cell}{numeric. Expected number of cells per spot (default = 50). In
+the second round a cell type is kept for a spot only when its first-round
+proportion is at least \code{1 / n_cell}.}
 
-\item{cutoff}{cut off (default = 2)}
+\item{cutoff}{numeric. PAGE enrichment z-score a cell type must reach in at
+least one spot of a cluster to be a candidate for that cluster
+(default = 2). The two highest-scoring types are always candidates.}
 
-\item{name}{name to give to spatial deconvolution results, default = DWLS}
+\item{name}{character. Name to store the result under in the giotto object's
+spatial enrichment slot. \code{NULL} (default) uses the method's own name -- see
+the Usage section.}
 
-\item{return_gobject}{return giotto object}
+\item{return_gobject}{logical. Return the giotto object with the result
+added (default = TRUE), or the result object on its own.}
+
+\item{na_as_zero}{logical. Positions with no signal on the signature
+features cannot be solved and are \code{NA} by default; \code{TRUE} returns them as
+0 instead.}
+
+\item{BPPARAM}{a \code{BiocParallelParam} used for the per-position solves.
+\code{NULL} (default) uses \code{getOption("giotto.bpparam")} when that is a parallel
+param and runs serially otherwise.}
 }
 \value{
 giotto object or deconvolution results
 }
 \description{
-Function to perform DWLS deconvolution based on single cell
-expression data
+Estimate what fraction of each spatial position is made up of
+each cell type, given a mean-expression reference from single-cell data.
+Unlike the enrichment methods, which return unbounded scores, this returns a
+composition: the values for a position sum to one.
+}
+\details{
+The work is done by \code{\link[=analyzeData]{analyzeData()}} with a \code{\link[=deconvParam]{deconvParam()}}, dispatched on
+the expression object, so a disk-backed expression store can supply its
+own streaming implementation.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
@@ -67,4 +97,12 @@ runDWLSDeconv(gobject = g, sign_matrix = sign_matrix)
 \url{https://github.com/dtsoucas/DWLS} for the \emph{DWLS} bulk
 deconvolution method, and \doi{10.1186/s13059-021-02362-7} for
 \emph{spatialDWLS}, the spatial implementation used here.
+
+Other spatial deconvolution:
+\code{\link{deconv_dwls}},
+\code{\link{deconv_param}},
+\code{\link[=makeSignMatrixDWLS]{makeSignMatrixDWLS()}},
+\code{\link[=makeSignMatrixDWLSfromMatrix]{makeSignMatrixDWLSfromMatrix()}},
+\code{\link[=runSpatialDeconv]{runSpatialDeconv()}}
 }
+\concept{spatial deconvolution}

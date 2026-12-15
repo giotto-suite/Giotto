@@ -12,18 +12,22 @@ createGiottoStereoSeqObjectCell(
   load_expression = TRUE,
   load_spatlocs = TRUE,
   load_binpoints = FALSE,
+  load_transcripts = FALSE,
   load_image = TRUE,
   load_polygons = TRUE,
   load_mask = FALSE,
   gef_path = NULL,
   image_path = NULL,
   mask_path = NULL,
+  backend = NULL,
   instructions = NULL,
   verbose = NULL
 )
 }
 \arguments{
-\item{stereoseq_dir}{filepath to the Stereo-seq `outs` directory.}
+\item{stereoseq_dir}{filepath to the Stereo-seq `outs` directory, with
+`feature_expression/` and `image/` subdirectories, or to a folder holding
+the GEF and registered image files directly (as downloaded from STOmics).}
 
 \item{gene_column}{character. Feature identifier column. One of
 `"geneName"` (default) or `"geneID"`.}
@@ -44,6 +48,11 @@ memory efficiency. Set to `FALSE` to skip.}
 [giottoBinPoints-class] object — the most memory-efficient representation.
 Data stays as integer triplets + `SpatVector`; no matrix is created.}
 
+\item{load_transcripts}{logical (default `FALSE`). Whether to load the
+bin1 spots of the bin GEF as [giottoPoints-class]: one point per spot and
+gene, at the spot's center, with the spot's count of that gene as
+`count`. Cannot be combined with `load_binpoints`.}
+
 \item{load_image}{logical. Whether to load the H&E registered image.}
 
 \item{load_polygons}{logical. Whether to load the cell boundaries polygons.}
@@ -60,6 +69,10 @@ Auto-detected from `stereoseq_dir/image/` when not provided.}
 
 \item{mask_path}{(optional) direct filepath to the `*_HE_mask.tif` file.
 Auto-detected from `stereoseq_dir/image/` when not provided.}
+
+\item{backend}{(optional) a `gsource`-inheriting project backend (typically
+produced by `GiottoDisk::sourceCreate()`). When provided, creates the
+`giotto` object as a managed on-disk project.}
 
 \item{instructions}{giotto instructions to apply.}
 

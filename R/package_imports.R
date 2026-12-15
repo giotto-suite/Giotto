@@ -2,7 +2,6 @@
 #' @import utils
 #' @rawNamespace import(stats, except = density)
 #' @import ggplot2
-#' @import ggraph
 #' @import GiottoUtils
 #' @import GiottoClass
 #' @import GiottoVisuals
@@ -21,4 +20,5 @@
 #' @importFrom igraph simplify
 #' @importClassesFrom Matrix Matrix
 #' @importClassesFrom bluster BlusterParam
+#' @importClassesFrom BiocSingular BiocSingularParam
 NULL

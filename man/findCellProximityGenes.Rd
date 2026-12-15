@@ -8,13 +8,15 @@ findCellProximityGenes(...)
 }
 \arguments{
 \item{...}{
-  Arguments passed on to \code{\link[=findInteractionChangedFeats]{findInteractionChangedFeats}}
+  Arguments passed on to \code{\link{findInteractionChangedFeats}}
   \describe{
     \item{\code{gobject}}{giotto object}
     \item{\code{feat_type}}{feature type}
     \item{\code{spat_unit}}{spatial unit}
     \item{\code{expression_values}}{expression values to use}
-    \item{\code{selected_feats}}{subset of selected features (optional)}
+    \item{\code{selected_feats}}{subset of selected features (optional). On a
+GiottoDisk-backed object only these features are read into memory (all
+features when \code{NULL}), so select them for large panels.}
     \item{\code{cluster_column}}{name of column to use for cell types}
     \item{\code{spatial_network_name}}{name of spatial network to use}
     \item{\code{minimum_unique_cells}}{minimum number of target cells required}
@@ -28,6 +30,19 @@ findCellProximityGenes(...)
     \item{\code{do_parallel}}{run calculations in parallel with mclapply}
     \item{\code{set_seed}}{set a seed for reproducibility}
     \item{\code{seed_number}}{seed number}
+    \item{\code{method}}{\code{"edgeicg"} (default): the spillover-aware, multi-scale model
+of the \pkg{edgeicg} package (contact, paracrine and niche scale; leaked
+transcripts from touching cells removed; niche calibrated and attributed).
+It needs raw counts (\code{expression_values}, when given, names the raw
+count matrix; default \code{"raw"}) and uses the cell polygons, and works on
+GiottoDisk-backed objects; see \code{\link[=icfParam]{icfParam()}}. Arguments specific to the
+classic test (\code{spatial_network_name}, \code{diff_test}, ...) are then
+ignored.
+\code{"classic"}: the original proximity test described in Details, kept as a
+baseline. It compares cells with and without a neighbour of the other
+type in a spatial network and does not model transcripts leaked from
+touching cells; it also loads the full expression matrix into memory.}
+    \item{\code{param}}{optional \code{\link[=icfParam]{icfParam()}} object; overrides \code{method}.}
   }}
 }
 \value{

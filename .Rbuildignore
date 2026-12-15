@@ -21,3 +21,5 @@
 
 ^\.positai$
 ^\.claude$
+^adr$
+^AGENTS\.md$

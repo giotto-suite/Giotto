@@ -29,16 +29,20 @@ feature \eqn{i} in sample \eqn{j}
 
 \tabular{ll}{
 \code{scalefactor} \tab numeric (default = 6000). Scalefactor to use after
-library size normalization. Expressed as \emph{\strong{k}} in the above equation
+library size normalization. Expressed as \emph{\strong{k}} in the above equation.
+\code{"median"} uses the median library size of the cells (cells with a
+library size of 0 left out), so values stay on the scale of the counts.
 }
 }
 
 \seealso{
 \link{process_param}
 
-Other normalization parameters: 
+Other normalization parameters:
 \code{\link{norm_arcsinh}},
+\code{\link{norm_clr}},
 \code{\link{norm_default}},
+\code{\link{norm_gamma_pearson}},
 \code{\link{norm_l2}},
 \code{\link{norm_log}},
 \code{\link{norm_osmfish}},

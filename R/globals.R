@@ -1,8 +1,8 @@
 globalVariables(names = c(
+    # calculateClusterTree(scale_feats = TRUE)
+    "mu", "sd", "i.mu", "i.sd", "n", "s", "ss", "total_expr", "sumsq",
+    "feats", "n_cells", "mean_expr",
     ":=", ".N", ".SD", ".", "cast",
     "%--%", ".inc", # igraph
-    "python_leiden", "python_louvain", "python_spatial_genes",
-    "Spatial_DE_AEH", "Spatial_DE", "silhouette_rank",
-    "python_scrublet", "python_create_mesmer_app",
-    "python_segment_image"
+    "python_create_mesmer_app", "python_segment_image"
 ))

@@ -1,12 +1,11 @@
-# findScranMarkers() hands `expr_data` and a groups vector to
-# `scran::findMarkers()`, which pairs them positionally. Expression and cell
-# metadata are fetched independently and are not guaranteed to share a cell
-# order, so the labels have to be reordered onto the matrix first.
+# Cluster labels have to reach `scran::findMarkers()` in the expression matrix's
+# column order: it pairs them positionally, and expression and cell metadata are
+# fetched independently with no guarantee they share a cell order.
 #
-# TODO: these lock the temporary reorder in findScranMarkers(). Once
-# analyzeData(x, scranMarkersParam) arrives from gsource the resolution moves
-# into `.markers_scran()`, and these should be retargeted there rather than
-# deleted -- the behaviour they assert stays required.
+# On suite_dev this was a reorder inside findScranMarkers(). Here the resolution
+# lives in `.markers_scran()`, which `findScranMarkers()` reaches through
+# `analyzeData(x, markersParam(method = "scran"))` -- so these assert the public
+# behaviour and are indifferent to which layer supplies it.
 
 g <- test_data$vis
 

@@ -11,7 +11,6 @@ methods which are supported via Giotto-specific methods instead of directly
 via \pkg{bluster}.
 }
 \seealso{
-concrete class examples: \linkS4class{LeidenPythonClusParam},
-\linkS4class{LeidenIgraphClusParam}, \linkS4class{LouvainCommunityClusParam},
-\linkS4class{LouvainMultinetClusParam}
+concrete class examples:
+\link[=LeidenIgraphClusParam-class]{LeidenIgraphClusParam}, \link[=LouvainIgraphClusParam-class]{LouvainIgraphClusParam}
 }
