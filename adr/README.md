@@ -40,8 +40,8 @@ disagreement is itself a signal that a superseding ADR is owed.
 ## Branch note
 
 This directory was started on `docs/adr`, branched from `gsource` — the
-long-running integration branch where the disk-backed and verb-split arc is
-staged before it flows into `suite_dev`. The records are not gsource-only
+long-running integration branch where the disk-backed and verb-split arc was
+staged before it merged into `suite_dev` (now `dev`). The records are not gsource-only
 history; they describe decisions the merged package carries.
 
 ## Writing one
