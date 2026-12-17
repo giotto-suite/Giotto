@@ -815,21 +815,34 @@ addFeatsPerc <- function(gobject,
         tolower(stats), choices = stat_choices, several.ok = TRUE
     )
 
-    # A multi holds no polygons; each sample owns its own. Compute per sample
-    # in local IDs, then namespace them as `sample::cell_ID` to join onto the
-    # multi's cell metadata.
+    # A multi holds no polygons; each sample owns its own, under its own name
+    # for the spat_unit. Compute per sample in its own IDs, then take the
+    # multi's `sample::cell_ID` for them, which also drops cells outside the
+    # multi's subset.
     if (inherits(gobject, "giottoMulti")) {
-        res_dt <- data.table::rbindlist(lapply(names(gobject), function(s) {
+        names_of <- GiottoClass::gmultiMapping(gobject, "spat_unit")[[spat_unit]]
+        if (is.null(names_of)) {
+            stop(sprintf(paste0("[addStatistics] spat_unit '%s' is not ",
+                "declared on this giottoMulti (see gmultiMapping())"),
+                spat_unit), call. = FALSE)
+        }
+        held <- names(names_of)[!is.na(names_of)]
+        res_dt <- data.table::rbindlist(lapply(held, function(s) {
             dt <- .add_poly_statistics(gobject[[s]],
-                spat_unit = spat_unit, stats = stats,
+                spat_unit = names_of[[s]], stats = stats,
                 return_gobject = FALSE, ...
             )
-            dt[, cell_ID := paste0(s, "::", cell_ID)]
+            glob <- spatIDs(gobject, spat_unit = spat_unit, samples = s)
+            loc <- spatIDs(gobject, spat_unit = spat_unit, samples = s,
+                local = TRUE)
+            pos <- data.table::chmatch(dt$cell_ID, loc)
+            dt <- dt[!is.na(pos)]
+            dt[, cell_ID := glob[pos[!is.na(pos)]]]
         }), fill = TRUE)
-        res_dt <- res_dt[cell_ID %in% spatIDs(gobject, spat_unit = spat_unit)]
         if (!isTRUE(return_gobject)) return(res_dt)
         if (ncol(res_dt) > 1L) {
             gobject <- addCellMetadata(gobject,
+                spat_unit = spat_unit,
                 new_metadata = res_dt,
                 by_column = TRUE,
                 column_cell_ID = "cell_ID"
@@ -844,18 +857,20 @@ addFeatsPerc <- function(gobject,
     } else {
         # if no polys available, return early
         if (isTRUE(return_gobject)) return(gobject)
-        else return(data.table::data.table(cell_ID = spatIDs(gobject)))
+        else return(data.table::data.table(
+            cell_ID = spatIDs(gobject, spat_unit = spat_unit)))
     }
     res_dt <- if ("area" %in% stats) {
         expanse(gpoly, output = "data.table", ...)
     } else {
-        data.table::data.table(cell_ID = spatIDs(gobject))
+        data.table::data.table(cell_ID = spatIDs(gobject, spat_unit = spat_unit))
     }
     
     if (isTRUE(return_gobject)) {
         # append results if there are any
         if (ncol(res_dt) > 1L) {
             gobject <- addCellMetadata(gobject,
+                spat_unit = spat_unit,
                 new_metadata = res_dt,
                 by_column = TRUE,
                 column_cell_ID = "cell_ID"

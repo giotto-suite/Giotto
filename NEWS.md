@@ -1,6 +1,6 @@
 # Giotto 4.3.11 (in development)
 
-Requires GiottoClass 0.8.9 (with the Param family classes).
+Requires GiottoClass 0.8.14 (`spatIDs(samples =)` on a giottoMulti).
 
 ## breaking changes
 - HMRF's input defaults to the stored PCA in `runHMRF()`,
@@ -93,6 +93,13 @@ Requires GiottoClass 0.8.9 (with the Param family classes).
   so other packages can add engines to it. `moranParam`, `gearyParam` and
   `binSpectParam` stay here and work as before; their `analyzeData()`
   methods are set on each engine rather than on the family.
+
+## bug fixes
+- `addStatistics(stats = "area")` on a giottoMulti reads each sample's
+  polygons under that sample's own name for the spatial unit, as
+  `gmultiMapping()` records it, and writes the areas to that spatial
+  unit's metadata. Before, a sample naming the unit differently got no
+  areas, and a non-default unit's areas went to the default unit.
 
 # Giotto 4.3.10
 
