@@ -820,12 +820,8 @@ addFeatsPerc <- function(gobject,
     # multi's `sample::cell_ID` for them, which also drops cells outside the
     # multi's subset.
     if (inherits(gobject, "giottoMulti")) {
-        names_of <- GiottoClass::gmultiMapping(gobject, "spat_unit")[[spat_unit]]
-        if (is.null(names_of)) {
-            stop(sprintf(paste0("[addStatistics] spat_unit '%s' is not ",
-                "declared on this giottoMulti (see gmultiMapping())"),
-                spat_unit), call. = FALSE)
-        }
+        names_of <- GiottoClass::gmultiMapping(gobject, "spat_unit",
+            spat_unit)
         held <- names(names_of)[!is.na(names_of)]
         res_dt <- data.table::rbindlist(lapply(held, function(s) {
             dt <- .add_poly_statistics(gobject[[s]],

@@ -1,6 +1,6 @@
 # Giotto 4.3.11 (in development)
 
-Requires GiottoClass 0.8.14 (`spatIDs(samples =)` on a giottoMulti).
+Requires GiottoClass 0.8.19 (`spatIDs(samples =)` and `gmultiMapping(mg, which, handle)` on a giottoMulti).
 
 ## breaking changes
 - HMRF's input defaults to the stored PCA in `runHMRF()`,
