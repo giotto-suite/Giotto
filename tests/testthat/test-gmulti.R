@@ -25,6 +25,18 @@ test_that("addStatistics computes area per sample on a multi", {
         ref$area[match(sub("^a::", "", a$cell_ID), ref$cell_ID)])
 })
 
+test_that("addStatistics reads each sample's polygons under its own name", {
+    mg <- .mini_multi()
+    gmultiMapping(mg, "spat_unit", "tissue") <- c(a = "cell", b = "cell")
+    res <- suppressMessages(addStatistics(mg, spat_unit = "tissue",
+        stats = "area", return_gobject = FALSE))
+    area <- res$poly_stats
+    expect_setequal(area$cell_ID, spatIDs(mg, spat_unit = "tissue"))
+    expect_true(is.numeric(area$area) && !anyNA(area$area))
+    expect_error(addStatistics(mg, spat_unit = "nope", stats = "area"),
+        "not declared")
+})
+
 test_that("Leiden clustering on a multi writes joint cell metadata", {
     mg <- .mini_multi()
     mg <- suppressMessages(runPCA(mg, feats_to_use = NULL))
