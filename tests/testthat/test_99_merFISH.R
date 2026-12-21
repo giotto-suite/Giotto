@@ -44,9 +44,9 @@ describe("Integrative testing with merfish dataset", {
         st <- getSpatialLocations(object, spat_unit = "cell", name = "raw", output = "spatLocsObj")
         expect_identical(st@coordinates, object@spatial_locs[["cell"]][["raw"]]@coordinates)
         expect_s4_class(object@spatial_locs[["cell"]][["raw"]], "spatLocsObj")
-        expect_length(object@spatial_locs[["cell"]][["raw"]]@coordinates[["sdimx"]], 73655)
-        expect_length(object@spatial_locs[["cell"]][["raw"]]@coordinates[["sdimy"]], 73655)
-        expect_length(object@spatial_locs[["cell"]][["raw"]]@coordinates[["sdimz"]], 73655)
+        expect_length(object@spatial_locs[["cell"]][["raw"]]@coordinates[["x_index"]], 73655)
+        expect_length(object@spatial_locs[["cell"]][["raw"]]@coordinates[["y_index"]], 73655)
+        expect_length(object@spatial_locs[["cell"]][["raw"]]@coordinates[["z_index"]], 73655)
         expect_length(object@spatial_locs[["cell"]][["raw"]]@coordinates[["cell_ID"]], 73655)
     })
     
@@ -86,9 +86,9 @@ describe("Integrative testing with merfish dataset", {
         expect_true(all(slot(filtered_object@expression[["cell"]][["rna"]][["raw"]], "exprMat")@Dim == c(153, 17814)))
         
         # filtered object spatial locations have expected length
-        expect_length(filtered_object@spatial_locs[["cell"]][["raw"]]@coordinates[["sdimx"]], 17814)
-        expect_length(filtered_object@spatial_locs[["cell"]][["raw"]]@coordinates[["sdimy"]], 17814)
-        expect_length(filtered_object@spatial_locs[["cell"]][["raw"]]@coordinates[["sdimz"]], 17814)
+        expect_length(filtered_object@spatial_locs[["cell"]][["raw"]]@coordinates[["x_index"]], 17814)
+        expect_length(filtered_object@spatial_locs[["cell"]][["raw"]]@coordinates[["y_index"]], 17814)
+        expect_length(filtered_object@spatial_locs[["cell"]][["raw"]]@coordinates[["z_index"]], 17814)
         expect_length(filtered_object@spatial_locs[["cell"]][["raw"]]@coordinates[["cell_ID"]], 17814)
         
         # filtered object metadata has expected length

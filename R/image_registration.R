@@ -93,9 +93,9 @@
         transform_values,
         method) {
     if (method == "fiji") {
-        spatlocsXY <- spatlocs[, c("sdimx", "sdimy")]
+        spatlocsXY <- spatlocs[, c("x_index", "y_index")]
         # These functions must be performed in positive y values
-        spatlocsXY$sdimy <- -1 * spatlocsXY$sdimy
+        spatlocsXY$y_index <- -1 * spatlocsXY$y_index
 
         spatlocsXY <- spin(spatlocsXY, GiottoUtils::degrees(
             transform_values$Theta
@@ -105,20 +105,20 @@
                 dy = transform_values$YFinalTransform
             )
 
-        spatlocs$sdimx <- spatlocsXY$sdimx
-        spatlocs$sdimy <- -1 * spatlocsXY$sdimy
+        spatlocs$x_index <- spatlocsXY$x_index
+        spatlocs$y_index <- -1 * spatlocsXY$y_index
 
         return(spatlocs)
     } else if (method == "rvision") {
-        spatLocsXY <- spatlocs[, c("sdimx", "sdimy")] %>%
+        spatLocsXY <- spatlocs[, c("x_index", "y_index")] %>%
             spin(GiottoUtils::degrees(acos(transform_values[1, 1]))) %>%
             spatShift(
                 dx = -transform_values[1, 3],
                 dy = -transform_values[2, 3]
             )
 
-        spatlocs$sdimx <- spatLocsXY[, 1]
-        spatlocs$sdimy <- spatLocsXY[, 2]
+        spatlocs$x_index <- spatLocsXY[, 1]
+        spatlocs$y_index <- spatLocsXY[, 2]
 
         return(spatlocs)
     } else {
@@ -211,10 +211,10 @@
         # combine list then find new image bound minmax
         image_corners_reg <- do.call(rbind, image_corners_reg)
         minmaxRegVals <- list(
-            "xmax_reg" = max(image_corners_reg$sdimx),
-            "xmin_reg" = min(image_corners_reg$sdimx),
-            "ymax_reg" = max(image_corners_reg$sdimy),
-            "ymin_reg" = min(image_corners_reg$sdimy)
+            "xmax_reg" = max(image_corners_reg$x_index),
+            "xmin_reg" = min(image_corners_reg$x_index),
+            "ymax_reg" = max(image_corners_reg$y_index),
+            "ymin_reg" = min(image_corners_reg$y_index)
         )
 
         # return the minmax values - already scaled to spatlocs
@@ -253,7 +253,7 @@
         lower_right,
         upper_right
     )
-    colnames(imageCorners) <- c("sdimx", "sdimy")
+    colnames(imageCorners) <- c("x_index", "y_index")
     imageCorners <- as.data.frame(imageCorners)
     return(imageCorners)
 }

@@ -1464,7 +1464,7 @@ setMethod("$<-", signature("VisiumHDReader"), function(x, name, value) {
     }
     
     # col renaming
-    lookup <- c(sdimx = "pxl_col_in_fullres", sdimy = "pxl_row_in_fullres")
+    lookup <- c(x_index = "pxl_col_in_fullres", y_index = "pxl_row_in_fullres")
     data <- dplyr::rename(data, dplyr::all_of(lookup))
     
     switch(output,
@@ -1474,7 +1474,7 @@ setMethod("$<-", signature("VisiumHDReader"), function(x, name, value) {
     )
     
     spat_df <- dplyr::collect(dplyr::select(data, 
-        c("cell_ID" = "barcode", "sdimx", "sdimy")
+        c("cell_ID" = "barcode", "x_index", "y_index")
     ))
     
     # output spatLocsObj
@@ -2151,13 +2151,13 @@ setMethod("$<-", signature("VisiumHDReader"), function(x, name, value) {
 }
 
 .visiumhd_px_extent <- function(tissue_positions_arrow, ext = TRUE) {
-    if (all(c("sdimx", "sdimy") %in% names(tissue_positions_arrow))) {
+    if (all(c("x_index", "y_index") %in% names(tissue_positions_arrow))) {
         result <- tissue_positions_arrow |>
             dplyr::summarize(
-                xmin = min(sdimx, na.rm = TRUE),
-                xmax = max(sdimx, na.rm = TRUE),
-                ymin = min(sdimy, na.rm = TRUE),
-                ymax = max(sdimy, na.rm = TRUE)
+                xmin = min(x_index, na.rm = TRUE),
+                xmax = max(x_index, na.rm = TRUE),
+                ymin = min(y_index, na.rm = TRUE),
+                ymax = max(y_index, na.rm = TRUE)
             ) |>
             dplyr::collect()
     } else {

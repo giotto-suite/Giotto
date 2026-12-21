@@ -1503,7 +1503,7 @@ createGiottoStereoSeqObject <- function(
     }
 
     # data.table vars
-    genes <- gene_idx <- x <- y <- sdimx <- sdimy <- cell_ID <- bin_ID <-
+    genes <- gene_idx <- x <- y <- cell_ID <- bin_ID <-
         count <- i.bin_ID <- NULL
 
     # package check

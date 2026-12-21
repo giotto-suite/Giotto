@@ -27,7 +27,7 @@ make_synth <- function(n_per_fov = 400L, seed = 1L) {
 
 build_g <- function(s, backend = NULL) {
     ex <- list(protein = list(raw = t(s$tg)), protein_neg = list(raw = t(s$iso)))
-    sl <- data.table::data.table(cell_ID = s$ids, sdimx = seq_along(s$ids), sdimy = s$fov * 100)
+    sl <- data.table::data.table(cell_ID = s$ids, x_index = seq_along(s$ids), y_index = s$fov * 100)
     args <- list(expression = ex, spatial_locs = sl, verbose = FALSE)
     if (!is.null(backend)) args$backend <- backend
     do.call(GiottoClass::createGiottoObject, args)

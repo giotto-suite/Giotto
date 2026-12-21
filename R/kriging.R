@@ -193,7 +193,7 @@ setMethod(
 
                     # create subset table with only relevant data
                     data <- annotatedlocs[,
-                        c("cell_ID", feat, "sdimx", "sdimy"),
+                        c("cell_ID", feat, "x_index", "y_index"),
                         with = FALSE
                     ]
                     data.table::setnames(data, old = feat, new = "count")
@@ -202,7 +202,7 @@ setMethod(
                     model <- gstat::gstat(
                         id = feat,
                         formula = count ~ 1,
-                        locations = ~ sdimx + sdimy,
+                        locations = ~ x_index + y_index,
                         data = data,
                         nmax = 7,
                         set = list(
@@ -221,7 +221,7 @@ setMethod(
                     terra::interpolate(
                         object = r,
                         model = model,
-                        xyNames = c("sdimx", "sdimy"),
+                        xyNames = c("x_index", "y_index"),
                         debug.level = 0,
                         index = 1L,
                         filename = filename,

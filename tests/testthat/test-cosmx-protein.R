@@ -495,8 +495,8 @@ test_that("micron = TRUE scales csv polygons and the cell centers", {
     sp <- getSpatialLocations(px, output = "data.table")
     su <- getSpatialLocations(um, output = "data.table")
     expect_identical(su$cell_ID, sp$cell_ID)
-    expect_equal(su$sdimx, sp$sdimx * 0.12028)
-    expect_equal(su$sdimy, sp$sdimy * 0.12028)
+    expect_equal(su$x_index, sp$x_index * 0.12028)
+    expect_equal(su$y_index, sp$y_index * 0.12028)
 })
 
 test_that("a split that matches one feature stays a matrix", {

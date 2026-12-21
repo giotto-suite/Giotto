@@ -464,6 +464,14 @@ cellProximityNetwork <- function(
 
 
 
+# Spatial location columns were sdimx / sdimy / sdimz before GiottoClass
+# 0.9.1; dimension names given in the old spelling still select them.
+.spatlocs_dim_names <- function(x) {
+    old <- c(sdimx = "x_index", sdimy = "y_index", sdimz = "z_index")
+    hit <- x %in% names(old)
+    x[hit] <- old[x[hit]]
+    x
+}
 
 
 #' @title cellProximityVisPlot internals
@@ -568,9 +576,11 @@ NULL
     if (is.null(sdimx) | is.null(sdimy)) {
         message("first and second dimenion need to be defined, default is
                 first 2\n")
-        sdimx <- "sdimx"
-        sdimy <- "sdimy"
+        sdimx <- "x_index"
+        sdimy <- "y_index"
     }
+    sdimx <- .spatlocs_dim_names(sdimx)
+    sdimy <- .spatlocs_dim_names(sdimy)
 
     pl <- ggplot2::ggplot()
     pl <- pl + ggplot2::theme_classic()
@@ -822,9 +832,11 @@ NULL
     if (is.null(sdimx) | is.null(sdimy)) {
         message("first and second dimenion need to be defined, default is
                 first 2")
-        sdimx <- "sdimx"
-        sdimy <- "sdimy"
+        sdimx <- "x_index"
+        sdimy <- "y_index"
     }
+    sdimx <- .spatlocs_dim_names(sdimx)
+    sdimy <- .spatlocs_dim_names(sdimy)
 
 
     # create 2D plotly plot
@@ -913,7 +925,7 @@ NULL
                 type = "scatter", mode = "markers",
                 # name = "selected cells",
                 data = cell_locations_metadata[cell_ID %in% cell_IDs_to_keep],
-                x = ~sdimx, y = ~sdimy,
+                x = ~x_index, y = ~y_index,
                 color = cell_locations_metadata[
                     cell_ID %in% cell_IDs_to_keep
                 ][[cell_color]],
@@ -925,7 +937,7 @@ NULL
                     type = "scatter", mode = "markers",
                     # name = "selected cells outside network",
                     data = cell_locations_metadata[cell_ID %in% other_cell_IDs],
-                    x = ~sdimx, y = ~sdimy,
+                    x = ~x_index, y = ~y_index,
                     color = cell_locations_metadata[
                         cell_ID %in% other_cell_IDs
                     ][[cell_color]],
@@ -938,7 +950,7 @@ NULL
                 type = "scatter", mode = "markers",
                 name = "unselected cells",
                 data = cell_locations_metadata[!cell_ID %in% cell_IDs_to_keep],
-                x = ~sdimx, y = ~sdimy,
+                x = ~x_index, y = ~y_index,
                 marker = list(
                     size = point_size_other,
                     color = "lightgray",
@@ -954,7 +966,7 @@ NULL
             type = "scatter", mode = "markers",
             name = "selected cells",
             data = cell_locations_metadata[cell_ID %in% cell_IDs_to_keep],
-            x = ~sdimx, y = ~sdimy,
+            x = ~x_index, y = ~y_index,
             marker = list(
                 size = point_size_select,
                 color = "lightblue",
@@ -965,7 +977,7 @@ NULL
             pl <- pl %>% plotly::add_trace(
                 type = "scatter", mode = "markers",
                 data = cell_locations_metadata[cell_ID %in% other_cell_IDs],
-                x = ~sdimx, y = ~sdimy,
+                x = ~x_index, y = ~y_index,
                 name = "selected cells outside network",
                 marker = list(
                     size = point_size_select * 0.7,
@@ -979,7 +991,7 @@ NULL
             type = "scatter", mode = "markers",
             name = "unselected cells",
             data = cell_locations_metadata[!cell_ID %in% cell_IDs_to_keep],
-            x = ~sdimx, y = ~sdimy,
+            x = ~x_index, y = ~y_index,
             marker = list(
                 size = point_size_other,
                 color = "lightgray",
@@ -1090,9 +1102,12 @@ NULL
     if (is.null(sdimx) | is.null(sdimy)) {
         message("first and second dimenion need to be defined, default is
                 first 2")
-        sdimx <- "sdimx"
-        sdimy <- "sdimy"
+        sdimx <- "x_index"
+        sdimy <- "y_index"
     }
+    sdimx <- .spatlocs_dim_names(sdimx)
+    sdimy <- .spatlocs_dim_names(sdimy)
+    sdimz <- .spatlocs_dim_names(sdimz)
 
 
 
@@ -1131,7 +1146,7 @@ NULL
                     data = cell_locations_metadata[
                         cell_ID %in% cell_IDs_to_keep
                     ],
-                    x = ~sdimx, y = ~sdimy, z = ~sdimz,
+                    x = ~x_index, y = ~y_index, z = ~z_index,
                     color = cell_locations_metadata[
                         cell_ID %in% cell_IDs_to_keep
                     ][[cell_color]],
@@ -1144,7 +1159,7 @@ NULL
                     data = cell_locations_metadata[
                         !cell_ID %in% cell_IDs_to_keep
                     ],
-                    x = ~sdimx, y = ~sdimy, z = ~sdimz,
+                    x = ~x_index, y = ~y_index, z = ~z_index,
                     marker = list(
                         size = point_size_other,
                         color = "lightgray",
@@ -1157,7 +1172,7 @@ NULL
                     type = "scatter3d", mode = "markers",
                     # name = "selected cells outside network",
                     data = cell_locations_metadata[cell_ID %in% other_cell_IDs],
-                    x = ~sdimx, y = ~sdimy, z = ~sdimz,
+                    x = ~x_index, y = ~y_index, z = ~z_index,
                     color = cell_locations_metadata[
                         cell_ID %in% other_cell_IDs
                     ][[cell_color]],
@@ -1175,7 +1190,7 @@ NULL
                 type = "scatter3d", mode = "markers",
                 name = "selected cells",
                 data = cell_locations_metadata[cell_ID %in% cell_IDs_to_keep],
-                x = ~sdimx, y = ~sdimy, z = ~sdimz,
+                x = ~x_index, y = ~y_index, z = ~z_index,
                 marker = list(
                     size = point_size_select,
                     color = "lightblue",
@@ -1186,7 +1201,7 @@ NULL
                 type = "scatter3d", mode = "markers",
                 name = "unselected cells",
                 data = cell_locations_metadata[!cell_ID %in% cell_IDs_to_keep],
-                x = ~sdimx, y = ~sdimy, z = ~sdimz,
+                x = ~x_index, y = ~y_index, z = ~z_index,
                 marker = list(
                     size = point_size_other,
                     color = "lightgray",
@@ -1198,7 +1213,7 @@ NULL
             pl <- pl %>% plotly::add_trace(
                 type = "scatter3d", mode = "markers",
                 data = cell_locations_metadata[cell_ID %in% other_cell_IDs],
-                x = ~sdimx, y = ~sdimy, z = ~sdimz,
+                x = ~x_index, y = ~y_index, z = ~z_index,
                 name = "selected cells outside network",
                 marker = list(
                     size = point_size_select * 0.7,
@@ -1254,9 +1269,9 @@ NULL
 #' @param gobject giotto object
 #' @param interaction_name cell-cell interaction name
 #' @param cluster_column cluster column with cell clusters
-#' @param sdimx x-axis dimension name (default = 'sdimx')
-#' @param sdimy y-axis dimension name (default = 'sdimy')
-#' @param sdimz z-axis dimension name (default = 'sdimz')
+#' @param sdimx x-axis dimension name (default = 'x_index')
+#' @param sdimy y-axis dimension name (default = 'y_index')
+#' @param sdimz z-axis dimension name (default = 'z_index')
 #' @param cell_color color for cells (see details)
 #' @param cell_color_code named vector with colors
 #' @param color_as_factor convert color column to factor
@@ -1293,7 +1308,7 @@ NULL
 #'
 #' cellProximityVisPlot(
 #'     gobject = g, interaction_name = x,
-#'     cluster_column = "leiden_clus", sdimx = "sdimx", sdimy = "sdimy"
+#'     cluster_column = "leiden_clus", sdimx = "x_index", sdimy = "y_index"
 #' )
 #' @export
 cellProximityVisPlot <- function(
@@ -1339,9 +1354,9 @@ cellProximityVisPlot <- function(
         if (is.null(sdimx) | is.null(sdimy)) {
             warning("plot_method = ggplot, but spatial dimensions for sdimx
             and sdimy for 2D plotting are not given. \n
-            It will default to the 'sdimx' and 'sdimy'")
-            sdimx <- "sdimx"
-            sdimy <- "sdimy"
+            It will default to the 'x_index' and 'y_index'")
+            sdimx <- "x_index"
+            sdimy <- "y_index"
         }
 
         if (length(c(sdimx, sdimy, sdimz)) == 3) {
@@ -3353,8 +3368,8 @@ plotRecovery <- function(
 #' @param spat_loc_name spatial locations to use
 #' @param interaction_name cell-cell interaction name
 #' @param cluster_column cluster column with cell clusters
-#' @param sdimx x-axis dimension name (default = 'sdimx')
-#' @param sdimy y-axis dimension name (default = 'sdimy')
+#' @param sdimx x-axis dimension name (default = 'x_index')
+#' @param sdimy y-axis dimension name (default = 'y_index')
 #' @param show_other_cells decide if show cells not in network
 #' @param show_network show spatial network of selected cells
 #' @param show_other_network show spatial network of not selected cells
@@ -3389,8 +3404,8 @@ cellProximitySpatPlot2D <- function(
         spat_loc_name = NULL,
         interaction_name = NULL,
         cluster_column = NULL,
-        sdimx = "sdimx",
-        sdimy = "sdimy",
+        sdimx = "x_index",
+        sdimy = "y_index",
         cell_color = NULL,
         cell_color_code = NULL,
         color_as_factor = TRUE,
@@ -3500,9 +3515,11 @@ cellProximitySpatPlot2D <- function(
     if (is.null(sdimx) | is.null(sdimy)) {
         message("first and second dimension need to be defined, default is
                 first 2")
-        sdimx <- "sdimx"
-        sdimy <- "sdimy"
+        sdimx <- "x_index"
+        sdimy <- "y_index"
     }
+    sdimx <- .spatlocs_dim_names(sdimx)
+    sdimy <- .spatlocs_dim_names(sdimy)
 
     pl <- ggplot2::ggplot()
     pl <- pl + ggplot2::theme_classic()
@@ -3706,9 +3723,9 @@ cellProximitySpatPlot <- function(gobject, ...) {
 #' @inheritParams plot_params
 #' @param interaction_name cell-cell interaction name
 #' @param cluster_column cluster column with cell clusters
-#' @param sdimx x-axis dimension name (default = 'sdimx')
-#' @param sdimy y-axis dimension name (default = 'sdimy')
-#' @param sdimz z-axis dimension name (default = 'sdimz')
+#' @param sdimx x-axis dimension name (default = 'x_index')
+#' @param sdimy y-axis dimension name (default = 'y_index')
+#' @param sdimz z-axis dimension name (default = 'z_index')
 #' @param show_other_cells decide if show cells not in network
 #' @param show_network show spatial network of selected cells
 #' @param show_other_network show spatial network of not selected cells
@@ -3732,9 +3749,9 @@ cellProximitySpatPlot3D <- function(
         gobject,
         interaction_name = NULL,
         cluster_column = NULL,
-        sdimx = "sdimx",
-        sdimy = "sdimy",
-        sdimz = "sdimz",
+        sdimx = "x_index",
+        sdimy = "y_index",
+        sdimz = "z_index",
         cell_color = NULL,
         cell_color_code = NULL,
         color_as_factor = TRUE,

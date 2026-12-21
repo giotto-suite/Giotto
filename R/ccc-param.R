@@ -253,7 +253,7 @@ setMethod("analyzeData",
     sl <- getSpatialLocations(gobject,
         spat_unit = spat_unit, output = "data.table", copy_obj = TRUE
     )
-    coords <- as.matrix(sl[, c("sdimx", "sdimy")])
+    coords <- as.matrix(sl[, c("x_index", "y_index")])
     rownames(coords) <- sl[["cell_ID"]]
     if (anyNA(match(ids, rownames(coords)))) {
         .gstop("some expression cells have no spatial location")

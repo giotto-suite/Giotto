@@ -385,7 +385,7 @@ runNeighborhoodPCA <- function(
     )
     sl <- getSpatialLocations(gobject, spat_unit = spat_unit,
         name = spat_loc_name, output = "data.table")
-    locs <- as.matrix(sl[, c("sdimx", "sdimy")])
+    locs <- as.matrix(sl[, c("x_index", "y_index")])
     rownames(locs) <- sl$cell_ID
 
     have <- objManifest(gobject, slots = "spatial_network",

@@ -163,7 +163,7 @@ test_that("size 2 motifs agree with the pairwise proximity counts", {
     set.seed(seed)
     locs <- data.table::data.table(
         cell_ID = sprintf("c%03d", seq_len(n)),
-        sdimx = runif(n, 0, 100), sdimy = runif(n, 0, 100)
+        x_index = runif(n, 0, 100), y_index = runif(n, 0, 100)
     )
     m <- matrix(rpois(n * 5L, 3), nrow = 5L,
         dimnames = list(paste0("g", 1:5), locs$cell_ID)

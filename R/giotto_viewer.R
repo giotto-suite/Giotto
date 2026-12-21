@@ -220,13 +220,13 @@ exportGiottoViewer <- function(
     if (verbose == TRUE) message("write physical centroid locations")
 
     # data.table variables
-    sdimx <- sdimy <- NULL
+    x_index <- y_index <- NULL
     spatial_location <- getSpatialLocations(
         gobject = gobject,
         spat_unit = spat_unit,
         name = spat_loc_name
     )
-    spatial_location <- spatial_location[, .(sdimx, sdimy)]
+    spatial_location <- spatial_location[, .(x_index, y_index)]
     write.table(spatial_location,
         file = paste0(output_directory, "/", "centroid_locations.txt"),
         quote = FALSE, row.names = FALSE, col.names = FALSE, sep = " "

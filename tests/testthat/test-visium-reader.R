@@ -43,8 +43,8 @@ test_that("both position layouts give the same spots", {
         output = "data.table")
     expect_equal(sl_csv, sl_list)
     expect_identical(sl_csv$cell_ID, .fx$grid$barcode)
-    expect_equal(sl_csv$sdimx, .fx$grid$pxl_col_in_fullres)
-    expect_equal(sl_csv$sdimy, -.fx$grid$pxl_row_in_fullres)
+    expect_equal(sl_csv$x_index, .fx$grid$pxl_col_in_fullres)
+    expect_equal(sl_csv$y_index, -.fx$grid$pxl_row_in_fullres)
 })
 
 test_that("create_gobject builds spots, metadata, image and polygons", {

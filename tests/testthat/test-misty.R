@@ -39,8 +39,8 @@ withr::defer(for (p in rev(setdiff(search(), .misty_search))) {
             prot = list(normalized = m),
             rna = list(normalized = rna))),
         expression_feat = c("prot", "rna"),
-        spatial_locs = data.table::data.table(sdimx = xy[, 1L],
-            sdimy = xy[, 2L], cell_ID = ids),
+        spatial_locs = data.table::data.table(x_index = xy[, 1L],
+            y_index = xy[, 2L], cell_ID = ids),
         verbose = FALSE)
     addCellMetadata(g, spat_unit = "cell", feat_type = "prot",
         new_metadata = data.table::data.table(cell_ID = ids, label = lab),
@@ -210,9 +210,9 @@ test_that("cells are matched to positions by ID and views are honoured", {
 
     sl_dt <- getSpatialLocations(g, output = "data.table")
     g <- addCellMetadata(g, feat_type = "prot", new_metadata = data.table::data.table(
-        cell_ID = sl_dt$cell_ID, left = sl_dt$sdimx < 150), by_column = TRUE,
+        cell_ID = sl_dt$cell_ID, left = sl_dt$x_index < 150), by_column = TRUE,
         column_cell_ID = "cell_ID")
-    keep <- sl_dt$cell_ID[sl_dt$sdimx < 150]
+    keep <- sl_dt$cell_ID[sl_dt$x_index < 150]
     gv <- subset(g, left, view = "left")
     sub <- subsetGiotto(g, cell_ids = keep, verbose = FALSE)
     expect_equal(do.call(runMisty, c(list(gv, view = "left"), args)),
@@ -309,7 +309,7 @@ test_that("sample_fraction keeps the default forest and accepts a smaller share"
     sl <- getSpatialLocations(g, output = "data.table")
     addCellMetadata(g, feat_type = "prot", new_metadata = data.table::data.table(
         cell_ID = sl$cell_ID,
-        fov = 1L + (sl$sdimx > side / 2) + 2L * (sl$sdimy > side / 2)),
+        fov = 1L + (sl$x_index > side / 2) + 2L * (sl$y_index > side / 2)),
         by_column = TRUE, column_cell_ID = "cell_ID")
 }
 

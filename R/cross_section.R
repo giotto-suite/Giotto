@@ -825,9 +825,9 @@ crossSectionFeatPlot <- function(gobject = NULL,
         verbose = FALSE
     )
 
-    sl[]$sdimx <- cell_subset_projection_coords[, 1]
-    sl[]$sdimy <- cell_subset_projection_coords[, 2]
-    sl[]$sdimz <- rep(0, dim(cell_subset_projection_coords)[1])
+    sl[]$x_index <- cell_subset_projection_coords[, 1]
+    sl[]$y_index <- cell_subset_projection_coords[, 2]
+    sl[]$z_index <- rep(0, dim(cell_subset_projection_coords)[1])
 
     temp_gobject <- setGiotto(temp_gobject, sl, verbose = FALSE)
 
@@ -912,9 +912,9 @@ crossSectionPlot <- function(
         verbose = FALSE
     )
 
-    sl[]$sdimx <- cell_subset_projection_coords[, 1]
-    sl[]$sdimy <- cell_subset_projection_coords[, 2]
-    sl[]$sdimz <- rep(0, dim(cell_subset_projection_coords)[1])
+    sl[]$x_index <- cell_subset_projection_coords[, 1]
+    sl[]$y_index <- cell_subset_projection_coords[, 2]
+    sl[]$z_index <- rep(0, dim(cell_subset_projection_coords)[1])
 
     temp_gobject <- setGiotto(temp_gobject, sl, verbose = FALSE)
 
@@ -1086,9 +1086,9 @@ crossSectionPlot3D <- function(
 #' @param mesh_grid_color color for the meshgrid lines
 #' @param mesh_grid_width width for the meshgrid lines
 #' @param mesh_grid_style style for the meshgrid lines
-#' @param sdimx x-axis dimension name (default = 'sdimx')
-#' @param sdimy y-axis dimension name (default = 'sdimy')
-#' @param sdimz z-axis dimension name (default = 'sdimy')
+#' @param sdimx x-axis dimension name (default = 'x_index')
+#' @param sdimy y-axis dimension name (default = 'y_index')
+#' @param sdimz z-axis dimension name (default = 'z_index')
 #' @param show_other_cells display not selected cells
 #' @param axis_scale axis_scale
 #' @param custom_ratio custom_ratio
@@ -1109,13 +1109,16 @@ insertCrossSectionSpatPlot3D <- function(
         mesh_grid_color = "#1f77b4",
         mesh_grid_width = 3,
         mesh_grid_style = "dot",
-        sdimx = "sdimx", sdimy = "sdimy", sdimz = "sdimz",
+        sdimx = "x_index", sdimy = "y_index", sdimz = "z_index",
         show_other_cells = FALSE,
         axis_scale = c("cube", "real", "custom"),
         custom_ratio = NULL,
         default_save_name = "spat3D_with_cross_section",
         ...) {
     package_check("plotly", repository = "CRAN:plotly")
+    sdimx <- .spatlocs_dim_names(sdimx)
+    sdimy <- .spatlocs_dim_names(sdimy)
+    sdimz <- .spatlocs_dim_names(sdimz)
 
     spat_unit <- set_default_spat_unit(
         gobject = gobject, spat_unit = spat_unit
@@ -1215,9 +1218,9 @@ insertCrossSectionSpatPlot3D <- function(
 #' @param mesh_grid_color color for the meshgrid lines
 #' @param mesh_grid_width width for the meshgrid lines
 #' @param mesh_grid_style style for the meshgrid lines
-#' @param sdimx x-axis dimension name (default = 'sdimx')
-#' @param sdimy y-axis dimension name (default = 'sdimy')
-#' @param sdimz z-axis dimension name (default = 'sdimy')
+#' @param sdimx x-axis dimension name (default = 'x_index')
+#' @param sdimy y-axis dimension name (default = 'y_index')
+#' @param sdimz z-axis dimension name (default = 'z_index')
 #' @param show_other_cells display not selected cells
 #' @param axis_scale axis_scale
 #' @param custom_ratio custom_ratio
@@ -1243,7 +1246,7 @@ insertCrossSectionFeatPlot3D <- function(gobject,
     mesh_grid_color = "#1f77b4",
     mesh_grid_width = 3,
     mesh_grid_style = "dot",
-    sdimx = "sdimx", sdimy = "sdimy", sdimz = "sdimz",
+    sdimx = "x_index", sdimy = "y_index", sdimz = "z_index",
     show_other_cells = FALSE,
     axis_scale = c("cube", "real", "custom"),
     custom_ratio = NULL,
@@ -1252,6 +1255,9 @@ insertCrossSectionFeatPlot3D <- function(gobject,
     default_save_name = "spatGenePlot3D_with_cross_section",
     ...) {
     package_check("plotly", repository = "CRAN:plotly")
+    sdimx <- .spatlocs_dim_names(sdimx)
+    sdimy <- .spatlocs_dim_names(sdimy)
+    sdimz <- .spatlocs_dim_names(sdimz)
 
     spat_unit <- set_default_spat_unit(
         gobject = gobject, spat_unit = spat_unit

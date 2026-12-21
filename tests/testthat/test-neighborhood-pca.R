@@ -4,7 +4,7 @@ options(giotto.has_conda = FALSE, giotto.use_conda = FALSE,
 set.seed(1)
 n <- 60
 locs <- matrix(runif(2 * n), ncol = 2,
-    dimnames = list(paste0("c", seq_len(n)), c("sdimx", "sdimy")))
+    dimnames = list(paste0("c", seq_len(n)), c("x_index", "y_index")))
 x <- matrix(rpois(10 * n, 3), nrow = 10,
     dimnames = list(paste0("f", 1:10), rownames(locs)))
 # kNN spatial networks as runNeighborhoodPCA() uses them
@@ -92,7 +92,7 @@ test_that("runNeighborhoodPCA uses the given, then the default network", {
 
 test_that("runNeighborhoodPCA creates a kNN network only when none exists", {
     g <- createGiottoObject(expression = x, spatial_locs = data.table::data.table(
-        cell_ID = rownames(locs), sdimx = locs[, 1], sdimy = locs[, 2]),
+        cell_ID = rownames(locs), x_index = locs[, 1], y_index = locs[, 2]),
         verbose = FALSE)
     expect_error(runNeighborhoodPCA(g, expression_values = "raw",
         create_network = FALSE, npcs = 3, verbose = FALSE),

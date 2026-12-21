@@ -26,7 +26,7 @@ test_that("cccParam is virtual and lrmapCccParam is its concrete subclass", {
     g <- createGiottoObject(
         expression = sim$counts,
         spatial_locs = data.frame(
-            sdimx = sim$coords[, 1], sdimy = sim$coords[, 2], cell_ID = ids
+            x_index = sim$coords[, 1], y_index = sim$coords[, 2], cell_ID = ids
         ),
         verbose = FALSE
     )

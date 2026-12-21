@@ -233,7 +233,7 @@ plotICFExposure <- function(gobject, icfObject, receiver, sender, feats,
     cell_type <- as.character(meta[[cluster]][match(ids, meta$cell_ID)])
     sl <- getSpatialLocations(gobject, spat_unit = spat_unit,
         output = "data.table", copy_obj = TRUE)
-    coords <- as.matrix(sl[match(ids, sl$cell_ID), c("sdimx", "sdimy")])
+    coords <- as.matrix(sl[match(ids, sl$cell_ID), c("x_index", "y_index")])
     # library size over all features, as in the fit
     if ("total_expr" %in% names(meta)) {
         lib <- meta$total_expr[match(ids, meta$cell_ID)]

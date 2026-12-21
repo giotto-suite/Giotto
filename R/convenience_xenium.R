@@ -1291,13 +1291,13 @@ importXenium <- function(xenium_dir = NULL, qv_threshold = 20, backend = NULL) {
             dplyr::select(dplyr::all_of(cols)) %>%
             data.table::as.data.table()
     )
-    data.table::setnames(sl, cols, c("cell_ID", "sdimx", "sdimy"))
+    data.table::setnames(sl, cols, c("cell_ID", "x_index", "y_index"))
 
     # same convention as the transcript and polygon loaders, which both
     # default to flip_vertical = TRUE. Without this the fallback would place
     # cells mirrored against every other Xenium modality.
-    sdimy <- NULL # NSE var
-    if (flip_vertical) sl[, sdimy := -sdimy]
+    y_index <- NULL # NSE var
+    if (flip_vertical) sl[, y_index := -y_index]
 
     createSpatLocsObj(
         coordinates = sl,

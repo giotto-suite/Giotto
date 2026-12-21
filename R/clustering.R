@@ -4409,14 +4409,14 @@ setGeneric(
     
     dummy_sl_x <- data.table::data.table(
         cell_ID = colnames(xdata[[1]][]),
-        sdimx = 0, sdimy = 0
+        x_index = 0, y_index = 0
     ) |>
         createSpatLocsObj(
             name = "raw", spat_unit = "cell", verbose = FALSE
         )
     dummy_sl_y <- data.table::data.table(
         cell_ID = colnames(ydata[[1]][]),
-        sdimx = 0, sdimy = 0
+        x_index = 0, y_index = 0
     ) |>
         createSpatLocsObj(
             name = "raw", spat_unit = "cell", verbose = FALSE
