@@ -32,13 +32,13 @@ test_that("transform is given once or per covariate", {
 test_that("covariates can be a matrix keyed by cell ID", {
     g <- .pdcc_g()
     sl <- getSpatialLocations(g, output = "data.table")
-    xy <- as.matrix(sl[, c("sdimx", "sdimy")])
+    xy <- as.matrix(sl[, c("x_index", "y_index")])
     rownames(xy) <- sl$cell_ID
     p <- plotDimCovariateCor(g, covariates = xy, transform = "none",
         dimensions_to_use = 1:5, show_plot = FALSE, return_plot = TRUE,
         save_plot = FALSE)
     expect_setequal(unique(as.character(p$data$covariate)),
-        c("sdimx", "sdimy"))
+        c("x_index", "y_index"))
 })
 
 test_that("unusable inputs stop with a message", {
@@ -66,14 +66,14 @@ test_that("dimensions_to_use takes indices and drops those not stored", {
 test_that("a covariate matrix is not log-transformed by default", {
     g <- .pdcc_g()
     sl <- getSpatialLocations(g, output = "data.table")
-    xy <- as.matrix(sl[, c("sdimx", "sdimy")])
+    xy <- as.matrix(sl[, c("x_index", "y_index")])
     rownames(xy) <- sl$cell_ID
     p <- plotDimCovariateCor(g, covariates = xy, dimensions_to_use = 1:5,
         show_plot = FALSE, return_plot = TRUE, save_plot = FALSE)
     pcs <- getDimReduction(g, reduction_method = "pca", output = "matrix")
-    expect_equal(p$data[p$data$covariate == "sdimx", ]$abs_cor,
+    expect_equal(p$data[p$data$covariate == "x_index", ]$abs_cor,
         abs(as.numeric(stats::cor(pcs[, 1:5],
-            xy[rownames(pcs), "sdimx"]))))
+            xy[rownames(pcs), "x_index"]))))
 })
 
 test_that("a view correlates only the cells it keeps", {

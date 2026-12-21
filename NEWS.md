@@ -1,3 +1,13 @@
+# Giotto 4.3.12 (in development)
+
+Requires GiottoClass 0.9.1.
+
+## breaking changes
+- Spatial location columns are `x_index` / `y_index` / `z_index` (were
+  `sdimx` / `sdimy` / `sdimz`) in the locations readers create and in the
+  tables functions return; `sdimx =` / `sdimy =` / `sdimz =` plotting
+  arguments default to the new names and still accept the old ones.
+
 # Giotto 4.3.11 (in development)
 
 Requires GiottoClass 0.8.19 (`spatIDs(samples =)` and `gmultiMapping(mg, which, handle)` on a giottoMulti).

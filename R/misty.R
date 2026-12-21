@@ -444,8 +444,8 @@ runMisty <- function(gobject,
             paste(utils::head(cells[is.na(i)], 3L), collapse = ", ")),
             call. = FALSE)
     }
-    pos <- cbind(sl$sdimx[i], sl$sdimy[i]) * coord_scale
-    dimnames(pos) <- list(cells, c("sdimx", "sdimy"))
+    pos <- cbind(sl$x_index[i], sl$y_index[i]) * coord_scale
+    dimnames(pos) <- list(cells, c("x_index", "y_index"))
     pos
 }
 

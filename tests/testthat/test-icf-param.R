@@ -23,7 +23,7 @@ test_that("icfParam is virtual and edgeIcfParam is its concrete subclass", {
     g <- createGiottoObject(
         expression = sim$counts,
         spatial_locs = data.frame(
-            sdimx = sim$coords[, 1], sdimy = sim$coords[, 2], cell_ID = ids
+            x_index = sim$coords[, 1], y_index = sim$coords[, 2], cell_ID = ids
         ),
         verbose = FALSE
     )
@@ -149,7 +149,7 @@ test_that("touching edges are the same from in-memory and GiottoDisk polygons", 
     g <- createGiottoObject(
         expression = Matrix::Matrix(1, 2, 5, sparse = TRUE,
             dimnames = list(c("a", "b"), paste0("c", 1:5))),
-        spatial_locs = data.frame(sdimx = c(10, 20, 30, 40, 90), sdimy = 0,
+        spatial_locs = data.frame(x_index = c(10, 20, 30, 40, 90), y_index = 0,
             cell_ID = paste0("c", 1:5)),
         verbose = FALSE
     )
@@ -250,7 +250,7 @@ test_that("region_column gives region effects, $ICFregion and plotICFRegion()", 
     g <- createGiottoObject(
         expression = sim$counts,
         spatial_locs = data.frame(
-            sdimx = sim$coords[, 1], sdimy = sim$coords[, 2], cell_ID = ids
+            x_index = sim$coords[, 1], y_index = sim$coords[, 2], cell_ID = ids
         ),
         verbose = FALSE
     )

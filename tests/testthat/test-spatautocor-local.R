@@ -159,7 +159,7 @@ test_that("localAutoCorClusters() labels cells as spdep's quadrants and hot spot
     skip_if_not_installed("spdep")
     d <- .lm_grid()
     cells <- colnames(d$x)
-    locs <- data.frame(sdimx = rep(1:6, 6), sdimy = rep(1:6, each = 6),
+    locs <- data.frame(x_index = rep(1:6, 6), y_index = rep(1:6, each = 6),
         cell_ID = cells)
     g <- suppressWarnings(createGiottoObject(
         expression = list(normalized = d$x), spatial_locs = locs,

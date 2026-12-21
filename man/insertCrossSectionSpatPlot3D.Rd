@@ -15,9 +15,9 @@ insertCrossSectionSpatPlot3D(
   mesh_grid_color = "#1f77b4",
   mesh_grid_width = 3,
   mesh_grid_style = "dot",
-  sdimx = "sdimx",
-  sdimy = "sdimy",
-  sdimz = "sdimz",
+  sdimx = "x_index",
+  sdimy = "y_index",
+  sdimz = "z_index",
   show_other_cells = FALSE,
   axis_scale = c("cube", "real", "custom"),
   custom_ratio = NULL,
@@ -47,11 +47,11 @@ default = NULL.}
 
 \item{mesh_grid_style}{style for the meshgrid lines}
 
-\item{sdimx}{x-axis dimension name (default = 'sdimx')}
+\item{sdimx}{x-axis dimension name (default = 'x_index')}
 
-\item{sdimy}{y-axis dimension name (default = 'sdimy')}
+\item{sdimy}{y-axis dimension name (default = 'y_index')}
 
-\item{sdimz}{z-axis dimension name (default = 'sdimy')}
+\item{sdimz}{z-axis dimension name (default = 'z_index')}
 
 \item{show_other_cells}{display not selected cells}
 

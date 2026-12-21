@@ -93,7 +93,7 @@ setMethod(
         verbose = NULL) {
             output <- match.arg(output, c("spatLocsObj", "data.table"))
             x <- .visium_tissue_positions(path = path, barcodes = barcodes)
-            sl <- x[, c("cell_ID", "sdimx", "sdimy")]
+            sl <- x[, c("cell_ID", "x_index", "y_index")]
             if (output == "data.table") return(sl)
             createSpatLocsObj(sl,
                 name = "raw", spat_unit = "cell", provenance = "cell",
@@ -455,8 +455,8 @@ importVisium <- function(visium_dir = NULL,
 ## spot positions ####
 
 # spot table with `cell_ID`, `in_tissue`, `array_row`, `array_col` and the
-# fullres pixel locations as `sdimx` / `sdimy` (y flipped). Columns are taken
-# by position, so both the Space Ranger 1 headerless list and the
+# fullres pixel locations as `x_index` / `y_index` (y flipped). Columns are
+# taken by position, so both the Space Ranger 1 headerless list and the
 # Space Ranger >= 2 csv read the same. `barcodes` orders the rows to match.
 .visium_tissue_positions <- function(path, barcodes = NULL) {
     # NSE vars
@@ -468,7 +468,7 @@ importVisium <- function(visium_dir = NULL,
         "cell_ID", "in_tissue", "array_row", "array_col", "pxl_row", "pxl_col"
     )
     if (!is.null(barcodes)) x <- x[match(barcodes, cell_ID)]
-    x[, `:=`(sdimx = pxl_col, sdimy = -pxl_row)]
+    x[, `:=`(x_index = pxl_col, y_index = -pxl_row)]
     x[]
 }
 

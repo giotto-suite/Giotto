@@ -4,8 +4,8 @@
     cells <- paste0("c", seq_len(n))
     m <- Matrix::Matrix(matrix(stats::rpois(15 * n, 3), 15, n,
         dimnames = list(paste0("g", 1:15), cells)), sparse = TRUE)
-    locs <- data.frame(sdimx = stats::runif(n, 0, 100),
-        sdimy = stats::runif(n, 0, 100), cell_ID = cells)
+    locs <- data.frame(x_index = stats::runif(n, 0, 100),
+        y_index = stats::runif(n, 0, 100), cell_ID = cells)
     g <- createGiottoObject(expression = m, spatial_locs = locs,
         backend = backend, verbose = FALSE)
     g <- normalizeGiotto(g, scale_feats = FALSE, scale_cells = FALSE,

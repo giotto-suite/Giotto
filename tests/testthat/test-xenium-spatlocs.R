@@ -23,9 +23,9 @@ test_that("centroids become spatial locations", {
 
     expect_s4_class(sl, "spatLocsObj")
     dt <- sl[]
-    expect_setequal(colnames(dt), c("cell_ID", "sdimx", "sdimy"))
+    expect_setequal(colnames(dt), c("cell_ID", "x_index", "y_index"))
     expect_setequal(dt$cell_ID, c("a", "b", "c"))
-    expect_equal(dt[cell_ID == "a"]$sdimx, 1.5)
+    expect_equal(dt[cell_ID == "a"]$x_index, 1.5)
 })
 
 test_that("y is flipped, matching the transcript and polygon loaders", {
@@ -38,11 +38,11 @@ test_that("y is flipped, matching the transcript and polygon loaders", {
     # otherwise cells land mirrored against every other Xenium modality
     expect_true(formals(Giotto:::.xenium_spatlocs)$flip_vertical)
     flipped <- Giotto:::.xenium_spatlocs(p, verbose = FALSE)[]
-    expect_equal(flipped[cell_ID == "a"]$sdimy, -10)
+    expect_equal(flipped[cell_ID == "a"]$y_index, -10)
 
     unflipped <- Giotto:::.xenium_spatlocs(p, flip_vertical = FALSE,
         verbose = FALSE)[]
-    expect_equal(unflipped[cell_ID == "a"]$sdimy, 10)
+    expect_equal(unflipped[cell_ID == "a"]$y_index, 10)
 })
 
 test_that("an absent cell metadata path yields NULL rather than an error", {

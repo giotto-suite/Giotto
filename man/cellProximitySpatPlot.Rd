@@ -15,8 +15,8 @@ cellProximitySpatPlot(gobject, ...)
     \item{\code{spat_loc_name}}{spatial locations to use}
     \item{\code{interaction_name}}{cell-cell interaction name}
     \item{\code{cluster_column}}{cluster column with cell clusters}
-    \item{\code{sdimx}}{x-axis dimension name (default = 'sdimx')}
-    \item{\code{sdimy}}{y-axis dimension name (default = 'sdimy')}
+    \item{\code{sdimx}}{x-axis dimension name (default = 'x_index')}
+    \item{\code{sdimy}}{y-axis dimension name (default = 'y_index')}
     \item{\code{show_other_cells}}{decide if show cells not in network}
     \item{\code{show_network}}{show spatial network of selected cells}
     \item{\code{show_other_network}}{show spatial network of not selected cells}

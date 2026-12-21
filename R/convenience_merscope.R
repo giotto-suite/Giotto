@@ -1018,19 +1018,19 @@ importMerscope <- function(merscope_dir = NULL,
     }
     checkmate::assert_file_exists(path)
     vmsg("Loading cell centers from cell metadata...", .v = verbose)
-    sdimy <- NULL # NSE var
+    y_index <- NULL # NSE var
 
     dt <- .merscope_read_cellmeta(path, cores = cores)
     if (!is.null(FOVs) && "fov" %in% names(dt)) {
         dt <- dt[dt[["fov"]] %in% as.integer(FOVs)]
     }
     sl <- data.table::data.table(
-        sdimx = dt[["center_x"]],
-        sdimy = dt[["center_y"]],
+        x_index = dt[["center_x"]],
+        y_index = dt[["center_y"]],
         cell_ID = dt[["cell_ID"]]
     )
     if (isTRUE(flip_vertical)) {
-        sl[, sdimy := -sdimy]
+        sl[, y_index := -y_index]
     }
     createSpatLocsObj(
         coordinates = sl,

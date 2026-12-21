@@ -66,20 +66,20 @@ plotInteractivePolygons <- function(
                 ),
                 shiny::sliderInput("xrange",
                     label = "x coordinates",
-                    min = min(x[["layers"]][[1]]$data$sdimx),
-                    max = max(x[["layers"]][[1]]$data$sdimx),
+                    min = min(x[["layers"]][[1]]$data$x_index),
+                    max = max(x[["layers"]][[1]]$data$x_index),
                     value = c(
-                        min(x[["layers"]][[1]]$data$sdimx),
-                        max(x[["layers"]][[1]]$data$sdimx)
+                        min(x[["layers"]][[1]]$data$x_index),
+                        max(x[["layers"]][[1]]$data$x_index)
                     )
                 ),
                 shiny::sliderInput("yrange",
                     label = "y coordinates",
-                    min = min(x[["layers"]][[1]]$data$sdimy),
-                    max = max(x[["layers"]][[1]]$data$sdimy),
+                    min = min(x[["layers"]][[1]]$data$y_index),
+                    max = max(x[["layers"]][[1]]$data$y_index),
                     value = c(
-                        min(x[["layers"]][[1]]$data$sdimy),
-                        max(x[["layers"]][[1]]$data$sdimy)
+                        min(x[["layers"]][[1]]$data$y_index),
+                        max(x[["layers"]][[1]]$data$y_index)
                     )
                 ),
                 shiny::plotOutput("plot", click = "plot_click")
@@ -207,7 +207,7 @@ getCellsFromPolygon <- function(
 
     ## convert cell spatial locations to spatVector
     cells_spatVector <- terra::vect(
-        as.matrix(spatial_locs[, c("sdimx", "sdimy")]),
+        as.matrix(spatial_locs[, c("x_index", "y_index")]),
         type = "points",
         atts = spatial_locs
     )
@@ -657,7 +657,7 @@ plotInteractive3D <- function(
     )
 
     # NSE vars
-    sdimx <- sdimy <- sdimz <- cell_ID <- NULL
+    x_index <- y_index <- z_index <- cell_ID <- NULL
 
     cell_metadata_table <- pDataDT(gobject,
         spat_unit = spat_unit,
@@ -670,9 +670,9 @@ plotInteractive3D <- function(
 
     data <- merge(cell_metadata_table, spatial_coordinates)
     extent <- c(
-        xmin = min(data$sdimx), xmax = max(data$sdimx),
-        ymin = min(data$sdimy), ymax = max(data$sdimy),
-        zmin = min(data$sdimz), zmax = max(data$sdimz)
+        xmin = min(data$x_index), xmax = max(data$x_index),
+        ymin = min(data$y_index), ymax = max(data$y_index),
+        zmin = min(data$z_index), zmax = max(data$z_index)
     )
     sorted_colors <- mixedsort(unique(data[[cell_color]]))
 
@@ -721,11 +721,14 @@ plotInteractive3D <- function(
         selected_data <- shiny::reactive({
             data[data[[cell_color]] %in% input$clusters, ] %>%
                 plotly::filter(
-                    sdimx >= input$xrange[1] & sdimx <= input$xrange[2] &
-                        sdimy >= input$yrange[1] & sdimy <= input$yrange[2] &
-                        sdimz >= input$zrange[1] & sdimz <= input$zrange[2]
+                    x_index >= input$xrange[1] &
+                        x_index <= input$xrange[2] &
+                        y_index >= input$yrange[1] &
+                        y_index <= input$yrange[2] &
+                        z_index >= input$zrange[1] &
+                        z_index <= input$zrange[2]
                 ) %>%
-                plotly::select(cell_ID, sdimx, sdimy, sdimz, cell_color)
+                plotly::select(cell_ID, x_index, y_index, z_index, cell_color)
         })
 
         # Render the plot
@@ -734,9 +737,9 @@ plotInteractive3D <- function(
 
             # Plot the data
             plotly::plot_ly(selected_data,
-                x = ~sdimx,
-                y = ~sdimy,
-                z = ~sdimz,
+                x = ~x_index,
+                y = ~y_index,
+                z = ~z_index,
                 color = as.factor(selected_data[[5]]),
                 colors = cell_color_code,
                 size = point_size

@@ -515,14 +515,14 @@ spatMotifPlot <- function(gobject,
     pl <- ggplot2::ggplot() +
         ggplot2::geom_point(
             data = bg,
-            ggplot2::aes(x = .data$sdimx, y = .data$sdimy),
+            ggplot2::aes(x = .data$x_index, y = .data$y_index),
             colour = "grey88", size = background_size
         )
     if (nrow(fg) > density_threshold) {
         pl <- pl + ggplot2::stat_density_2d(
             data = fg,
             ggplot2::aes(
-                x = .data$sdimx, y = .data$sdimy,
+                x = .data$x_index, y = .data$y_index,
                 fill = ggplot2::after_stat(.data$level)
             ),
             geom = "polygon", alpha = 0.6, bins = 12
@@ -531,7 +531,7 @@ spatMotifPlot <- function(gobject,
     } else {
         pl <- pl + ggplot2::geom_point(
             data = fg,
-            ggplot2::aes(x = .data$sdimx, y = .data$sdimy,
+            ggplot2::aes(x = .data$x_index, y = .data$y_index,
                 colour = .data$motif_id),
             size = point_size
         ) +

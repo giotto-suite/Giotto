@@ -12,12 +12,12 @@ test_that("bins are placed at their center", {
             spat_unit = "bin100", verbose = FALSE)
         dt <- sl[]
         expect_identical(dt$cell_ID, c("bin_1", "bin_2", "bin_3"))
-        expect_equal(dt$sdimx, c(50, 150, 50))
-        expect_equal(dt$sdimy, if (neg) c(-50, -50, -250) else c(50, 50, 250))
+        expect_equal(dt$x_index, c(50, 150, 50))
+        expect_equal(dt$y_index, if (neg) c(-50, -50, -250) else c(50, 50, 250))
     }
     sl <- .stereoseq_build_spatlocs(.bin100_gef(), "bin", negative_y = TRUE,
         spat_unit = "my_bins", bin_size = "bin100", verbose = FALSE)
-    expect_equal(sl[]$sdimx, c(50, 150, 50))
+    expect_equal(sl[]$x_index, c(50, 150, 50))
 })
 
 test_that("cells keep their gef coordinates", {
@@ -25,8 +25,8 @@ test_that("cells keep their gef coordinates", {
         y = c(44L, 188L)))
     sl <- .stereoseq_build_spatlocs(gef, "cell", negative_y = TRUE,
         spat_unit = "cell", verbose = FALSE)
-    expect_equal(sl[]$sdimx, c(146, 143))
-    expect_equal(sl[]$sdimy, c(-44, -188))
+    expect_equal(sl[]$x_index, c(146, 143))
+    expect_equal(sl[]$y_index, c(-44, -188))
 })
 
 test_that("a bin's grid position is its lowest x and y over the bin size", {

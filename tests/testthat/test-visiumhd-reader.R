@@ -77,8 +77,8 @@ test_that("micron = TRUE works with the detected (directory) paths", {
         "tissue_positions.parquet"))
     sl <- getSpatialLocations(g, spat_unit = "bin008", output = "data.table")
     sl <- sl[match(tp$barcode, cell_ID)]
-    expect_equal(sl$sdimx, tp$pxl_col_in_fullres * mpp)
-    expect_equal(sl$sdimy, -tp$pxl_row_in_fullres * mpp)
+    expect_equal(sl$x_index, tp$pxl_col_in_fullres * mpp)
+    expect_equal(sl$y_index, -tp$pxl_row_in_fullres * mpp)
 })
 
 

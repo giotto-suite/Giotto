@@ -8,9 +8,9 @@ cellProximitySpatPlot3D(
   gobject,
   interaction_name = NULL,
   cluster_column = NULL,
-  sdimx = "sdimx",
-  sdimy = "sdimy",
-  sdimz = "sdimz",
+  sdimx = "x_index",
+  sdimy = "y_index",
+  sdimz = "z_index",
   cell_color = NULL,
   cell_color_code = NULL,
   color_as_factor = TRUE,
@@ -46,11 +46,11 @@ cellProximitySpatPlot3D(
 
 \item{cluster_column}{cluster column with cell clusters}
 
-\item{sdimx}{x-axis dimension name (default = 'sdimx')}
+\item{sdimx}{x-axis dimension name (default = 'x_index')}
 
-\item{sdimy}{y-axis dimension name (default = 'sdimy')}
+\item{sdimy}{y-axis dimension name (default = 'y_index')}
 
-\item{sdimz}{z-axis dimension name (default = 'sdimz')}
+\item{sdimz}{z-axis dimension name (default = 'z_index')}
 
 \item{cell_color}{character. what to color cells by (e.g. metadata col or
 spatial enrichment col)}
