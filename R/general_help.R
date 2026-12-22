@@ -825,8 +825,8 @@ convertEnsemblToGeneSymbol <- function(
 
 ## Parallelized giottoPolygon creation workflows ####
 
-# Internal function to create a giottoPolygon object, smooth it, then wrap it so
-# that results are portable/possible to use with parallelization.
+# Internal function to create a giottoPolygon object and smooth it in a
+# parallel worker. Polygons hold no terra pointers, so they return unwrapped.
 # dotparams are passed to smoothGiottoPolygons
 #' @title Polygon creation and smoothing for parallel
 #' @name gpoly_from_dfr_smoothed_wrapped
@@ -845,7 +845,7 @@ gpoly_from_dfr_smoothed_wrapped <- function(segmdfr,
     gpoly <- createGiottoPolygonsFromDfr(
         segmdfr = segmdfr,
         name = name,
-        calc_centroids = FALSE,
+        calc_centroids = calc_centroids,
         skip_eval_dfr = skip_eval_dfr,
         copy_dt = copy_dt,
         verbose = verbose
@@ -856,19 +856,6 @@ gpoly_from_dfr_smoothed_wrapped <- function(segmdfr,
             vertices = vertices,
             k = k,
             set_neg_to_zero = set_neg_to_zero
-        )
-    }
-    if (isTRUE(calc_centroids)) {
-        gpoly <- centroids(
-            gpoly,
-            append_gpolygon = TRUE
-        )
-    }
-
-    slot(gpoly, "spatVector") <- terra::wrap(slot(gpoly, "spatVector"))
-    if (isTRUE(calc_centroids)) {
-        slot(gpoly, "spatVectorCentroids") <- terra::wrap(
-            slot(gpoly, "spatVectorCentroids")
         )
     }
     return(gpoly)
@@ -1646,7 +1633,7 @@ readPolygonFilesVizgenHDF5 <- function(
                     cell_polygons <- createGiottoPolygonsFromDfr(
                         segmdfr = dfr_subset,
                         name = poly_names[i],
-                        calc_centroids = FALSE,
+                        calc_centroids = calc_centroids,
                         skip_eval_dfr = TRUE,
                         copy_dt = FALSE,
                         verbose = verbose
@@ -1657,14 +1644,6 @@ readPolygonFilesVizgenHDF5 <- function(
                             vertices = smooth_vertices,
                             k = 3L,
                             set_neg_to_zero = set_neg_to_zero
-                        )
-                    }
-                    if (isTRUE(calc_centroids)) {
-                        # NOTE: won't recalculate if centroids are already
-                        # attached
-                        cell_polygons <- centroids(
-                            cell_polygons,
-                            append_gpolygon = TRUE
                         )
                     }
                     pb(message = c(
@@ -1711,19 +1690,6 @@ readPolygonFilesVizgenHDF5 <- function(
                 }
             )
         })
-
-        # unwrap results
-        smooth_cell_polygons_list <- lapply(
-            smooth_cell_polygons_list, function(x) {
-                slot(x, "spatVector") <- terra::vect(slot(x, "spatVector"))
-                if (isTRUE(calc_centroids)) {
-                    slot(x, "spatVectorCentroids") <- terra::vect(
-                        slot(x, "spatVectorCentroids")
-                    )
-                }
-                return(x)
-            }
-        )
     } else {
         # with binning
 
@@ -1782,19 +1748,9 @@ readPolygonFilesVizgenHDF5 <- function(
             )
         })
 
-        # unwrap results
+        # rbind results
         smooth_cell_polygons_list <- lapply(
-            seq_along(smooth_cell_polygons_list), function(i) {
-                p_list <- lapply(smooth_cell_polygons_list[[i]], function(x) {
-                    slot(x, "spatVector") <- terra::vect(slot(x, "spatVector"))
-                    if (isTRUE(calc_centroids)) {
-                        slot(x, "spatVectorCentroids") <- terra::vect(
-                            slot(x, "spatVectorCentroids")
-                        )
-                    }
-                    return(x)
-                })
-                # rbind results
+            smooth_cell_polygons_list, function(p_list) {
                 names(p_list) <- NULL
                 return(do.call("rbind", p_list))
             }

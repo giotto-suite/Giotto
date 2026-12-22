@@ -110,10 +110,10 @@ test_that("cell boundaries are repaired unless giotto.make_valid is FALSE", {
         verbose = FALSE)[[1L]]
     expect_s4_class(gp, "giottoPolygon")
     expect_identical(gp[]$poly_ID, c("1", "2"))
-    expect_true(all(terra::is.valid(gp[])))
+    expect_true(all(terra::is.valid(as.terra(gp))))
 
     withr::local_options(giotto.make_valid = FALSE)
     gp <- readPolygonVizgenParquet(f, calc_centroids = FALSE,
         verbose = FALSE)[[1L]]
-    expect_false(all(terra::is.valid(gp[])))
+    expect_false(all(terra::is.valid(as.terra(gp))))
 })

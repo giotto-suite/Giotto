@@ -85,8 +85,8 @@ test_that("micron = TRUE works with the detected (directory) paths", {
 test_that("cell polygons load from a geojson path and in microns", {
     mpp <- jsonlite::read_json(file.path(.so, "spatial",
         "scalefactors_json.json"))$microns_per_pixel
-    xy <- function(g) terra::crds(getPolygonInfo(g, name = "cell",
-        return_giottoPolygon = TRUE)[])
+    xy <- function(g) terra::crds(as.terra(getPolygonInfo(g, name = "cell",
+        return_giottoPolygon = TRUE)))
     px <- .q(createGiottoVisiumHDObjectCell(.so, load_image = FALSE,
         verbose = FALSE))
     # a direct .geojson path, as the outputs folder finds it

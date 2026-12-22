@@ -275,8 +275,6 @@ GiottoClass::giottoMasterToSuite
 #' @export
 GiottoClass::giottoPoints
 #' @export
-GiottoClass::giottoPolygon
-#' @export
 GiottoClass::hexVertices
 #' @export
 GiottoClass::hist
