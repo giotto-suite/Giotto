@@ -2226,7 +2226,7 @@ setMethod("$<-", signature("VisiumHDReader"), function(x, name, value) {
         filter <- filter[1]
     }
     if (inherits(filter, "giottoPolygon")) {
-        filter <- filter[] # drop to SpatVector
+        filter <- as.terra(filter)
     }
     
     coverage_fraction <- row <- col <- NULL # NSE vars

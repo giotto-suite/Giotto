@@ -747,8 +747,8 @@ importMerscope <- function(merscope_dir = NULL,
         same <- vapply(polys[-1L], function(p) {
             isTRUE(setequal(ids_a, p@unique_ID_cache)) &&
                 isTRUE(all.equal(
-                    utils::head(terra::crds(polys[[1L]]@spatVector), 100L),
-                    utils::head(terra::crds(p@spatVector), 100L)
+                    utils::head(polys[[1L]][]$geom, 100L),
+                    utils::head(p[]$geom, 100L)
                 ))
         }, logical(1L))
         if (!all(same)) {

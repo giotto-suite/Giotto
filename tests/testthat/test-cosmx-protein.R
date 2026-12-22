@@ -475,7 +475,7 @@ test_that("csv polygons with 1e+05 coordinates read with FOVs (#27)", {
         poly_pref = "csv"))
     p <- x$load_polys()
     expect_identical(sort(p$poly_ID), c("c_1_2_1", "c_1_2_2", "c_1_2_3"))
-    expect_identical(as.vector(terra::ext(p[]))[["ymax"]], 1e5)
+    expect_identical(as.vector(terra::ext(as.terra(p)))[["ymax"]], 1e5)
 
     p <- x$load_polys(keep_ids = c("c_1_2_1", "c_1_2_3"))
     expect_identical(sort(p$poly_ID), c("c_1_2_1", "c_1_2_3"))
@@ -485,7 +485,7 @@ test_that("micron = TRUE scales csv polygons and the cell centers", {
     x <- suppressWarnings(importCosMx(fx$rna_dir, poly_pref = "csv",
         micron = TRUE))
     p <- x$load_polys()
-    expect_equal(as.vector(terra::ext(p[])), 0.12028 * c(
+    expect_equal(as.vector(terra::ext(as.terra(p))), 0.12028 * c(
         range(fx$polys$x_global_px), range(fx$polys$y_global_px)),
         ignore_attr = TRUE)
 

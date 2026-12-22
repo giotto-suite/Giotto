@@ -1,3 +1,13 @@
+# Giotto 4.3.13 (in development)
+
+Requires GiottoClass 0.9.2.
+
+## breaking changes
+- `giottoPolygon()` is no longer re-exported, as GiottoClass removed it.
+
+## changes
+- Works with GiottoClass 0.9.2's polygons, stored as WKB tables rather than terra `SpatVector`s: the Vizgen HDF5 polygon reader, `importMerscope()`'s z-plane check, the VisiumHD polygon `filter` and edgeICG contact edges failed on them.
+
 # Giotto 4.3.12 (in development)
 
 Requires GiottoClass 0.9.1.
