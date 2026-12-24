@@ -15,7 +15,7 @@ cccParam(method = "lrmap", ...)
 \item{...}{method-specific parameters; see Details.}
 }
 \value{
-a \link[GiottoClass:cccParam-class]{GiottoClass::cccParam}-inheriting object
+a \link[GiottoGenerics:cccParam-class]{GiottoGenerics::cccParam}-inheriting object
 }
 \description{
 Parameter objects for ligand-receptor co-location through \code{\link[=analyzeData]{analyzeData()}}.

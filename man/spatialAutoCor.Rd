@@ -52,7 +52,7 @@ Each feature's statistic does not depend on the others, but the p-value
 adjustment counts only the features tested.}
 
 \item{param}{optional engine of the spatial autocorrelation family
-([GiottoClass::spatAutoCorParam-class]), from any package, for example
+([GiottoGenerics::spatAutoCorParam-class]), from any package, for example
 `GiottoConnect::nnsvgParam()`. When given, `method`, `null` and
 `covariate` are not used and `...` goes to the engine.}
 

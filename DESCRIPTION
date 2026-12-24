@@ -1,6 +1,6 @@
 Package: Giotto
 Title: Spatial Single-Cell Transcriptomics Toolbox
-Version: 4.3.11
+Version: 4.3.12
 Authors@R: c(
 	person("Ruben", "Dries", email = "rubendries@gmail.com",
 		 role = c("aut", "cre"), comment = c(ORCID = "0000-0001-7650-7754")),
@@ -27,7 +27,7 @@ BugReports: https://github.com/giotto-suite/Giotto/issues
 Depends:
     R (>= 4.4.1),
     methods,
-    GiottoClass (>= 0.8.19)
+    GiottoClass (>= 0.8.24)
 Imports:
     BiocParallel,
     BiocSingular,
@@ -48,6 +48,7 @@ Imports:
     terra (>= 1.8-21),
     uwot (>= 0.0.0.9010)
 Suggests:
+    GiottoGenerics,
     arrow,
     biomaRt,
     cluster,
@@ -114,6 +115,7 @@ Suggests:
 Remotes:
     giotto-suite/GiottoUtils@dev,
     giotto-suite/GiottoClass@dev,
+    giotto-suite/GiottoGenerics@dev,
     giotto-suite/GiottoVisuals@dev,
     drieslab/spatialDWLS,
     drieslab/spatialHMRF,

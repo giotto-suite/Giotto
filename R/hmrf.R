@@ -598,7 +598,7 @@ hmrfSummary <- function(gobject, spat_unit = NULL, feat_type = NULL,
 #'   (`"banksy"`)
 #' @param seed Leiden seed (`"banksy"`)
 #' @param param optional engine of the spatial domain family
-#'   ([GiottoClass::spatialDomainParam-class]), from any package:
+#'   ([GiottoGenerics::spatialDomainParam-class]), from any package:
 #'   [hmrfParam()] or `GiottoConnect::bayesspaceParam()`. When given,
 #'   `method`, `k`, `beta`, `lambda`, `resolution`, `k_neighbors` and `seed`
 #'   are not used: the Param holds the settings. The input is

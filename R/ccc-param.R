@@ -71,7 +71,7 @@
 #'     `min_cells`, `same_type`, `seed`.}
 #' }
 #' @md
-#' @returns a [GiottoClass::cccParam-class]-inheriting object
+#' @returns a [GiottoGenerics::cccParam-class]-inheriting object
 #' @examples
 #' p <- cccParam("lrmap", sigma_p = 40, threads = 2)
 #' p$sigma_p

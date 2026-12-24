@@ -301,7 +301,7 @@ setMethod("analyzeData", signature(x = "giotto", param = "binSpectParam"),
 #'   `"normalized"` for `method`, and the engine's own default for `param`.
 #' @param spatial_network_name name of the spatial network to use
 #' @param param optional engine of the spatial autocorrelation family
-#'   ([GiottoClass::spatAutoCorParam-class]), from any package, for example
+#'   ([GiottoGenerics::spatAutoCorParam-class]), from any package, for example
 #'   `GiottoConnect::nnsvgParam()`. When given, `method`, `null` and
 #'   `covariate` are not used and `...` goes to the engine.
 #' @param return_gobject logical. Add the results to the feature metadata

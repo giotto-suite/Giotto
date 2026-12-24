@@ -58,7 +58,7 @@ of expression, such as the module scores of \code{\link[=spatialCoexpression]{sp
 \item{seed}{Leiden seed (\code{"banksy"})}
 
 \item{param}{optional engine of the spatial domain family
-(\link[GiottoClass:spatialDomainParam-class]{GiottoClass::spatialDomainParam}), from any package:
+(\link[GiottoGenerics:spatialDomainParam-class]{GiottoGenerics::spatialDomainParam}), from any package:
 \code{\link[=hmrfParam]{hmrfParam()}} or \code{GiottoConnect::bayesspaceParam()}. When given,
 \code{method}, \code{k}, \code{beta}, \code{lambda}, \code{resolution}, \code{k_neighbors} and \code{seed}
 are not used: the Param holds the settings. The input is

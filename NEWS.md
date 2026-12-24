@@ -1,4 +1,8 @@
-# Giotto 4.3.11 (in development)
+# Giotto 4.3.12 (in development)
+
+Requires GiottoClass 0.8.24, whose verb generics and param families come from GiottoGenerics. Reinstall Giotto after upgrading GiottoClass: its methods are not found until it is rebuilt.
+
+# Giotto 4.3.11
 
 Requires GiottoClass 0.8.19 (`spatIDs(samples =)` and `gmultiMapping(mg, which, handle)` on a giottoMulti).
 
