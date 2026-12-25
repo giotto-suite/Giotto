@@ -111,10 +111,10 @@ The individual \code{log_} params will override these defaults.
 
 \examples{
 e <- GiottoData::loadSubObjectMini("exprObj")
-processData(e, normParam("tf-idf"))
-processData(e, normParam("tf-idf", sub_method = 1))
-processData(e, normParam("tf-idf", sub_method = 2))
-processData(e, normParam("tf-idf", sub_method = 3))
+GiottoGenerics::processData(e, normParam("tf-idf"))
+GiottoGenerics::processData(e, normParam("tf-idf", sub_method = 1))
+GiottoGenerics::processData(e, normParam("tf-idf", sub_method = 2))
+GiottoGenerics::processData(e, normParam("tf-idf", sub_method = 3))
 }
 \references{
 Cusanovich, D., Reddington, J., Garfield, D. et al. The cis-regulatory

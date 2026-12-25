@@ -285,7 +285,7 @@ test_that("findSpatialDomains(param = ) names inputs the engine does not take", 
     # an engine whose giotto method reads only a dimension reduction
     setClass("toyDomainParam", contains = "spatialDomainParam",
         where = globalenv())
-    setMethod("clusterData", signature("giotto", "toyDomainParam"),
+    setMethod(GiottoGenerics::clusterData, signature("giotto", "toyDomainParam"),
         function(x, param, spat_unit = NULL, feat_type = NULL,
             dim_reduction_to_use = NULL, ...) {
             ids <- spatIDs(x)
@@ -293,7 +293,7 @@ test_that("findSpatialDomains(param = ) names inputs the engine does not take", 
                 cluster = rep_len(1:2, length(ids)))
         }, where = globalenv())
     on.exit({
-        removeMethod("clusterData", signature("giotto", "toyDomainParam"),
+        removeMethod(GiottoGenerics::clusterData, signature("giotto", "toyDomainParam"),
             where = globalenv())
         removeClass("toyDomainParam", where = globalenv())
     }, add = TRUE)

@@ -59,7 +59,7 @@ ends of each edge; a `data.frame` is read as directed.}
 A \code{neighborhoodPCAParam} object.
 }
 \description{
-Parameters for \code{\link[GiottoClass:reduceData]{reduceData()}} that compute the BANKSY embedding of
+Parameters for \code{\link[GiottoGenerics:reduceData]{reduceData()}} that compute the BANKSY embedding of
 Singhal et al. (2024): each cell's values are joined by the weighted mean
 of its \code{k_geom} nearest spatial neighbours, the two blocks are scaled
 per feature, weighted by \eqn{\sqrt{1 - \lambda}} and

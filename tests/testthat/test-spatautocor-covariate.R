@@ -37,12 +37,12 @@ test_that("one group reduces the covariate null to the plain one", {
     skip_if_not_installed("dbscan")
     f <- .cv_sim(N = 600L)
     one <- stats::setNames(rep("all", ncol(f$x)), colnames(f$x))
-    st <- GiottoClass::analyzeData(f$x, GiottoClass::edgeStatsParam(),
+    st <- GiottoGenerics::analyzeData(f$x, GiottoClass::edgeStatsParam(),
         network = f$net, groups = one)
     expect_equal(.moran_covariate_test(st)[, -"feats"], .moran_test(st)[, -"feats"])
 
     b <- processData(f$x, thresholdParam("binarize", threshold = "kmeans"))
-    sb <- GiottoClass::analyzeData(b, GiottoClass::edgeStatsParam(),
+    sb <- GiottoGenerics::analyzeData(b, GiottoClass::edgeStatsParam(),
         network = f$net, groups = one)
     cov <- .joincount_covariate_test(sb)
     perm <- .joincount_test(sb)
@@ -54,7 +54,7 @@ test_that("the residual Moran cross term matches a dense computation", {
     skip_if_not_installed("dbscan")
     f <- .cv_sim(N = 400L)
     grp <- .cv_bins(f$lib, 4L)
-    st <- GiottoClass::analyzeData(f$x, GiottoClass::edgeStatsParam(),
+    st <- GiottoGenerics::analyzeData(f$x, GiottoClass::edgeStatsParam(),
         network = f$net, groups = grp)
     got <- .moran_covariate_test(st)
     X <- as.matrix(f$x)

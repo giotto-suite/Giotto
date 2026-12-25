@@ -113,7 +113,6 @@ setMethod("methodCitation", signature("neighborhoodPCAParam"), function(x, ...) 
 #'   list of
 #'   [pcaParam()]'s `reduceData()` methods (`u`: cells x `npcs` coordinates,
 #'   `d`, `v`: loadings of the joint features, `sdev`, `eigenvalues`).
-#' @export
 setMethod("reduceData",
     signature(x = "allMatrix", param = "neighborhoodPCAParam"),
     function(x, param, ..., spatial_locs, network, agf_network = network) {

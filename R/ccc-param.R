@@ -71,7 +71,7 @@
 #'     `min_cells`, `same_type`, `seed`.}
 #' }
 #' @md
-#' @returns a [GiottoClass::cccParam-class]-inheriting object
+#' @returns a [GiottoGenerics::cccParam-class]-inheriting object
 #' @examples
 #' p <- cccParam("lrmap", sigma_p = 40, threads = 2)
 #' p$sigma_p
@@ -142,7 +142,6 @@ cccParam <- function(method = "lrmap", ...) {
 #' @md
 #' @returns an `LRmap` fit (see `lrmap::lrmap()`).
 #' @aliases analyzeData,ANY,lrmapCccParam-method
-#' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "lrmapCccParam"),
     function(x, param, ..., coords, cell_type, lib, lr, spill_edges = NULL) {

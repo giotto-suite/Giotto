@@ -68,8 +68,8 @@ test_that("processData logNormParam produces equivalent results", {
 
     param <- Giotto::normParam("log", base = 2, offset = 1)
 
-    res_mat <- GiottoClass::processData(mat, param)
-    res_da <- GiottoClass::processData(da_sparse, param)
+    res_mat <- GiottoGenerics::processData(mat, param)
+    res_da <- GiottoGenerics::processData(da_sparse, param)
 
     expect_equal(as.matrix(res_mat), as.matrix(res_da), ignore_attr = TRUE)
 })
@@ -86,7 +86,7 @@ test_that("processData logNormParam rejects offset != 1 for sparse", {
 
     param <- Giotto::normParam("log", base = 2, offset = 0.5)
 
-    expect_error(GiottoClass::processData(mat, param), regexp = "offset != 1")
+    expect_error(GiottoGenerics::processData(mat, param), regexp = "offset != 1")
 })
 
 test_that("processData logNormParam allows offset != 1 for dense Matrix", {
@@ -102,7 +102,7 @@ test_that("processData logNormParam allows offset != 1 for dense Matrix", {
     param <- Giotto::normParam("log", base = 2, offset = 0.5)
 
     # Should NOT error - dense matrices support any offset
-    res <- GiottoClass::processData(mat_dense, param)
+    res <- GiottoGenerics::processData(mat_dense, param)
     expect_true(inherits(res, "Matrix"))
 
     # Verify calculation is correct

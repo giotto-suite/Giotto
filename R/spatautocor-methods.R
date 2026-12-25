@@ -28,7 +28,6 @@ NULL
 #'   `odds_ratio` (of the 2x2 table of edge types). On a `giotto` object it
 #'   returns the same table; [spatialAutoCor()] writes it to the feature
 #'   metadata.
-#' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "moranParam"),
     function(x, param, ..., network, groups = NULL) {
@@ -40,7 +39,6 @@ setMethod("analyzeData",
 # not on the spatAutoCorParam family, so an engine another package adds to the
 # family never inherits Giotto's arithmetic.
 #' @rdname spatAutoCorParam
-#' @export
 setMethod("analyzeData", signature(x = "ANY", param = "gearyParam"),
     function(x, param, ..., network, groups = NULL) {
         .spat_autocor_any(x, param, network = network, groups = groups)
@@ -48,7 +46,6 @@ setMethod("analyzeData", signature(x = "ANY", param = "gearyParam"),
 )
 
 #' @rdname spatAutoCorParam
-#' @export
 setMethod("analyzeData", signature(x = "ANY", param = "binSpectParam"),
     function(x, param, ..., network, groups = NULL) {
         .spat_autocor_any(x, param, network = network, groups = groups)
@@ -62,7 +59,6 @@ setMethod("analyzeData", signature(x = "ANY", param = "binSpectParam"),
 #' @param feats optional feature IDs to test; `NULL` tests every feature.
 #'   Each feature's statistic does not depend on the others, but the p-value
 #'   adjustment counts only the features tested.
-#' @export
 setMethod("analyzeData",
     signature(x = "giotto", param = "moranParam"),
     function(x, param, ...,
@@ -77,7 +73,6 @@ setMethod("analyzeData",
 )
 
 #' @rdname spatAutoCorParam
-#' @export
 setMethod("analyzeData", signature(x = "giotto", param = "gearyParam"),
     function(x, param, ...,
     spat_unit = NULL, feat_type = NULL,
@@ -91,7 +86,6 @@ setMethod("analyzeData", signature(x = "giotto", param = "gearyParam"),
 )
 
 #' @rdname spatAutoCorParam
-#' @export
 setMethod("analyzeData", signature(x = "giotto", param = "binSpectParam"),
     function(x, param, ...,
     spat_unit = NULL, feat_type = NULL,
@@ -301,7 +295,7 @@ setMethod("analyzeData", signature(x = "giotto", param = "binSpectParam"),
 #'   `"normalized"` for `method`, and the engine's own default for `param`.
 #' @param spatial_network_name name of the spatial network to use
 #' @param param optional engine of the spatial autocorrelation family
-#'   ([GiottoClass::spatAutoCorParam-class]), from any package, for example
+#'   ([GiottoGenerics::spatAutoCorParam-class]), from any package, for example
 #'   `GiottoConnect::nnsvgParam()`. When given, `method`, `null` and
 #'   `covariate` are not used and `...` goes to the engine.
 #' @param return_gobject logical. Add the results to the feature metadata

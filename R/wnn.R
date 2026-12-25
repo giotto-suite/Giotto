@@ -750,7 +750,7 @@ runIntegratedUMAP <- function(
     } else {
         knn <- structure(list(dist = unname(dist), id = unname(id), k = k,
             sort = TRUE), class = c("kNN", "NN"))
-        snn_net <- GiottoClass::createNetwork(x,
+        snn_net <- GiottoGenerics::createNetwork(x,
             GiottoClass::sNNNetworkParam(k = k, output = "igraph"),
             node_ids = cells, nn_network = knn, verbose = FALSE
         )

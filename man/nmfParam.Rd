@@ -51,7 +51,7 @@ list with \code{coords} (cells x k), \code{loadings} (features x k), \code{d} (f
 weights), \code{iter} and \code{tol}.
 }
 \description{
-Settings for non-negative matrix factorization with \code{\link[GiottoClass:reduceData]{reduceData()}}. The
+Settings for non-negative matrix factorization with \code{\link[GiottoGenerics:reduceData]{reduceData()}}. The
 input is features x cells; the result describes the cells. \code{\link[=runNMF]{runNMF()}}
 builds these internally.
 }
@@ -59,7 +59,7 @@ builds these internally.
 m <- Matrix::rsparsematrix(50, 200, density = 0.2)
 m@x <- abs(m@x)
 dimnames(m) <- list(paste0("g", 1:50), paste0("c", 1:200))
-res <- reduceData(m, nmfParam("als", k = 3))
+res <- GiottoGenerics::reduceData(m, nmfParam("als", k = 3))
 dim(res$coords)
 }
 \references{

@@ -354,7 +354,7 @@ test_that("results are stored where downstream functions find them", {
     expect_equal(sdt$weight, 1 / (1 + sdt$distance))
     knn <- structure(list(dist = unname(d), id = unname(id), k = 20L,
         sort = TRUE), class = c("kNN", "NN"))
-    ref <- GiottoClass::createNetwork(matrix(0, n, 1),
+    ref <- GiottoGenerics::createNetwork(matrix(0, n, 1),
         GiottoClass::sNNNetworkParam(k = 20L, output = "data.table"),
         node_ids = cells, nn_network = knn, verbose = FALSE)
     expect_setequal(pair(sdt$from, sdt$to), pair(ref$from, ref$to))

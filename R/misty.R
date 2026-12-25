@@ -504,7 +504,7 @@ runMisty <- function(gobject,
     out <- list(juxta = NULL, juxta_radius = juxta_radius, para = list())
     if (!is.null(juxta_radius)) {
         e <- if (is.null(juxta_network)) {
-            dt <- GiottoClass::createNetwork(pos,
+            dt <- GiottoGenerics::createNetwork(pos,
                 GiottoClass::delaunayNetworkParam(method = "deldir",
                     maximum_distance = juxta_radius, include_weight = FALSE,
                     output = "data.table"))
@@ -541,7 +541,7 @@ runMisty <- function(gobject,
             fname)
         d <- .misty_dist(pos, e$i, e$j)
     } else if (!is.null(nn_l)) {
-        e <- .misty_edges_from_dt(GiottoClass::createNetwork(pos,
+        e <- .misty_edges_from_dt(GiottoGenerics::createNetwork(pos,
             GiottoClass::kNNNetworkParam(k = min(max(nn_l), n - 1L),
                 include_weight = FALSE, output = "data.table")), cells)
         e$directed <- TRUE
@@ -550,7 +550,7 @@ runMisty <- function(gobject,
         rk <- integer(length(d))
         rk[o] <- sequence(rle(e$i[o])$lengths)
     } else {
-        e <- .misty_edges_from_dt(GiottoClass::createNetwork(pos,
+        e <- .misty_edges_from_dt(GiottoGenerics::createNetwork(pos,
             GiottoClass::radiusNetworkParam(eps = cut_mult * max(para_l),
                 include_weight = FALSE, output = "data.table")), cells)
         e$directed <- FALSE

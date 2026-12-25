@@ -5,6 +5,7 @@
 #' @import GiottoUtils
 #' @import GiottoClass
 #' @import GiottoVisuals
+#' @import GiottoGenerics
 #' @importClassesFrom data.table data.table
 #' @importFrom data.table setnames setorder setDT
 #' @importFrom data.table data.table

@@ -46,7 +46,7 @@ sm <- makeSignMatrixPAGE(
 )
 
 # the verb runs on a bare matrix, with no giotto object involved
-res <- analyzeData(expr, enrichParam("hypergeometric"), sign_matrix = sm)
+res <- GiottoGenerics::analyzeData(expr, enrichParam("hypergeometric"), sign_matrix = sm)
 head(res)
 }
 \seealso{

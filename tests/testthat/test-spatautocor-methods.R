@@ -18,7 +18,7 @@
 test_that("moran and geary params are the edge stats plus the statistic", {
     skip_if_not_installed("dbscan")
     f <- .sm_fixture()
-    st <- GiottoClass::analyzeData(f$m, GiottoClass::edgeStatsParam(),
+    st <- GiottoGenerics::analyzeData(f$m, GiottoClass::edgeStatsParam(),
                                    network = f$net)
     for (case in list(list("moran", .moran_test), list("geary", .geary_test))) {
         got <- analyzeData(f$m, spatAutoCorParam(case[[1]]), network = f$net)
@@ -38,7 +38,7 @@ test_that("the binspect param binarizes, then counts joins", {
     f <- .sm_fixture()
     for (rule in c("kmeans", "rank")) {
         b <- processData(f$m, thresholdParam("binarize", threshold = rule))
-        ref <- .joincount_test(GiottoClass::analyzeData(b,
+        ref <- .joincount_test(GiottoGenerics::analyzeData(b,
             GiottoClass::edgeStatsParam(), network = f$net))
         got <- analyzeData(f$m, spatAutoCorParam("binspect", bin_method = rule),
                            network = f$net)

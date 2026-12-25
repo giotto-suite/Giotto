@@ -35,5 +35,5 @@ for the partition.
 
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
-clusterData(g, clusterParam("leiden_igraph", resolution = 0.5))
+GiottoGenerics::clusterData(g, clusterParam("leiden_igraph", resolution = 0.5))
 }

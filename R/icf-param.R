@@ -153,7 +153,6 @@ icfParam <- function(method = "edgeicg", ...) {
 #' @md
 #' @returns an `EdgeICG` fit (see `edgeicg::edgeicg()`).
 #' @aliases analyzeData,ANY,edgeIcfParam-method
-#' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "edgeIcfParam"),
     function(x, param, ..., coords, cell_type, lib, spill_edges = NULL,

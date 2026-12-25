@@ -2206,7 +2206,7 @@ print.combIcfObject <- function(x, ...) {
     # data.table variables
     feats <- group <- NULL
 
-    st <- GiottoClass::analyzeData(
+    st <- GiottoGenerics::analyzeData(
         expr_data,
         analyzeParam("feat_stats"),
         # named so the verb matches on cell ID rather than position
