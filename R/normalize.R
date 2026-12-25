@@ -893,23 +893,10 @@ setClass("minmaxThreshParam", contains = "threshParam")
 #' @rdname process_param
 #' @export
 normParam <- function(method = "default", ...) {
-    method <- match.arg(tolower(method),
-        c("default", "library", "log", "osmfish", "pearson", "quantile", 
-        "tf-idf", "l2", "arcsinh", "clr", "gamma_pearson")
-    )
-    switch(method,
-        "default" = .norm_param_default(...),
-        "library" = .norm_param_lib(...),
-        "log" = .norm_param_log(...),
-        "osmfish" = .norm_param_osmfish(...),
-        "pearson" = .norm_param_pears_resid(...),
-        "quantile" = .norm_param_quantile(...),
-        "tf-idf" = .norm_param_tfidf(...),
-        "l2" = .norm_param_l2(...),
-        "arcsinh" = .norm_param_arcsinh(...),
-        "clr" = .norm_param_clr(...),
-        "gamma_pearson" = .norm_param_gamma_pearson(...)
-    )
+    # methods are the declared normParam classes (paramInfo() below), Giotto's
+    # and any package's; a bare name is matched without case, as before
+    if (!grepl("::", method, fixed = TRUE)) method <- tolower(method)
+    paramFrom("normParam", method, ..., prefer = "Giotto")
 }
 
 #' @rdname process_param
@@ -1784,64 +1771,96 @@ normalizeGiotto <- function(gobject,
 # internals ####
 
 # * params setup ####
-.norm_param_arcsinh <- function(...) {
-    p <- new("arcsinhNormParam", param = list(...))
-    p$c <- p$c %null% 5
-    p
+# Constructors of the normParam classes, reached through normParam(): every
+# setting is an argument. `...` keeps what callers pass beyond them, as the
+# param list always has.
+.norm_param_arcsinh <- function(c = 5, ...) {
+    newParam("arcsinhNormParam")
 }
 .norm_param_clr <- function(...) {
-    new("clrNormParam", param = list(...))
+    newParam("clrNormParam")
 }
-.norm_param_gamma_pearson <- function(...) {
-    p <- new("gammaPearsonNormParam", param = list(...))
-    p$clip_quantile <- p$clip_quantile %null% c(0.01, 0.99)
-    p
+.norm_param_gamma_pearson <- function(clip_quantile = c(0.01, 0.99), ...) {
+    newParam("gammaPearsonNormParam")
 }
-
-.norm_param_lib <- function(...) {
-    p <- new("libraryNormParam", param = list(...))
-    p$scalefactor <- p$scalefactor %null% 6e3
-    p
+.norm_param_lib <- function(scalefactor = 6e3, ...) {
+    newParam("libraryNormParam")
 }
-.norm_param_log <- function(...) {
-    p <- new("logNormParam", param = list(...))
-    p$base <- p$base %null% 2
-    p$offset <- p$offset %null% 1
-    p
+.norm_param_log <- function(base = 2, offset = 1, ...) {
+    newParam("logNormParam")
 }
 .norm_param_osmfish <- function(...) {
-    new("osmFISHNormParam", param  = list(...))
+    newParam("osmFISHNormParam")
 }
-.norm_param_pears_resid <- function(...) {
-    p <- new("pearsonResidNormParam", param = list(...))
-    p$theta <- p$theta %null% 100
-    p
+.norm_param_pears_resid <- function(theta = 100, ...) {
+    newParam("pearsonResidNormParam")
 }
 .norm_param_quantile <- function(...) {
-    new("quantileNormParam", param = list(...))
+    newParam("quantileNormParam")
 }
-.norm_param_default <- function(...) {
-    p <- new("defaultNormParam", param = list(...))
-    p$library_size_norm <- p$library_size_norm %null% TRUE
-    p$scalefactor <- p$scalefactor %null% 6e3
-    p$log_norm <- p$log_norm %null% TRUE
-    p$log_offset <- p$log_offset %null% 1
-    p$logbase <- p$logbase %null% 2
-    p
+.norm_param_default <- function(library_size_norm = TRUE, scalefactor = 6e3,
+    log_norm = TRUE, log_offset = 1, logbase = 2, ...) {
+    newParam("defaultNormParam")
 }
 .norm_param_l2 <- function(...) {
-    new("l2NormParam", param = list(...))
+    newParam("l2NormParam")
 }
-.norm_param_tfidf <- function(...) {
-    p <- new("tfidfNormParam", param = list(...))
-    p$scalefactor <- p$scalefactor %null% 1e4
-    # `sub_method` defaults happen at time of `processData()` call
-    # allows opportunity for the user to alter `sub_method` setting via `$<-`
-    
-    # `tf_fun`, `log_scale_fun`, `mat_log_fun` params are assigned in specific
-    # S4 method calls
-    p
+# `sub_method` and the log_* settings default when processData() runs, by
+# sub_method (.norm_param_tfidf_method_defaults()), so that `$<-` can still
+# change sub_method; NULL here leaves them to it. `tf_fun`, `log_scale_fun`
+# and `mat_log_fun` are assigned in specific S4 method calls.
+.norm_param_tfidf <- function(scalefactor = 1e4, sub_method = NULL,
+    log_tf = NULL, log_idf = NULL, log_tf_idf = NULL,
+    binarized_rowsums = NULL, ...) {
+    newParam("tfidfNormParam")
 }
+
+# Declarations: what normParam() offers, and what tools list and record
+setMethod("paramInfo", "defaultNormParam", function(x, ...) declareParam(
+    method = "default", label = "Default (library + log)",
+    description = "Library size normalization, then a log transform.",
+    constructor = .norm_param_default, entry = "normParam"))
+setMethod("paramInfo", "libraryNormParam", function(x, ...) declareParam(
+    method = "library", label = "Library size",
+    description = "Scales each cell to the same total, times `scalefactor`.",
+    constructor = .norm_param_lib, entry = "normParam"))
+setMethod("paramInfo", "logNormParam", function(x, ...) declareParam(
+    method = "log", label = "Log transform",
+    description = "log(x + offset) in base `base`.",
+    constructor = .norm_param_log, entry = "normParam"))
+setMethod("paramInfo", "osmFISHNormParam", function(x, ...) declareParam(
+    method = "osmfish", label = "osmFISH",
+    description = "The normalization of the osmFISH method.",
+    constructor = .norm_param_osmfish, entry = "normParam"))
+setMethod("paramInfo", "pearsonResidNormParam", function(x, ...) declareParam(
+    method = "pearson", label = "Pearson residuals",
+    description = "Analytic Pearson residuals (Lause and Kobak).",
+    constructor = .norm_param_pears_resid, entry = "normParam"))
+setMethod("paramInfo", "quantileNormParam", function(x, ...) declareParam(
+    method = "quantile", label = "Quantile",
+    description = "Quantile normalization across cells.",
+    constructor = .norm_param_quantile, entry = "normParam"))
+setMethod("paramInfo", "tfidfNormParam", function(x, ...) declareParam(
+    method = "tf-idf", label = "TF-IDF",
+    description = "Term frequency-inverse document frequency.",
+    constructor = .norm_param_tfidf, entry = "normParam"))
+setMethod("paramInfo", "l2NormParam", function(x, ...) declareParam(
+    method = "l2", label = "L2",
+    description = "Scales each cell to unit Euclidean norm.",
+    constructor = .norm_param_l2, entry = "normParam"))
+setMethod("paramInfo", "arcsinhNormParam", function(x, ...) declareParam(
+    method = "arcsinh", label = "Arcsinh",
+    description = "asinh(x / c), for intensities such as protein panels.",
+    constructor = .norm_param_arcsinh, entry = "normParam"))
+setMethod("paramInfo", "clrNormParam", function(x, ...) declareParam(
+    method = "clr", label = "Centred log-ratio",
+    description = "Centred log-ratio across the features of each cell.",
+    constructor = .norm_param_clr, entry = "normParam"))
+setMethod("paramInfo", "gammaPearsonNormParam", function(x, ...) declareParam(
+    method = "gamma_pearson", label = "Gamma Pearson residuals",
+    description = "Pearson residuals of a per-feature Gamma GLM.",
+    constructor = .norm_param_gamma_pearson, entry = "normParam"))
+
 .norm_param_tfidf_method_defaults <- function(p) {
     checkmate::assert_class(p, "tfidfNormParam")
     p$sub_method <- p$sub_method %null% "default"

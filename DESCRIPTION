@@ -30,6 +30,7 @@ Depends:
     GiottoClass (>= 0.8.24)
 Imports:
     BiocParallel,
+    GiottoGenerics (>= 0.2.0),
     BiocSingular,
     bluster,
     checkmate,
@@ -48,7 +49,6 @@ Imports:
     terra (>= 1.8-21),
     uwot (>= 0.0.0.9010)
 Suggests:
-    GiottoGenerics,
     arrow,
     biomaRt,
     cluster,
@@ -115,7 +115,7 @@ Suggests:
 Remotes:
     giotto-suite/GiottoUtils@dev,
     giotto-suite/GiottoClass@dev,
-    giotto-suite/GiottoGenerics@dev,
+    giotto-suite/GiottoGenerics@feat/param-declarations,
     giotto-suite/GiottoVisuals@dev,
     drieslab/spatialDWLS,
     drieslab/spatialHMRF,
