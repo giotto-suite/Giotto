@@ -81,7 +81,7 @@ setClass("autoPcaParam", contains = "pcaParam")
 #' p <- pcaParam("random", ncp = 30)
 #' p_auto <- pcaParam("auto", ncp = 30)  # substrate picks the flavor
 #' # Inspect the substrate's choice without running PCA:
-#' # reduceData(x, pcaParam("auto", dry_run = TRUE))
+#' # GiottoGenerics::reduceData(x, pcaParam("auto", dry_run = TRUE))
 #' @export
 pcaParam <- function(method        = c("auto", "random", "irlba", "exact"),
                       ncp           = 50L,

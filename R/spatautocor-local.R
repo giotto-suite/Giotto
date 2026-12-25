@@ -161,7 +161,6 @@ localAutoCorParam <- function(method = c("moran", "gi", "gi*"),
 #' @returns `analyzeData()`: a list of two feature x cell matrices with the
 #'   dimnames of `x`, `statistic` (local Moran's I, or Gi / Gi*) and `z` (its
 #'   z-score; two-sided p-values are `2 * pnorm(-abs(z))`).
-#' @export
 setMethod("analyzeData",
     signature(x = "allMatrix", param = "localAutoCorParam"),
     function(x, param, ..., network) {

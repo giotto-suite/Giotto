@@ -65,7 +65,7 @@ NULL
 #' # single operation
 #' lib_norm <- normParam("library")
 #' lib_norm$scalefactor <- 5000 # alter a default param of library norm
-#' processData(m, lib_norm)
+#' GiottoGenerics::processData(m, lib_norm)
 #' 
 #' # chained operations
 #' log_norm <- normParam("log")
@@ -73,17 +73,17 @@ NULL
 #' zscore_cols <- scaleParam("zscore")
 #' # this is essentially the same as the default giotto normalization
 #' # only difference is the library norm scalefactor change.
-#' processData(m, list(lib_norm, log_norm, zscore_rows, zscore_cols))
+#' GiottoGenerics::processData(m, list(lib_norm, log_norm, zscore_rows, zscore_cols))
 #'
 #' # on a giotto object: the raw expression by default, set back
 #' g <- GiottoData::loadGiottoMini("visium")
-#' g <- processData(g, normParam("library"), name = "library")
+#' g <- GiottoGenerics::processData(g, normParam("library"), name = "library")
 #' # another input, named by its key
-#' processData(g, normParam("log"),
+#' GiottoGenerics::processData(g, normParam("log"),
 #'     key = gkey(slot = "expression", name = "library"),
 #'     return_gobject = FALSE)
 #' @seealso [process_param] for processing operations that can be performed
-#' through `processData()`
+#' through `GiottoGenerics::processData()`
 #' @returns The same class as `x`; on an object, the object with the result
 #' set, or with `return_gobject = FALSE` the processed subobject
 #' @md
@@ -482,10 +482,10 @@ NULL
 #' Nat Genet. 2021 Mar;53(3):403-411. doi: 10.1038/s41588-021-00790-6.
 #' @examples
 #' e <- GiottoData::loadSubObjectMini("exprObj")
-#' processData(e, normParam("tf-idf"))
-#' processData(e, normParam("tf-idf", sub_method = 1))
-#' processData(e, normParam("tf-idf", sub_method = 2))
-#' processData(e, normParam("tf-idf", sub_method = 3))
+#' GiottoGenerics::processData(e, normParam("tf-idf"))
+#' GiottoGenerics::processData(e, normParam("tf-idf", sub_method = 1))
+#' GiottoGenerics::processData(e, normParam("tf-idf", sub_method = 2))
+#' GiottoGenerics::processData(e, normParam("tf-idf", sub_method = 3))
 NULL
 
 #' @name norm_l2
@@ -756,12 +756,12 @@ NULL
 #' @examples
 #' e <- GiottoData::loadSubObjectMini("exprObj")
 #' # also works with matrix classes
-#' bin_e <- processData(e, thresholdParam("binarize"))
+#' bin_e <- GiottoGenerics::processData(e, thresholdParam("binarize"))
 #' force(bin_e)
 #' 
 #' gimg <- GiottoData::loadSubObjectMini("giottoLargeImage")
 #' # also works with SpatRasters
-#' bin_img <- processData(gimg, thresholdParam("binarize"))
+#' bin_img <- GiottoGenerics::processData(gimg, thresholdParam("binarize"))
 #' plot(bin_img)
 #' @family threshold parameters
 #' @seealso [process_param]
@@ -789,12 +789,12 @@ NULL
 #' @examples
 #' e <- GiottoData::loadSubObjectMini("exprObj")
 #' # also works with matrix classes
-#' max_e <- processData(e, thresholdParam("minmax", upper = 6))
+#' max_e <- GiottoGenerics::processData(e, thresholdParam("minmax", upper = 6))
 #' force(max_e)
 #' 
 #' gimg <- GiottoData::loadSubObjectMini("giottoLargeImage")
 #' # also works with SpatRasters
-#' mm_img <- processData(gimg,
+#' mm_img <- GiottoGenerics::processData(gimg,
 #'     thresholdParam("minmax", lower = 30, upper = 100)
 #' )
 #' plot(mm_img)

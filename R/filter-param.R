@@ -63,7 +63,7 @@ setClass("varianceFilterParam", contains = "filterParam")
 #' # drop features that are constant across cells
 #' m <- rbind(a = 1:3, b = c(2, 2, 2), c = c(0, 1, 0))
 #' colnames(m) <- c("cell1", "cell2", "cell3")
-#' filterData(m, filterParam("variance"))
+#' GiottoGenerics::filterData(m, filterParam("variance"))
 #' @export
 filterParam <- function(method = "default",
                          expression_threshold   = 1,

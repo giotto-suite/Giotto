@@ -12,8 +12,7 @@
 # both registrations name an assignable environment explicitly.
 setClass("fakeMotifParam", contains = "motifParam", where = globalenv())
 
-setMethod(
-    "analyzeData", signature(x = "igraph", param = "fakeMotifParam"),
+setMethod(GiottoGenerics::analyzeData, signature(x = "igraph", param = "fakeMotifParam"),
     where = globalenv(),
     definition = function(x, param, cell_type = NULL, strata = NULL,
                           anchored_on = NULL, ...) {
@@ -243,8 +242,7 @@ test_that("a backed network reaches the engine as a store", {
         # the store arrives as itself, with labels named by node ID so the
         # method can realign them to its own node order
         seen <- new.env()
-        setMethod(
-            "analyzeData",
+        setMethod(GiottoGenerics::analyzeData,
             signature(x = class(store)[[1L]], param = "fakeMotifParam"),
             where = globalenv(),
             definition = function(x, param, cell_type = NULL, ...) {
@@ -253,7 +251,7 @@ test_that("a backed network reaches the engine as a store", {
                 analyzeData(igraph::as.igraph(x), param, ...)
             }
         )
-        on.exit(methods::removeMethod("analyzeData",
+        on.exit(methods::removeMethod(GiottoGenerics::analyzeData,
             signature(class(store)[[1L]], "fakeMotifParam"),
             where = globalenv()
         ), add = TRUE)

@@ -521,7 +521,7 @@ test_that("another package could contribute an enrichment method", {
     # arithmetic names a specific engine.
     setClass("fakeEnrichParam", contains = "enrichParam")
     on.exit(removeClass("fakeEnrichParam"), add = TRUE)
-    setMethod("analyzeData", signature(x = "ANY", param = "fakeEnrichParam"),
+    setMethod(GiottoGenerics::analyzeData, signature(x = "ANY", param = "fakeEnrichParam"),
         function(x, param, ..., sign_matrix) {
             data.table::data.table(
                 cell_ID = colnames(x),
@@ -529,7 +529,7 @@ test_that("another package could contribute an enrichment method", {
             )
         }
     )
-    on.exit(removeMethod("analyzeData", c("ANY", "fakeEnrichParam")),
+    on.exit(removeMethod(GiottoGenerics::analyzeData, c("ANY", "fakeEnrichParam")),
             add = TRUE)
 
     param <- new("fakeEnrichParam", param = list(fill = 7))

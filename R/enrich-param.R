@@ -191,7 +191,7 @@ enrichParam <- function(method = "PAGE", ...) {
 #' )
 #'
 #' # the verb runs on a bare matrix, with no giotto object involved
-#' res <- analyzeData(expr, enrichParam("PAGE"), sign_matrix = sm)
+#' res <- GiottoGenerics::analyzeData(expr, enrichParam("PAGE"), sign_matrix = sm)
 #' head(res)
 NULL
 
@@ -211,7 +211,7 @@ NULL
 #' )
 #'
 #' # the verb runs on a bare matrix, with no giotto object involved
-#' res <- analyzeData(expr, enrichParam("rank"), sign_matrix = sm)
+#' res <- GiottoGenerics::analyzeData(expr, enrichParam("rank"), sign_matrix = sm)
 #' head(res)
 NULL
 
@@ -231,7 +231,7 @@ NULL
 #' )
 #'
 #' # the verb runs on a bare matrix, with no giotto object involved
-#' res <- analyzeData(expr, enrichParam("hypergeometric"), sign_matrix = sm)
+#' res <- GiottoGenerics::analyzeData(expr, enrichParam("hypergeometric"), sign_matrix = sm)
 #' head(res)
 NULL
 
@@ -251,7 +251,6 @@ NULL
 #'   reference of all of them, as a disk-backed engine does window by window.
 #' @md
 #' @returns a `data.table` of `cell_ID` and one column per cell type
-#' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "pageEnrichParam"),
     function(x, param, ..., sign_matrix, reference = NULL) {
@@ -340,7 +339,6 @@ setMethod("analyzeData",
 #'   disk-backed engine does window by window.
 #' @md
 #' @returns a `data.table` of `cell_ID` and one column per cell type
-#' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "rankEnrichParam"),
     function(x, param, ..., sign_matrix, ranks = NULL) {
@@ -478,7 +476,6 @@ setMethod("analyzeData",
 #' @param param a [hyperEnrichParam-class].
 #' @md
 #' @returns a `data.table` of `cell_ID` and one column per cell type
-#' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "hyperEnrichParam"),
     function(x, param, ..., sign_matrix, reference = NULL) {

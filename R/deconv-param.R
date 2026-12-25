@@ -122,10 +122,9 @@ deconvParam <- function(method = "DWLS", ...) {
 #' )
 #' clus <- stats::setNames(md$leiden_clus, md$cell_ID)
 #'
-#' res <- analyzeData(expr, deconvParam("DWLS"),
+#' res <- GiottoGenerics::analyzeData(expr, deconvParam("DWLS"),
 #'     sign_matrix = sm, cell_clusters = clus)
 #' head(res)
-#' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "dwlsDeconvParam"),
     function(x, param, ..., sign_matrix, cell_clusters) {

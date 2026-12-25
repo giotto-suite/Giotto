@@ -115,7 +115,7 @@ Suggests:
 Remotes:
     giotto-suite/GiottoUtils@dev,
     giotto-suite/GiottoClass@dev,
-    giotto-suite/GiottoGenerics@feat/param-declarations,
+    giotto-suite/GiottoGenerics@dev,
     giotto-suite/GiottoVisuals@dev,
     drieslab/spatialDWLS,
     drieslab/spatialHMRF,

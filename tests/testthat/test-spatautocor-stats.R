@@ -18,7 +18,7 @@
     list(m = m, net = net, e = e)
 }
 .sac_stats <- function(m, net, weighted = FALSE) {
-    GiottoClass::analyzeData(m, GiottoClass::edgeStatsParam(weighted = weighted),
+    GiottoGenerics::analyzeData(m, GiottoClass::edgeStatsParam(weighted = weighted),
                              network = net)
 }
 .perm_moments <- function(f, test, nperm = 1500L, weighted = FALSE,

@@ -136,7 +136,7 @@ used by \code{\link[=filterGiotto]{filterGiotto()}}. \code{filterGiotto} builds 
 use is only needed when computing masks on a standalone matrix.
 
 Returns a \code{list(feats_keep, cells_keep)} of character ID vectors when
-passed to \code{\link[GiottoClass:filterData]{filterData()}}.
+passed to \code{\link[GiottoGenerics:filterData]{filterData()}}.
 
 \code{filterParam(method = "default")} is Giotto's two-stage detection filter
 (\code{expression_threshold}, \code{feat_det_in_min_cells},
@@ -212,14 +212,14 @@ p <- filterParam(expression_threshold = 1,
 # drop features that are constant across cells
 m <- rbind(a = 1:3, b = c(2, 2, 2), c = c(0, 1, 0))
 colnames(m) <- c("cell1", "cell2", "cell3")
-filterData(m, filterParam("variance"))
+GiottoGenerics::filterData(m, filterParam("variance"))
 p <- pcaParam("random", ncp = 30)
 p_auto <- pcaParam("auto", ncp = 30)  # substrate picks the flavor
 # Inspect the substrate's choice without running PCA:
-# reduceData(x, pcaParam("auto", dry_run = TRUE))
+# GiottoGenerics::reduceData(x, pcaParam("auto", dry_run = TRUE))
 }
 \seealso{
-\code{\link[=processData]{processData()}} for the generic used to apply these params
+\code{\link[=processData]{GiottoGenerics::processData()}} for the generic used to apply these params
 
 \code{\link[=processExpression]{processExpression()}} for the way to use this framework with the
 \code{giotto} object

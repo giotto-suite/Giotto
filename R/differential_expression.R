@@ -305,7 +305,6 @@ markersParam <- function(method = "scran", ...) {
 #'   matched to `colnames(x)`. Naming is the safer form: the expression matrix
 #'   and the cell metadata a caller builds `groups` from are fetched
 #'   independently and need not share a cell order.
-#' @export
 setMethod("analyzeData",
     signature(x = "matrix", param = "scranMarkersParam"),
     function(x, param, ..., groups = NULL) {
@@ -314,7 +313,6 @@ setMethod("analyzeData",
 )
 
 #' @rdname markers_scran
-#' @export
 setMethod("analyzeData",
     signature(x = "Matrix", param = "scranMarkersParam"),
     function(x, param, ..., groups = NULL) {
@@ -324,7 +322,6 @@ setMethod("analyzeData",
 
 # Covers `ScaledMatrix`, which is what `expression_values = "scaled"` holds.
 #' @rdname markers_scran
-#' @export
 setMethod("analyzeData",
     signature(x = "DelayedMatrix", param = "scranMarkersParam"),
     function(x, param, ..., groups = NULL) {
@@ -1321,7 +1318,6 @@ findGiniMarkers <- function(
 #'   and need not share a cell order. `NA` excludes a cell from every group,
 #'   which is how a caller narrows to a subset without copying the object.
 #' @param verbose report progress per group. `"one_vs_rest"` only.
-#' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "giniMarkersParam"),
     function(x, param, ..., groups = NULL, verbose = TRUE) {

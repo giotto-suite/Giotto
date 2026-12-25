@@ -42,12 +42,12 @@ run \link[Matrix:drop0]{Matrix::drop0} after binarization
 \examples{
 e <- GiottoData::loadSubObjectMini("exprObj")
 # also works with matrix classes
-bin_e <- processData(e, thresholdParam("binarize"))
+bin_e <- GiottoGenerics::processData(e, thresholdParam("binarize"))
 force(bin_e)
 
 gimg <- GiottoData::loadSubObjectMini("giottoLargeImage")
 # also works with SpatRasters
-bin_img <- processData(gimg, thresholdParam("binarize"))
+bin_img <- GiottoGenerics::processData(gimg, thresholdParam("binarize"))
 plot(bin_img)
 }
 \seealso{

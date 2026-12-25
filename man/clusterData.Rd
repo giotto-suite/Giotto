@@ -200,7 +200,7 @@ in another slot than the key's starts from that slot's default}
 }
 \description{
 \pkg{Giotto} provides several options for clustering using the
-\code{\link[GiottoClass:clusterData]{GiottoClass::clusterData()}} generic. Clustering for matrix-like
+\code{\link[GiottoGenerics:clusterData]{GiottoGenerics::clusterData()}} generic. Clustering for matrix-like
 data hooks into the \pkg{bluster} framework. Network community clustering
 type methods instead use Giotto-specific implementations that work on top
 of Giotto's calculated nearest neighbor networks.
@@ -210,10 +210,10 @@ x <- clusterParam("kmeans", centers = 2)
 x@centers
 
 m <- matrix(runif(9), nrow = 3)
-clusterData(m, x)
+GiottoGenerics::clusterData(m, x)
 # add ids
 rownames(m) <- paste("id", seq_len(3), sep = "_")
-clusterData(m, x)
+GiottoGenerics::clusterData(m, x)
 }
 \seealso{
 \code{\link[=clusterParam]{clusterParam()}} for a convenient factory function to generate

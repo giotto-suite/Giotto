@@ -119,7 +119,6 @@ setMethod("methodCitation", signature("hmrfParam"), function(x, ...) {
 #'   `cell_ID` and `cluster` (integer). Its attributes: `prob` (cells x k
 #'   posterior probabilities), `mu`, `sigma`, `likelihood`, `iterations`,
 #'   `init` and `blocks`.
-#' @export
 setMethod("clusterData", signature("allMatrix", "hmrfParam"),
     function(x, param, ..., network, blocks = NULL, init = NULL) {
         .hmrf_engine_check()
@@ -270,7 +269,6 @@ setMethod("clusterData", signature("allMatrix", "hmrfParam"),
 #'   Param as given (including its `zscore`) and returns the table of
 #'   `cell_ID` and `cluster`. [findSpatialDomains()] uses it for
 #'   `param = hmrfParam(...)`.
-#' @export
 setMethod("clusterData", signature("giotto", "hmrfParam"),
     function(x, param, spat_unit = NULL, feat_type = NULL,
     expression_values = "scaled", feats_to_use = NULL,

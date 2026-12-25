@@ -1,19 +1,19 @@
 test_that("a list of params runs in order on data without its own list method", {
     # A container with methods for single params only
     setClass("procListBox", slots = c(v = "numeric"))
-    setMethod("processData", signature("procListBox", "logNormParam"),
+    setMethod(GiottoGenerics::processData, signature("procListBox", "logNormParam"),
         function(x, param, ...) {
             x@v <- log(x@v + param$offset, base = param$base)
             x
         })
-    setMethod("processData", signature("procListBox", "libraryNormParam"),
+    setMethod(GiottoGenerics::processData, signature("procListBox", "libraryNormParam"),
         function(x, param, ...) {
             x@v <- x@v / sum(x@v) * param$scalefactor
             x
         })
     on.exit({
-        removeMethod("processData", signature("procListBox", "logNormParam"))
-        removeMethod("processData", signature("procListBox", "libraryNormParam"))
+        removeMethod(GiottoGenerics::processData, signature("procListBox", "logNormParam"))
+        removeMethod(GiottoGenerics::processData, signature("procListBox", "libraryNormParam"))
         removeClass("procListBox")
     }, add = TRUE)
 

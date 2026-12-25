@@ -4,6 +4,7 @@ Requires GiottoClass 0.8.24, whose verb generics and param families come from Gi
 
 ## changes
 - The `normParam()` methods are declared with GiottoGenerics `paramInfo()`, so tools can list them, read their settings and record the call that makes a param (`GiottoGenerics::paramCall()`). `normParam()` looks its method up among the declarations, so another package can add one, given as `"<package>::<method>"`. Method names must now be given in full: `normParam("lib")` no longer matches `"library"`.
+- `library(Giotto)` no longer attaches the verb generics (`processData()`, `reduceData()`, `clusterData()`, ...), which come from GiottoGenerics: call them as `GiottoGenerics::processData()`, or attach GiottoGenerics.
 
 # Giotto 4.3.11
 

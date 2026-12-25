@@ -27,12 +27,12 @@ clamping range become \code{NA}, if \code{TRUE}, they get the extreme values
 \examples{
 e <- GiottoData::loadSubObjectMini("exprObj")
 # also works with matrix classes
-max_e <- processData(e, thresholdParam("minmax", upper = 6))
+max_e <- GiottoGenerics::processData(e, thresholdParam("minmax", upper = 6))
 force(max_e)
 
 gimg <- GiottoData::loadSubObjectMini("giottoLargeImage")
 # also works with SpatRasters
-mm_img <- processData(gimg,
+mm_img <- GiottoGenerics::processData(gimg,
     thresholdParam("minmax", lower = 30, upper = 100)
 )
 plot(mm_img)

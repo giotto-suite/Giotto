@@ -38,10 +38,10 @@
 #' x@centers
 #' 
 #' m <- matrix(runif(9), nrow = 3)
-#' clusterData(m, x)
+#' GiottoGenerics::clusterData(m, x)
 #' # add ids
 #' rownames(m) <- paste("id", seq_len(3), sep = "_")
-#' clusterData(m, x)
+#' GiottoGenerics::clusterData(m, x)
 #' @md
 NULL
 
@@ -49,7 +49,7 @@ NULL
 #' @title Data clustering
 #' @description
 #' \pkg{Giotto} provides several options for clustering using the
-#' [GiottoClass::clusterData()] generic. Clustering for matrix-like
+#' [GiottoGenerics::clusterData()] generic. Clustering for matrix-like
 #' data hooks into the \pkg{bluster} framework. Network community clustering
 #' type methods instead use Giotto-specific implementations that work on top
 #' of Giotto's calculated nearest neighbor networks.
@@ -107,10 +107,10 @@ NULL
 #' x@centers
 #' 
 #' m <- matrix(runif(9), nrow = 3)
-#' clusterData(m, x)
+#' GiottoGenerics::clusterData(m, x)
 #' # add ids
 #' rownames(m) <- paste("id", seq_len(3), sep = "_")
-#' clusterData(m, x)
+#' GiottoGenerics::clusterData(m, x)
 #' @md
 NULL
 
@@ -156,7 +156,7 @@ NULL
 #' }
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
-#' clusterData(g, clusterParam("leiden_igraph", resolution = 0.5))
+#' GiottoGenerics::clusterData(g, clusterParam("leiden_igraph", resolution = 0.5))
 #' @md
 NULL
 
@@ -180,7 +180,7 @@ NULL
 #' }
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
-#' clusterData(g, clusterParam("louvain_igraph", resolution = 0.5))
+#' GiottoGenerics::clusterData(g, clusterParam("louvain_igraph", resolution = 0.5))
 #' @md
 NULL
 
@@ -222,7 +222,6 @@ setClass("LouvainIgraphClusParam", contains = "LouvainClusParam",
 
 # * allMatrix / BlusterParam ####
 #' @rdname clusterData
-#' @export
 setMethod("clusterData", signature("allMatrix", "BlusterParam"), function(x, param,
     cell_subset = NULL,
     feat_subset = NULL,
@@ -274,7 +273,6 @@ setMethod("clusterData", signature("allMatrix", "BlusterParam"), function(x, par
 
 # * allMatrix / NNClusParam ####
 #' @rdname clusterData
-#' @export
 setMethod("clusterData", signature("allMatrix", "NNClusParam"), function(x, param, 
     ...) {
     stop(wrap_txtf(
@@ -328,7 +326,6 @@ setMethod("clusterData", signature("allMatrix", "NNClusParam"), function(x, para
 
 # * exprObj / BlusterParam ####
 #' @rdname clusterData
-#' @export
 setMethod("clusterData", signature("exprObj", "BlusterParam"), function(x, param, 
     cell_subset = NULL,
     feat_subset = NULL,
@@ -349,7 +346,6 @@ setMethod("clusterData", signature("exprObj", "BlusterParam"), function(x, param
 
 # * dimObj / BlusterParam ####
 #' @rdname clusterData
-#' @export
 setMethod("clusterData", signature("dimObj", "BlusterParam"), function(x, param,
     cell_subset = NULL,
     feat_subset = 1:10, # default to first 10 dimensions
@@ -370,7 +366,6 @@ setMethod("clusterData", signature("dimObj", "BlusterParam"), function(x, param,
 
 # * spatEnrObj / BlusterParam ####
 #' @rdname clusterData
-#' @export
 setMethod("clusterData", signature("spatEnrObj", "BlusterParam"), function(x, param,
     cell_subset = NULL,
     feat_subset = NULL,
@@ -394,7 +389,6 @@ setMethod("clusterData", signature("spatEnrObj", "BlusterParam"), function(x, pa
 
 # * nnNetObj / NNClusParam ####
 #' @rdname clusterData
-#' @export
 setMethod("clusterData", signature("nnNetObj", "NNClusParam"), function(x, param,
     set_seed = TRUE,
     seed_number = 1234,
@@ -431,7 +425,6 @@ setMethod("clusterData", signature("nnNetObj", "NNClusParam"), function(x, param
 
 # * igraph / LouvIgraph ####
 #' @rdname clusterData
-#' @export
 setMethod("clusterData", signature("igraph", "LouvainIgraphClusParam"), function(x, param,
     set_seed = TRUE,
     seed_number = 1234,
@@ -462,7 +455,6 @@ setMethod("clusterData", signature("igraph", "LouvainIgraphClusParam"), function
 
 # * igraph / LeidenIgraph ####
 #' @rdname clusterData
-#' @export
 setMethod("clusterData", signature("igraph", "LeidenIgraphClusParam"), function(x, param,
     set_seed = TRUE,
     seed_number = 1234,
@@ -518,7 +510,6 @@ setMethod("clusterData", signature("igraph", "LeidenIgraphClusParam"), function(
 #' @param dim_reduction_to_use,dim_reduction_name,expression_values,spat_enr_name,nn_network_to_use,network_name
 #'   name the input, refining `key` (see [GiottoClass::gkey()]). A name param
 #'   in another slot than the key's starts from that slot's default
-#' @export
 setMethod("clusterData", signature("gAny", "BlusterParam"), function(x, param,
     what = NULL,
     name = paste(class(param), "clusters", sep = "_"),
@@ -582,7 +573,6 @@ setMethod("clusterData", signature("gAny", "BlusterParam"), function(x, param,
 
 # * gAny / NNClusParam ####
 #' @rdname clusterData
-#' @export
 setMethod("clusterData", signature("gAny", "NNClusParam"), function(x, param,
     name = paste(class(param), "clusters", sep = "_"),
     nn_network_to_use = NULL,
@@ -3648,7 +3638,7 @@ calculateClusterTree <- function(gobject,
         spat_unit = spat_unit, feat_type = feat_type,
         values = values, output = "exprObj"
     )[]
-    st <- GiottoClass::analyzeData(
+    st <- GiottoGenerics::analyzeData(
         expr, analyzeParam("feat_stats"),
         groups = groups, stats = if (scale_feats) c("sum", "sumsq") else "sum"
     )

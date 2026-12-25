@@ -86,7 +86,7 @@ setClass("autoNmfParam", contains = "nmfParam")
 #' m <- Matrix::rsparsematrix(50, 200, density = 0.2)
 #' m@x <- abs(m@x)
 #' dimnames(m) <- list(paste0("g", 1:50), paste0("c", 1:200))
-#' res <- reduceData(m, nmfParam("als", k = 3))
+#' res <- GiottoGenerics::reduceData(m, nmfParam("als", k = 3))
 #' dim(res$coords)
 #' @md
 #' @export

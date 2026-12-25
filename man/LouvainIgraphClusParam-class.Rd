@@ -25,5 +25,5 @@ character value names another edge attribute.
 
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
-clusterData(g, clusterParam("louvain_igraph", resolution = 0.5))
+GiottoGenerics::clusterData(g, clusterParam("louvain_igraph", resolution = 0.5))
 }

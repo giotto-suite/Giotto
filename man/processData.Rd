@@ -101,7 +101,7 @@ m <- matrix(c(0, 0, 3, 2, 0, 5, 4, 0, 0, 1, 12, 0), nrow = 3)
 # single operation
 lib_norm <- normParam("library")
 lib_norm$scalefactor <- 5000 # alter a default param of library norm
-processData(m, lib_norm)
+GiottoGenerics::processData(m, lib_norm)
 
 # chained operations
 log_norm <- normParam("log")
@@ -109,17 +109,17 @@ zscore_rows <- scaleParam("zscore", MARGIN = 1)
 zscore_cols <- scaleParam("zscore")
 # this is essentially the same as the default giotto normalization
 # only difference is the library norm scalefactor change.
-processData(m, list(lib_norm, log_norm, zscore_rows, zscore_cols))
+GiottoGenerics::processData(m, list(lib_norm, log_norm, zscore_rows, zscore_cols))
 
 # on a giotto object: the raw expression by default, set back
 g <- GiottoData::loadGiottoMini("visium")
-g <- processData(g, normParam("library"), name = "library")
+g <- GiottoGenerics::processData(g, normParam("library"), name = "library")
 # another input, named by its key
-processData(g, normParam("log"),
+GiottoGenerics::processData(g, normParam("log"),
     key = gkey(slot = "expression", name = "library"),
     return_gobject = FALSE)
 }
 \seealso{
 \link{process_param} for processing operations that can be performed
-through \code{processData()}
+through \code{GiottoGenerics::processData()}
 }

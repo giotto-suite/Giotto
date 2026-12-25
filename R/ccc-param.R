@@ -142,7 +142,6 @@ cccParam <- function(method = "lrmap", ...) {
 #' @md
 #' @returns an `LRmap` fit (see `lrmap::lrmap()`).
 #' @aliases analyzeData,ANY,lrmapCccParam-method
-#' @export
 setMethod("analyzeData",
     signature(x = "ANY", param = "lrmapCccParam"),
     function(x, param, ..., coords, cell_type, lib, lr, spill_edges = NULL) {

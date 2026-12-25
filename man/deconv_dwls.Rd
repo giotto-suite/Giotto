@@ -48,7 +48,7 @@ sm <- makeSignMatrixDWLS(g,
 )
 clus <- stats::setNames(md$leiden_clus, md$cell_ID)
 
-res <- analyzeData(expr, deconvParam("DWLS"),
+res <- GiottoGenerics::analyzeData(expr, deconvParam("DWLS"),
     sign_matrix = sm, cell_clusters = clus)
 head(res)
 }
